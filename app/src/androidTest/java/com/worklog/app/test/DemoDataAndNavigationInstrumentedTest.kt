@@ -158,14 +158,15 @@ class DemoDataAndNavigationInstrumentedTest {
         // Demo records are visible on the Dashboard and Jobs screens.
         bottomNav(composeText(R.string.nav_dashboard))
         waitForText(dashboardTitle)
-        scrollListTo(DemoDataDefaults.JOB_CLEAN)
-        waitForText(DemoDataDefaults.JOB_CLEAN)
+        scrollListTo(DemoDataDefaults.JOB_CLEAN, substring = true)
+        waitForText(DemoDataDefaults.JOB_CLEAN, substring = true)
         bottomNav(composeText(R.string.nav_jobs))
         waitForText(composeText(R.string.jobs_search))
         // Wait until the jobs list has loaded its records before scrolling through it.
-        waitForText(DemoDataDefaults.JOB_SCHEDULED)
-        scrollListTo(DemoDataDefaults.JOB_WINDOWS)
-        waitForText(DemoDataDefaults.JOB_WINDOWS)
+        // Job cards show the description together with the date, so match by substring.
+        waitForText(DemoDataDefaults.JOB_SCHEDULED, substring = true)
+        scrollListTo(DemoDataDefaults.JOB_WINDOWS, substring = true)
+        waitForText(DemoDataDefaults.JOB_WINDOWS, substring = true)
 
         // Remove demo data from Settings: confirm, then all demo records disappear.
         bottomNav(composeText(R.string.nav_settings))
