@@ -46,6 +46,7 @@ Version code 3. Published by the tag-driven release workflow ([run 51370255033](
 
 ### Added
 
+- CI verified green in run [51391078744](https://github.com/Litas-dev/work-log-android/actions/runs/51391078744) (commit `db9847882e14efb93dea43a20264f506b7da862e`): 66 JVM/Robolectric unit tests and 10 instrumented tests (`OK (10 tests)`), including the new demo data / bottom-navigation test and the live v1.0.2 update check.
 - Settings → Demo data: "Load demo data" adds two demo clients, two demo colleagues, three demo jobs (two completed with invoices and payments, one scheduled), and "Remove demo data" deletes only those tracked demo records, leaving real user data in place. Demo values used to fill empty business fields are cleared again when they are still unchanged.
 - Demo data unit tests and a new instrumented test for demo loading/removal and bottom-tab navigation.
 - Instrumented test suite under `app/src/androidTest` (9 tests) running on an Android 14 (API 34) emulator/device:

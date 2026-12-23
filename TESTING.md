@@ -8,10 +8,10 @@ Verified v1.0.2 release asset: `work-log-1.0.2.apk`, 11,211,704 bytes, SHA-256 `
 
 What has actually been verified on the current source:
 
-- **64 JVM/Robolectric unit tests: pass** (`:app:testDebugUnitTest`).
-- **9 instrumented tests: pass on an Android 14 (API 34, `google_apis`, x86_64) emulator**, including a full Compose UI journey, real SQLite close/reopen, v1→v2 migration, native PDF rendering/text extraction, backup/restore, email/share/print intents, and a live GitHub Release check + APK download/verification.
+- **66 JVM/Robolectric unit tests: pass** (`:app:testDebugUnitTest`), including demo data load/remove tests.
+- **10 instrumented tests: pass on an Android 14 (API 34, `google_apis`, x86_64) emulator**, including a full Compose UI journey, demo data load/removal plus bottom-tab navigation regression test, real SQLite close/reopen, v1→v2 migration, native PDF rendering/text extraction, backup/restore, email/share/print intents, and a live GitHub Release check + APK download/verification.
 - **Signed release build: compiles and is signed with the expected Work Log certificate** (`9f0c5cc56fbbf21bc1d3e32cb54bff88ff9d998dc7c1e6ff5f3040470682dabb`).
-- **GitHub Actions CI: green** — post-release run [51376891102](https://github.com/Litas-dev/work-log-android/actions/runs/51376891102) on commit `8ae408244033d32b9da6a7e04a50054b98cf1f12` passed both jobs: 64 JVM/Robolectric unit tests (0 failures/errors/skipped, including resource parity) and 9 instrumented tests (`OK (9 tests)`) on the API 34 emulator. Both job artifacts were downloaded and inspected to confirm the counts. In that run the live GitHub update test checked the newly published v1.0.2 pre-release, downloaded its real APK, verified its checksum, package, versionName and signing certificate, and rejected the debug package.
+- **GitHub Actions CI: green** — run [51391078744](https://github.com/Litas-dev/work-log-android/actions/runs/51391078744) on commit `db9847882e14efb93dea43a20264f506b7da862e` (after the demo data and navigation fix) passed both jobs: 66 JVM/Robolectric unit tests (0 failures/errors/skipped, including resource parity) and 10 instrumented tests (`OK (10 tests)`) on the API 34 emulator. Both job artifacts were downloaded and inspected to confirm the counts. The live GitHub update test checked the published v1.0.2 pre-release, downloaded its real APK, verified its checksum, package, versionName and signing certificate, and rejected the debug package.
 
 What has **not** been verified, and therefore blocks declaring 1.0.2 ready:
 
@@ -24,7 +24,7 @@ What has **not** been verified, and therefore blocks declaring 1.0.2 ready:
 
 ## Automated tests
 
-### JVM and Robolectric (64 tests)
+### JVM and Robolectric (66 tests)
 
 ```bash
 export JAVA_HOME=/path/to/jdk17
@@ -43,10 +43,11 @@ Reports: `app/build/reports/tests/testDebugUnitTest/index.html`.
 | `CsvExporterTest` | CSV escaping and report content. |
 | `PdfTextLayoutTest` | PDF text wrapping, line breaking and layout helpers for both languages. |
 | `ReleaseSelectorTest` | Semantic version ordering, prerelease and draft filtering, newer-only selection, APK asset preference, checksum parsing and constant-time comparison. |
+| `DemoDataServiceTest` | Demo data load fills blank business fields and creates demo clients, colleagues, jobs, payments and invoices; removal deletes only tracked demo rows, keeps real records, keeps a demo client still used by a real job, and clears demo-filled business fields only when unchanged. |
 
 Robolectric tests pin `@Config(sdk = [34])` and use Android resources with an in-memory Room database.
 
-### Instrumented tests on an Android emulator (9 tests)
+### Instrumented tests on an Android emulator (10 tests)
 
 These run against the real debug app package (`com.worklog.app.debug`), real Room/SQLite files, real Android PDF rendering, real intents and the live GitHub Releases API.
 
@@ -59,10 +60,11 @@ adb shell appops set com.worklog.app.debug REQUEST_INSTALL_PACKAGES allow
 adb shell am instrument -w -r com.worklog.app.debug.test/androidx.test.runner.AndroidJUnitRunner
 ```
 
-A successful run ends with `OK (9 tests)`.
+A successful run ends with `OK (10 tests)`.
 
 | Test file | Tests | Covers |
 | --- | --- | --- |
+| `DemoDataAndNavigationInstrumentedTest` | 1 | Real `MainActivity`: bottom tabs always open the selected screen (Dashboard never reopens Settings after switching tabs), Settings → Demo data loads demo records that appear on Dashboard and Jobs, and Remove demo data (with confirmation) deletes them so Dashboard and Jobs are empty again. |
 | `WorkLogUiEndToEndInstrumentedTest` | 1 | Real `MainActivity` + ViewModel + Room + DataStore journey entered entirely through the UI: onboarding → business settings → client → colleague (50%) → job (4h × GBP 30 + GBP 10 = GBP 130, split 50/50 = GBP 65 each) → mark completed → partial payment GBP 30 → invoice in Lithuanian while the app is English → mark sent → dashboard totals (GBP 130 / 65 / 65 / 30 / 100 outstanding, 1 unpaid invoice) → switch app language to Lithuanian → close and restart activity → data and language persist. |
 | `NativePdfInstrumentedTest` | 2 | Native PDF invoice in English and Lithuanian: `%PDF-` header, A4 page size, PDFBox text extraction, Lithuanian diacritics, multi-page Lithuanian invoice, `PdfRenderer` page smoke rendering/header coverage, selectable text, and **no colleague names, earnings or 50% split** in either language. Earnings report PDF in both languages includes worker sections. |
 | `DatabaseBackupAndMigrationInstrumentedTest` | 3 | Real SQLite database close/reopen persistence; backup JSON round trip through the real app, tamper rejection and unsupported format version rejection; manual v1→v2 Room migration with existing rows preserved and defaults applied. |
@@ -84,7 +86,7 @@ Notes:
 
 It runs on pushes to `main`/`master`, pull requests and manual dispatch. `.github/workflows/release.yml` calls this workflow as a required job before any signed release is built and published.
 
-Verified green runs: [51376891102](https://github.com/Litas-dev/work-log-android/actions/runs/51376891102) (commit `8ae408244033d32b9da6a7e04a50054b98cf1f12`, post-v1.0.2 release), [51363778852](https://github.com/Litas-dev/work-log-android/actions/runs/51363778852) (commit `1050a829130578ac1544f55a7d2ebcc3a2022a91`, post-v1.0.1 release) and earlier runs — all passed the unit job (64/64 tests) and the emulator job (`OK (9 tests)`). The v1.0.2 release workflow run [51370255033](https://github.com/Litas-dev/work-log-android/actions/runs/51370255033) (attempt 2) and the v1.0.1 release workflow run [51361610648](https://github.com/Litas-dev/work-log-android/actions/runs/51361610648) passed gating tests and published signed pre-release assets. The unit jobs prefetch the Robolectric Android 14 runtime jar from the Google Maven Central mirror with retries and checksum files, because Maven Central rate-limited the CI IP (HTTP 429) during the v1.0.2 release. The emulator job enables KVM permissions before launching the emulator, sets the emulator DNS server to `8.8.8.8`, and its script is written as single-line commands because `reactivecircus/android-emulator-runner` executes each non-comment line in a separate shell. The live GitHub test retries transient network failures without relaxing assertions.
+Verified green runs: [51391078744](https://github.com/Litas-dev/work-log-android/actions/runs/51391078744) (commit `db9847882e14efb93dea43a20264f506b7da862e`, demo data + navigation fix: 66/66 unit tests, `OK (10 tests)`), [51376891102](https://github.com/Litas-dev/work-log-android/actions/runs/51376891102) (commit `8ae408244033d32b9da6a7e04a50054b98cf1f12`, post-v1.0.2 release: 64 unit tests, `OK (9 tests)`), [51363778852](https://github.com/Litas-dev/work-log-android/actions/runs/51363778852) (commit `1050a829130578ac1544f55a7d2ebcc3a2022a91`, post-v1.0.1 release) and earlier runs — all passed the unit job (64/64 tests) and the emulator job (`OK (9 tests)`). The v1.0.2 release workflow run [51370255033](https://github.com/Litas-dev/work-log-android/actions/runs/51370255033) (attempt 2) and the v1.0.1 release workflow run [51361610648](https://github.com/Litas-dev/work-log-android/actions/runs/51361610648) passed gating tests and published signed pre-release assets. The unit jobs prefetch the Robolectric Android 14 runtime jar from the Google Maven Central mirror with retries and checksum files, because Maven Central rate-limited the CI IP (HTTP 429) during the v1.0.2 release. The emulator job enables KVM permissions before launching the emulator, sets the emulator DNS server to `8.8.8.8`, and its script is written as single-line commands because `reactivecircus/android-emulator-runner` executes each non-comment line in a separate shell. The live GitHub test retries transient network failures without relaxing assertions.
 
 ## Feature status matrix
 

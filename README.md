@@ -7,7 +7,7 @@ Offline-first Android app for self-employed workers, independent contractors, tr
 
 Version 1.0.2 · Android 8.0+ (API 26) · English and Lithuanian
 
-> **Release status: pre-release, not acceptance-ready.** Automated tests pass on the current source (64 JVM/Robolectric tests and 9 instrumented tests on an Android 14 emulator), but real-device acceptance checks are still pending. The current v1.0.2 pre-release adds the Byts2 Ltd credit in the About section; v1.0.1 and v1.0.0 were superseded. See [TESTING.md](TESTING.md) for the verified / partial / not-verified matrix and the required manual device checklist.
+> **Release status: pre-release, not acceptance-ready.** Automated tests pass on the current source (66 JVM/Robolectric tests and 10 instrumented tests on an Android 14 emulator), but real-device acceptance checks are still pending. The current v1.0.2 pre-release adds the Byts2 Ltd credit in the About section; v1.0.1 and v1.0.0 were superseded. See [TESTING.md](TESTING.md) for the verified / partial / not-verified matrix and the required manual device checklist.
 
 ---
 
@@ -58,7 +58,7 @@ v1.0.2 pre-release facts (not the final accepted build):
 - **Invoices** — built from actual completed jobs; automatic unique numbers (`INV-001` style) with configurable prefix and next number; full or partial/staged invoices with explicit confirmation; labour and expense line items; automatic payment history and remaining balance; draft, ready, sent, partially paid, paid and overdue states; snapshot of seller, client and job so later edits never change an issued invoice.
 - **PDF invoices** — native `android.graphics.pdf` A4 documents with selectable text, navy header, green balance highlight and consistent spacing; English or Lithuanian independently of the app language; save, share, print and reopen. Colleague names and earnings are **never** included.
 - **Email invoices** — generates the PDF and opens Android's email chooser pre-filled with recipient, subject, body and attachment. The invoice is not marked sent automatically; the user marks it sent manually.
-- **Settings** — business details, bank account, currency (GBP, NOK or EUR), payment terms, default rate, invoice prefix and next number, date format, payment method, expense-split preference, automatic update checks, prerelease toggle, language and light/dark/system theme.
+- **Settings** — business details, bank account, currency (GBP, NOK or EUR), payment terms, default rate, invoice prefix and next number, date format, payment method, expense-split preference, demo data (load and remove), automatic update checks, prerelease toggle, language and light/dark/system theme.
 - **Backup and restore** — versioned JSON backup with strict validation and transactional restore; CSV earnings report; PDF earnings report. Export and import use Android's Storage Access Framework.
 - **GitHub updates** — WorkManager periodic check, optional check at app start, manual check, release notes, download size, progress and installation status.
 
@@ -202,7 +202,7 @@ Do **not** create a new keystore for later versions of the same application.
 
 ## GitHub Actions release pipeline
 
-`.github/workflows/android-tests.yml` runs on pushes to `main`/`master`, pull requests and manual dispatch. It runs the 64 JVM/Robolectric unit tests and an Android 14 (`google_apis`, x86_64) emulator job that installs the debug and test APKs, grants the `REQUEST_INSTALL_PACKAGES` app-op required by the live update test, and runs all instrumented tests. The job fails unless the output contains `OK (` and no `FAILURES!!!`.
+`.github/workflows/android-tests.yml` runs on pushes to `main`/`master`, pull requests and manual dispatch. It runs the 66 JVM/Robolectric unit tests and an Android 14 (`google_apis`, x86_64) emulator job that installs the debug and test APKs, grants the `REQUEST_INSTALL_PACKAGES` app-op required by the live update test, and runs all instrumented tests. The job fails unless the output contains `OK (` and no `FAILURES!!!`.
 
 `.github/workflows/release.yml` runs when a tag matching `v*.*.*` is pushed. It calls `android-tests.yml` as a required job first, then:
 
@@ -338,10 +338,10 @@ Top-level structure:
 See [TESTING.md](TESTING.md) for the full status matrix (tested / partial / not verified), how to run both test suites, and the manual device checklist that must pass before 1.0.1 is promoted from pre-release.
 
 ```bash
-# 64 JVM/Robolectric tests
+# 66 JVM/Robolectric tests
 ./gradlew --no-daemon :app:testDebugUnitTest
 
-# 9 instrumented tests on a running API 34 emulator/device
+# 10 instrumented tests on a running API 34 emulator/device
 ./gradlew --no-daemon :app:installDebug :app:installDebugAndroidTest
 adb shell appops set com.worklog.app.debug REQUEST_INSTALL_PACKAGES allow
 adb shell am instrument -w -r com.worklog.app.debug.test/androidx.test.runner.AndroidJUnitRunner
