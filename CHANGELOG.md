@@ -25,6 +25,8 @@ Version code 2. Published by the tag-driven release workflow ([run 51361610648](
 
 ### Added
 
+- About section now shows "Built and maintained by Byts2 Ltd" (English and Lithuanian). README also credits Byts2 Ltd. These changes are on `main` after the v1.0.1 pre-release APK.
+
 - Instrumented test suite under `app/src/androidTest` (9 tests) running on an Android 14 (API 34) emulator/device:
   - full Compose UI business journey on the real database, including Lithuanian invoice creation, dashboard totals, app language switch and activity-restart persistence;
   - native invoice and earnings-report PDF verification with PDFBox text extraction and `PdfRenderer` checks;

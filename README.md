@@ -335,7 +335,7 @@ Top-level structure:
 
 ## Testing
 
-See [TESTING.md](TESTING.md) for the full status matrix (tested / partial / not verified), how to run both test suites, and the manual device checklist that must pass before 1.0.0 is promoted from pre-release.
+See [TESTING.md](TESTING.md) for the full status matrix (tested / partial / not verified), how to run both test suites, and the manual device checklist that must pass before 1.0.1 is promoted from pre-release.
 
 ```bash
 # 64 JVM/Robolectric tests
@@ -354,3 +354,7 @@ adb shell am instrument -w -r com.worklog.app.debug.test/androidx.test.runner.An
 - [TESTING.md](TESTING.md) — automated coverage and manual device checklist
 - [CHANGELOG.md](CHANGELOG.md) — release history
 - [Releases](https://github.com/Litas-dev/work-log-android/releases) — signed APKs and SHA-256 checksums
+
+---
+
+Built and maintained by **Byts2 Ltd**.

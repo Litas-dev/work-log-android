@@ -502,6 +502,12 @@ fun SettingsScreen(
                         style = MaterialTheme.typography.bodyMedium,
                         color = extra.secondaryText,
                     )
+                    Spacer(Modifier.height(6.dp))
+                    Text(
+                        text = stringResource(R.string.settings_about_credit),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = extra.secondaryText,
+                    )
                 }
             }
         }

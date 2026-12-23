@@ -44,6 +44,7 @@
     <string name="settings_about_title">Apie „Work Log“</string>
     <string name="settings_version">Versija %1$s (surinkimas %2$d)</string>
     <string name="settings_about_text">Darbų ir mokėjimų apskaita neprisijungus. Jokių paskyrų, reklamų ar stebėjimo. Jūsų duomenys lieka šiame įrenginyje.</string>
+    <string name="settings_about_credit">Sukurta ir prižiūrima „Byts2 Ltd“</string>
     <string name="settings_saved">Nustatymai išsaugoti.</string>
 
     <!-- Backup and restore -->
