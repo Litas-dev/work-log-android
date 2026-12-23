@@ -205,7 +205,7 @@ fun PaymentsScreen(
                     )
                 }
             } else {
-                items(visible, key = { it.id }) { payment ->
+                items(visible, key = { "payment:${it.id}" }) { payment ->
                     val job = jobsById[payment.jobId]
                     val invoice = payment.invoiceId?.let { invoicesById[it]?.invoice?.invoiceNumber }
                     PaymentListCard(
@@ -315,15 +315,19 @@ fun PaymentEditorDialog(
         scope.launch {
             vm.savePayment(input, existing?.id, allowDuplicate)
                 .onSuccess {
-                    saving = false
-                    onDismiss()
+                    onMain {
+                        saving = false
+                        onDismiss()
+                    }
                 }
                 .onFailure { error ->
-                    saving = false
-                    if (error.toAppError() == AppError.DUPLICATE_PAYMENT) {
-                        showDuplicateConfirm = true
-                    } else {
-                        errorMessage = context.getString(appErrorRes(error.toAppError()))
+                    onMain {
+                        saving = false
+                        if (error.toAppError() == AppError.DUPLICATE_PAYMENT) {
+                            showDuplicateConfirm = true
+                        } else {
+                            errorMessage = context.getString(appErrorRes(error.toAppError()))
+                        }
                     }
                 }
         }
@@ -471,14 +475,18 @@ fun PaymentEditorDialog(
                 saving = true
                 scope.launch {
                     vm.deletePayment(existing.id)
-                        .onSuccess {
+                                        .onSuccess {
+                        onMain {
                             saving = false
                             onDismiss()
                         }
-                        .onFailure { error ->
-                            saving = false
-                            errorMessage = context.getString(appErrorRes(error.toAppError()))
-                        }
+                    }
+                .onFailure { error ->
+                    onMain {
+                        saving = false
+                        errorMessage = context.getString(appErrorRes(error.toAppError()))
+                    }
+                }
                 }
             },
         )

@@ -32,11 +32,21 @@ class InvoicePrintAdapter(
             callback.onLayoutCancelled()
             return
         }
-        val info = PrintDocumentInfo.Builder(documentName)
+        callback.onLayoutFinished(documentInfo(), true)
+    }
+
+    internal fun documentInfo(): PrintDocumentInfo =
+        PrintDocumentInfo.Builder(documentName)
             .setContentType(PrintDocumentInfo.CONTENT_TYPE_DOCUMENT)
             .setPageCount(PrintDocumentInfo.PAGE_COUNT_UNKNOWN)
             .build()
-        callback.onLayoutFinished(info, true)
+
+    /** Writes the generated PDF unchanged. Shared by [onWrite] and verifiable in tests. */
+    internal fun writePdf(destination: ParcelFileDescriptor) {
+        FileOutputStream(destination.fileDescriptor).use { output ->
+            output.write(pdfBytes)
+            output.flush()
+        }
     }
 
     override fun onWrite(
@@ -55,10 +65,7 @@ class InvoicePrintAdapter(
             return
         }
         try {
-            FileOutputStream(destination.fileDescriptor).use { output ->
-                output.write(pdfBytes)
-                output.flush()
-            }
+            writePdf(destination)
             if (cancellationSignal?.isCanceled == true) {
                 callback.onWriteCancelled()
             } else {

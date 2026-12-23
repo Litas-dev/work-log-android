@@ -284,28 +284,57 @@ class UpdateManager(context: Context) {
             fail(AppError.APK_INVALID, error, "Installed package info unavailable")
         }
 
-        val newVersionCode = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
-            archive.longVersionCode
-        } else {
-            archive.versionCode.toLong()
-        }
         val installedVersionCode = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
             installed.longVersionCode
         } else {
             installed.versionCode.toLong()
+        }
+        verifyApkAgainst(apkFile, appContext.packageName, installedVersionCode, signerCertificateSha256(installed))
+    }
+
+    /**
+     * Verifies an APK against explicit expected identity values. The download flow passes the
+     * installed app's package, version code and signing certificates; instrumented tests use the
+     * same checks with controlled expectations.
+     */
+    internal fun verifyApkAgainst(
+        apkFile: File,
+        expectedPackageName: String,
+        installedVersionCode: Long,
+        installedSignerHashes: Set<String>,
+    ) {
+        val packageManager = appContext.packageManager
+        val flags = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            PackageManager.GET_SIGNING_CERTIFICATES
+        } else {
+            PackageManager.GET_SIGNATURES
+        }
+        val archive: PackageInfo = try {
+            packageManager.getPackageArchiveInfo(apkFile.absolutePath, flags)
+        } catch (error: Exception) {
+            fail(AppError.APK_INVALID, error)
+        } ?: fail(AppError.APK_INVALID, detail = "Package manager could not parse APK")
+
+        if (archive.packageName != expectedPackageName) {
+            fail(AppError.APK_PACKAGE_MISMATCH, detail = "APK package does not match installed app")
+        }
+
+        val newVersionCode = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            archive.longVersionCode
+        } else {
+            archive.versionCode.toLong()
         }
         if (newVersionCode <= installedVersionCode) {
             fail(AppError.APK_VERSION_NOT_NEWER, detail = "APK version code $newVersionCode <= installed $installedVersionCode")
         }
 
         val archiveSigners = signerCertificateSha256(archive)
-        val installedSigners = signerCertificateSha256(installed)
-        if (archiveSigners.isEmpty() || installedSigners.isEmpty() || archiveSigners != installedSigners) {
+        if (archiveSigners.isEmpty() || installedSignerHashes.isEmpty() || archiveSigners != installedSignerHashes) {
             fail(AppError.APK_SIGNATURE_MISMATCH)
         }
     }
 
-    private fun signerCertificateSha256(info: PackageInfo): Set<String> {
+    internal fun signerCertificateSha256(info: PackageInfo): Set<String> {
         val signatures = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
             info.signingInfo?.apkContentsSigners?.toList().orEmpty()
         } else {

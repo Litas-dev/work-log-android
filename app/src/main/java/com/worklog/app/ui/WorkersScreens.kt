@@ -161,7 +161,7 @@ fun WorkersScreen(
                     )
                 }
             } else {
-                items(filtered, key = { it.id }) { worker ->
+                items(filtered, key = { "worker:${it.id}" }) { worker ->
                     SectionCard(onClick = { onOpenWorker(worker.id) }) {
                         Row(verticalAlignment = Alignment.Top, modifier = Modifier.fillMaxWidth()) {
                             Column(Modifier.weight(1f)) {
@@ -362,7 +362,7 @@ fun WorkerDetailScreen(
                         Text(stringResource(R.string.worker_no_jobs), style = MaterialTheme.typography.bodyMedium, color = extra.secondaryText)
                     }
                 } else {
-                    items(jobItems, key = { it.job.id }) { jobItem ->
+                    items(jobItems, key = { "workerJob:${it.job.id}" }) { jobItem ->
                         JobSummaryCard(
                             item = jobItem,
                             dateFormat = dateFormat,
@@ -480,11 +480,13 @@ private fun WorkerFormContent(
         scope.launch {
             vm.saveWorker(input, existing?.id)
                 .onSuccess { id ->
-                    saving = false
-                    onSaved(id)
+                    onMain {
+                        saving = false
+                        onSaved(id)
+                    }
                 }
                 .onFailure { error ->
-                    saving = false
+                    onMain { saving = false }
                     snackbar.showSnackbar(error.workerErrorText(context))
                 }
         }

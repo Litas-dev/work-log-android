@@ -251,7 +251,7 @@ fun EarningsScreen(
                 }
 
                 item { SectionHeading(text = stringResource(R.string.earnings_by_job)) }
-                items(report.byJob, key = { it.jobId }) { row ->
+                items(report.byJob, key = { "earningsJob:${it.jobId}" }) { row ->
                     SectionCard(onClick = { onOpenJob(row.jobId) }) {
                         Row(verticalAlignment = Alignment.Top, modifier = Modifier.fillMaxWidth()) {
                             Column(Modifier.weight(1f)) {

@@ -2,9 +2,31 @@
 
 All notable changes to Work Log are recorded here. Versions follow semantic versioning and GitHub release tags use the `vX.Y.Z` format.
 
-## v1.0.0 - 2026-12-23
+## Unreleased (after v1.0.0 pre-release)
 
-First production release.
+### Added
+
+- Instrumented test suite under `app/src/androidTest` (9 tests) running on an Android 14 (API 34) emulator/device:
+  - full Compose UI business journey on the real database, including Lithuanian invoice creation, dashboard totals, app language switch and activity-restart persistence;
+  - native invoice and earnings-report PDF verification with PDFBox text extraction and `PdfRenderer` checks;
+  - real SQLite close/reopen, backup/restore round trip with tamper rejection, and v1→v2 migration;
+  - email/share/print intent and byte-level checks;
+  - live GitHub Release check, APK download, SHA-256/package/version/signature verification and installer-intent checks.
+- `.github/workflows/android-tests.yml` running unit tests and Android 14 emulator instrumented tests; the release workflow now requires it before signing/publishing.
+
+### Fixed
+
+- UI completion callbacks from Room/DataStore work now run on the Android main thread (`onMain`), preventing `setCurrentState must be called on the main thread` crashes when navigating after saving.
+- `LazyColumn` items now use string-prefixed keys (`job:`, `payment:`, `invoice:`, `client:`, `worker:`, etc.). Raw integer entity IDs could collide with Compose's default index keys in mixed keyed/unkeyed lists and crash once an ID reached the slot index.
+- Live update test adapted to the v1.0.0 pre-release: stable checks must ignore it, opt-in prerelease checks find and verify it.
+
+### Changed
+
+- v1.0.0 GitHub Release marked **pre-release, not acceptance-ready**; its APK predates the fixes above. 1.0.0 must not be declared ready until real-device acceptance checks pass (see `TESTING.md`).
+
+## v1.0.0 - 2026-12-23 (pre-release)
+
+Initial signed build.
 
 ### Added
 

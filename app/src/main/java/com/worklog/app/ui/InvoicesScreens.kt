@@ -261,7 +261,7 @@ fun InvoicesScreen(
                     )
                 }
             } else {
-                items(filtered, key = { it.invoice.id }) { row ->
+                items(filtered, key = { "invoice:${it.invoice.id}" }) { row ->
                     val inv = row.invoice
                     SectionCard(onClick = { onOpenInvoice(inv.id) }) {
                         Row(verticalAlignment = Alignment.Top, modifier = Modifier.fillMaxWidth()) {
@@ -485,11 +485,15 @@ private fun InvoiceBuilderContent(
                     allowAdditionalInvoice = allowAdditional,
                 ),
             ).onSuccess { id ->
-                saving = false
-                onCreated(id)
+                onMain {
+                    saving = false
+                    onCreated(id)
+                }
             }.onFailure { failure ->
-                saving = false
-                errorMessage = context.getString(appErrorRes(failure.toAppError()))
+                onMain {
+                    saving = false
+                    errorMessage = context.getString(appErrorRes(failure.toAppError()))
+                }
             }
         }
     }

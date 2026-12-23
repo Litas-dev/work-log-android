@@ -7,12 +7,14 @@ Offline-first Android app for self-employed workers, independent contractors, tr
 
 Version 1.0.0 · Android 8.0+ (API 26) · English and Lithuanian
 
+> **Release status: pre-release, not acceptance-ready.** Automated tests pass on the current source (64 JVM/Robolectric tests and 9 instrumented tests on an Android 14 emulator), but real-device acceptance checks are still pending. The published v1.0.0 pre-release APK was built before the latest UI fixes on `main` and is not the final 1.0.0 build. See [TESTING.md](TESTING.md) for the verified / partial / not-verified matrix and the required manual device checklist.
+
 ---
 
 ## Download and install (users)
 
-1. Open [Releases](https://github.com/Litas-dev/work-log-android/releases/latest) on your Android phone.
-2. Download `work-log-1.0.0.apk`.
+1. Open [Releases](https://github.com/Litas-dev/work-log-android/releases) on your Android phone. The current v1.0.0 item is a pre-release; do not treat it as the accepted production build.
+2. Download `work-log-1.0.0.apk` (testers/pre-release only).
 3. Optionally verify the file against the `SHA-256` value in the release notes or the `work-log-1.0.0.apk.sha256` asset.
 4. Open the downloaded APK. Android will ask you to allow installing apps from your browser or file manager the first time. Allow it for that app, then confirm the installation.
 5. Open **Work Log**, choose **English** or **Lietuvių**, and start adding clients and jobs.
@@ -33,8 +35,10 @@ Android may ask you to allow **Install unknown apps** for Work Log. This is Andr
 
 **Important:** every release is signed with the same private key. Keep using the same keystore for all future versions. A new key would make Android reject the update as a different app.
 
-v1.0.0 release facts:
+v1.0.0 pre-release facts (not the final accepted build):
 
+- Status: **pre-release** on GitHub Releases until the manual device checklist in [TESTING.md](TESTING.md) passes.
+- The asset predates the latest fixes on `main`; a new build must be produced and accepted before 1.0.0 is declared ready.
 - APK: `work-log-1.0.0.apk` (about 11 MB, signed with APK Signature Scheme v2)
 - SHA-256: `10e4a1e5ea88b023f5d352d79dbdbd637f93bbf285060d91e20d697134b6ff86`
 - Signing certificate SHA-256: `9f0c5cc56fbbf21bc1d3e32cb54bff88ff9d998dc7c1e6ff5f3040470682dabb`
@@ -79,7 +83,7 @@ v1.0.0 release facts:
 - **PDF:** Native `android.graphics.pdf.PdfDocument` (no third-party PDF library)
 - **JSON:** kotlinx.serialization
 - **Build:** AGP 8.13.2, Gradle 8.13, JDK 17, compileSdk/targetSdk 36, minSdk 26
-- **Tests:** JUnit 4, Robolectric 4.16.1, Room testing, coroutines-test
+- **Tests:** JUnit 4, Robolectric 4.16.1, Room testing, coroutines-test; AndroidX Test + Compose UI Test + PDFBox-Android for instrumented emulator tests
 
 ### Project layout
 
@@ -111,7 +115,9 @@ app/src/main/res/
 ├── drawable/, mipmap-*          Launcher icon
 └── xml/                         FileProvider paths, locale config
 app/src/test/                    JVM + Robolectric tests
-.github/workflows/release.yml    Tag-driven signed release pipeline
+app/src/androidTest/             Instrumented tests (PDF, DB/backup, intents/print, UI E2E, live update)
+.github/workflows/android-tests.yml  Unit tests + Android 14 emulator instrumented tests
+.github/workflows/release.yml    Tag-driven signed release pipeline (requires android-tests)
 ```
 
 ### Data integrity
@@ -195,7 +201,9 @@ Do **not** create a new keystore for later versions of the same application.
 
 ## GitHub Actions release pipeline
 
-`.github/workflows/release.yml` runs when a tag matching `v*.*.*` is pushed. It:
+`.github/workflows/android-tests.yml` runs on pushes to `main`/`master`, pull requests and manual dispatch. It runs the 64 JVM/Robolectric unit tests and an Android 14 (`google_apis`, x86_64) emulator job that installs the debug and test APKs, grants the `REQUEST_INSTALL_PACKAGES` app-op required by the live update test, and runs all instrumented tests. The job fails unless the output contains `OK (` and no `FAILURES!!!`.
+
+`.github/workflows/release.yml` runs when a tag matching `v*.*.*` is pushed. It calls `android-tests.yml` as a required job first, then:
 
 1. Checks out the source, installs JDK 17 and Android SDK 36 / build-tools 36.0.0.
 2. Checks that the tag (`v1.0.0` → `1.0.0`) matches `versionName` in `app/build.gradle.kts` — a mismatch fails the release.
@@ -326,10 +334,16 @@ Top-level structure:
 
 ## Testing
 
-See [TESTING.md](TESTING.md) for the automated test catalogue (64 tests), how to run them, and the real-device manual checklist covering PDF rendering, email chooser, installer flow, language layout and update end-to-end behaviour.
+See [TESTING.md](TESTING.md) for the full status matrix (tested / partial / not verified), how to run both test suites, and the manual device checklist that must pass before 1.0.0 is promoted from pre-release.
 
 ```bash
+# 64 JVM/Robolectric tests
 ./gradlew --no-daemon :app:testDebugUnitTest
+
+# 9 instrumented tests on a running API 34 emulator/device
+./gradlew --no-daemon :app:installDebug :app:installDebugAndroidTest
+adb shell appops set com.worklog.app.debug REQUEST_INSTALL_PACKAGES allow
+adb shell am instrument -w -r com.worklog.app.debug.test/androidx.test.runner.AndroidJUnitRunner
 ```
 
 ---

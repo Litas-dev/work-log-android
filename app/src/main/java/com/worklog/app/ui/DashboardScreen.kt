@@ -199,7 +199,7 @@ fun DashboardScreen(
                     )
                 }
             } else {
-                items(data.recentJobs, key = { it.job.id }) { item ->
+                items(data.recentJobs, key = { "recentJob:${it.job.id}" }) { item ->
                     JobSummaryCard(
                         item = item,
                         dateFormat = dateFormat,
@@ -227,7 +227,7 @@ fun DashboardScreen(
                     )
                 }
             } else {
-                items(data.recentPayments, key = { it.payment.id }) { row ->
+                items(data.recentPayments, key = { "recentPayment:${it.payment.id}" }) { row ->
                     PaymentListCard(
                         payment = row.payment,
                         job = row.job,

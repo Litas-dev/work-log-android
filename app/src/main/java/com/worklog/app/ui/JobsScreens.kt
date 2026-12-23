@@ -287,7 +287,7 @@ fun JobsScreen(
                     )
                 }
             } else {
-                items(filtered, key = { it.job.id }) { item ->
+                items(filtered, key = { "job:${it.job.id}" }) { item ->
                     JobSummaryCard(
                         item = item,
                         dateFormat = dateFormat,
@@ -558,7 +558,7 @@ fun JobDetailScreen(
                         )
                     }
                 } else {
-                    items(item.payments, key = { it.id }) { payment ->
+                    items(item.payments, key = { "payment:${it.id}" }) { payment ->
                         PaymentListCard(
                             payment = payment,
                             job = item,
@@ -585,7 +585,7 @@ fun JobDetailScreen(
                         )
                     }
                 } else {
-                    items(jobInvoices, key = { it.invoice.id }) { invoiceItem ->
+                    items(jobInvoices, key = { "jobInvoice:${it.invoice.id}" }) { invoiceItem ->
                         SectionCard(onClick = { onOpenInvoice(invoiceItem.invoice.id) }) {
                             Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
                                 Column(Modifier.weight(1f)) {
@@ -910,11 +910,13 @@ private fun JobFormContent(
         scope.launch {
             vm.saveJob(input, existing?.job?.id)
                 .onSuccess { id ->
-                    saving = false
-                    onSaved(id)
+                    onMain {
+                        saving = false
+                        onSaved(id)
+                    }
                 }
                 .onFailure { failure ->
-                    saving = false
+                    onMain { saving = false }
                     snackbar.showSnackbar(failure.errorText(context))
                 }
         }

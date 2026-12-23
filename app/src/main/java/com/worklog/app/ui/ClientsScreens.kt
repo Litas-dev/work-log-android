@@ -154,7 +154,7 @@ fun ClientsScreen(
                     )
                 }
             } else {
-                items(filtered, key = { it.id }) { client ->
+                items(filtered, key = { "client:${it.id}" }) { client ->
                     SectionCard(onClick = { onOpenClient(client.id) }) {
                         Row(verticalAlignment = Alignment.Top, modifier = Modifier.fillMaxWidth()) {
                             Column(Modifier.weight(1f)) {
@@ -350,7 +350,7 @@ fun ClientDetailScreen(
                         Text(stringResource(R.string.client_no_jobs), style = MaterialTheme.typography.bodyMedium, color = extra.secondaryText)
                     }
                 } else {
-                    items(clientJobs, key = { it.job.id }) { jobItem ->
+                    items(clientJobs, key = { "clientJob:${it.job.id}" }) { jobItem ->
                         JobSummaryCard(
                             item = jobItem,
                             dateFormat = dateFormat,
@@ -366,7 +366,7 @@ fun ClientDetailScreen(
                         Text(stringResource(R.string.client_no_invoices), style = MaterialTheme.typography.bodyMedium, color = extra.secondaryText)
                     }
                 } else {
-                    items(clientInvoices, key = { it.invoice.id }) { invoiceItem ->
+                    items(clientInvoices, key = { "clientInvoice:${it.invoice.id}" }) { invoiceItem ->
                         SectionCard(onClick = { onOpenInvoice(invoiceItem.invoice.id) }) {
                             Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
                                 Column(Modifier.weight(1f)) {
@@ -514,11 +514,13 @@ private fun ClientFormContent(
         scope.launch {
             vm.saveClient(input, existing?.id)
                 .onSuccess { id ->
-                    saving = false
-                    onSaved(id)
+                    onMain {
+                        saving = false
+                        onSaved(id)
+                    }
                 }
                 .onFailure { error ->
-                    saving = false
+                    onMain { saving = false }
                     snackbar.showSnackbar(error.clientErrorText(context))
                 }
         }

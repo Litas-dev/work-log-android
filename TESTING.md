@@ -1,16 +1,35 @@
-# Testing
+# Testing and release status
 
-This project is tested at three levels: pure JVM logic tests, Robolectric tests against the real Room database and Android resources, and a manual device checklist for things Robolectric cannot exercise (native PDF drawing, email chooser, Android installer and real-device UI rendering).
+## Current status: v1.0.0 is a pre-release and NOT acceptance-ready
+
+The v1.0.0 GitHub Release is marked **pre-release**. Its APK was built before the latest fixes on `main` (main-thread UI callbacks, unique `LazyColumn` keys, instrumented test support), so that asset is not the final 1.0.0 build.
+
+What has actually been verified on the current source:
+
+- **64 JVM/Robolectric unit tests: pass** (`:app:testDebugUnitTest`).
+- **9 instrumented tests: pass on an Android 14 (API 34, `google_apis`, x86_64) emulator**, including a full Compose UI journey, real SQLite close/reopen, v1→v2 migration, native PDF rendering/text extraction, backup/restore, email/share/print intents, and a live GitHub Release check + APK download/verification.
+- **Signed release build: compiles and is signed with the expected Work Log certificate** (`9f0c5cc56fbbf21bc1d3e32cb54bff88ff9d998dc7c1e6ff5f3040470682dabb`).
+
+What has **not** been verified, and therefore blocks declaring 1.0.0 ready:
+
+- Real physical Android device testing (only an API 34 emulator was used).
+- Real email app chooser and actual delivery (only intent resolution and attachment bytes were verified).
+- System print dialog and printed output (only `PrintDocumentAdapter` output bytes were verified).
+- Android package installer confirmation screen and a full in-app update from an installed older release to a newer release (only installer intent resolution, FileProvider readability and APK verification were verified).
+- Storage Access Framework document picker flows for backup export/restore, PDF saving and CSV/PDF report export (the underlying services/exports are tested; the system picker UI is not automated).
+- Visual/accessibility review on real devices: small screens, landscape, large font sizes, long Lithuanian labels and dark theme.
 
 ## Automated tests
 
-Run everything:
+### JVM and Robolectric (64 tests)
 
 ```bash
+export JAVA_HOME=/path/to/jdk17
+export ANDROID_HOME=/path/to/android-sdk
 ./gradlew --no-daemon :app:testDebugUnitTest
 ```
 
-At v1.0.0 this runs **64 tests with 0 failures**. Reports are written to `app/build/reports/tests/testDebugUnitTest/index.html`.
+Reports: `app/build/reports/tests/testDebugUnitTest/index.html`.
 
 | Test class | Covers |
 | --- | --- |
@@ -22,66 +41,112 @@ At v1.0.0 this runs **64 tests with 0 failures**. Reports are written to `app/bu
 | `PdfTextLayoutTest` | PDF text wrapping, line breaking and layout helpers for both languages. |
 | `ReleaseSelectorTest` | Semantic version ordering, prerelease and draft filtering, newer-only selection, APK asset preference, checksum parsing and constant-time comparison. |
 
-### Robolectric configuration
+Robolectric tests pin `@Config(sdk = [34])` and use Android resources with an in-memory Room database.
 
-Robolectric tests pin `@Config(sdk = [34])`. They use `app/src/main/res` resources and an in-memory Room database, so they do not touch a real device database.
+### Instrumented tests on an Android emulator (9 tests)
 
-### What automated tests can confirm
+These run against the real debug app package (`com.worklog.app.debug`), real Room/SQLite files, real Android PDF rendering, real intents and the live GitHub Releases API.
 
-- Financial maths is exact in integer minor units and `BigDecimal`.
-- Room transactions reject invalid jobs/payments/invoices without leaving partial rows.
-- Room migrations compile and the exported v2 schema is committed at `app/schemas/.../2.json`.
-- Both language resource sets are complete and consistent.
-- Backup validation is strict and restore is exact.
-- Update selection never downgrades and never selects drafts or disallowed prereleases.
+```bash
+export JAVA_HOME=/path/to/jdk17
+export ANDROID_HOME=/path/to/android-sdk
+./gradlew --no-daemon :app:installDebug :app:installDebugAndroidTest
+# Required by the live update test: grant before the instrumentation process starts.
+adb shell appops set com.worklog.app.debug REQUEST_INSTALL_PACKAGES allow
+adb shell am instrument -w -r com.worklog.app.debug.test/androidx.test.runner.AndroidJUnitRunner
+```
 
-## Manual device checklist
+A successful run ends with `OK (9 tests)`.
 
-These items need a real Android phone or emulator with an email app and a PDF viewer. They were **not** executed in the cloud build environment and should be checked before broad distribution.
+| Test file | Tests | Covers |
+| --- | --- | --- |
+| `WorkLogUiEndToEndInstrumentedTest` | 1 | Real `MainActivity` + ViewModel + Room + DataStore journey entered entirely through the UI: onboarding → business settings → client → colleague (50%) → job (4h × GBP 30 + GBP 10 = GBP 130, split 50/50 = GBP 65 each) → mark completed → partial payment GBP 30 → invoice in Lithuanian while the app is English → mark sent → dashboard totals (GBP 130 / 65 / 65 / 30 / 100 outstanding, 1 unpaid invoice) → switch app language to Lithuanian → close and restart activity → data and language persist. |
+| `NativePdfInstrumentedTest` | 2 | Native PDF invoice in English and Lithuanian: `%PDF-` header, A4 page size, PDFBox text extraction, Lithuanian diacritics, multi-page Lithuanian invoice, `PdfRenderer` page smoke rendering/header coverage, selectable text, and **no colleague names, earnings or 50% split** in either language. Earnings report PDF in both languages includes worker sections. |
+| `DatabaseBackupAndMigrationInstrumentedTest` | 3 | Real SQLite database close/reopen persistence; backup JSON round trip through the real app, tamper rejection and unsupported format version rejection; manual v1→v2 Room migration with existing rows preserved and defaults applied. |
+| `InvoiceMessagingAndPrintInstrumentedTest` | 2 | Email and share intents resolve (test-only `FakeEmailActivity`), attachment URI is readable and byte-equal to the PDF, Lithuanian email subject/body are independent of app language; `InvoicePrintAdapter` writes the exact PDF bytes and the expected document info. |
+| `UpdateManagerLiveInstrumentedTest` | 1 | Live GitHub check: default stable check ignores the v1.0.0 pre-release; opt-in pre-release check finds v1.0.0, its APK and `.sha256`; downloads the real APK, compares SHA-256; accepts real package/version/signer and rejects wrong package, same/older version, wrong signer and invalid APK; `downloadAndVerify` rejects the debug package and cleans up; installer intent resolves and the FileProvider URI can be read. |
+
+Notes:
+
+- The UI test resets app data, preferences and the AppCompat locale before each run.
+- The update test needs `REQUEST_INSTALL_PACKAGES` granted **before** the instrumentation process starts, because changing that app-op while the process runs makes Android kill the app.
+- Clearing app tables does not reset SQLite `AUTOINCREMENT` sequences. This is why list keys in production use string prefixes (for example `job:5`) instead of raw integer IDs; mixed keyed/unkeyed `LazyColumn`s previously crashed when an ID matched a slot index.
+
+### CI
+
+`.github/workflows/android-tests.yml` runs:
+
+1. JVM/Robolectric unit tests on `ubuntu-latest`.
+2. An Android 14 (`google_apis`, x86_64) emulator job that installs debug + test APKs, grants the app-op above, runs all instrumented tests and fails unless the output contains `OK (` and no `FAILURES!!!`.
+
+It runs on pushes to `main`/`master`, pull requests and manual dispatch. `.github/workflows/release.yml` calls this workflow as a required job before any signed release is built and published.
+
+## Feature status matrix
+
+Legend: **Tested** = verified by an automated test at the stated level; **Partial** = implementation exists and part of its behaviour is tested, but a user-visible step is not verified; **Not verified** = no real-device verification yet; **Not implemented** = absent.
+
+| Area | Implemented | Automated verification | Real-device status |
+| --- | --- | --- | --- |
+| Money arithmetic, splits, payment/invoice status rules | Yes | **Tested** (JVM unit tests) | No device dependency |
+| Room schema, DAO workflows, v1→v2 migration, SQLite persistence | Yes | **Tested** (JVM Robolectric + instrumented on emulator) | Not tested on physical device |
+| Backup/restore validation and transactional replace | Yes | **Tested** (JVM + instrumented round trip/tamper/version rejection) | SAF picker UI flow not verified |
+| Jobs, clients, colleagues, earnings, payments UI | Yes | **Tested** (Compose E2E journey on API 34 emulator) | Not tested on physical device; layout/accessibility not reviewed |
+| Invoice creation, numbering, snapshots, statuses, privacy | Yes | **Tested** (JVM + UI E2E + PDF privacy assertions) | Not tested on physical device |
+| Native A4 PDF invoice, EN/LT text, selectable text, multi-page, diacritics | Yes | **Tested** (PDFBox text extraction + `PdfRenderer` on emulator) | Not visually reviewed on physical device or paper |
+| Earnings report PDF | Yes | **Tested** (emulator PDFBox in EN/LT) | Not tested on physical device |
+| Earnings CSV export | Yes | **Tested** (JVM `CsvExporterTest`) | SAF save flow not verified |
+| Email invoice | Yes | **Partial** (intent extras/attachment bytes tested; no real email app delivery) | Not verified with a real email client |
+| Share invoice PDF | Yes | **Partial** (share intent resolves; attachment readable) | Not verified with real share targets |
+| Print invoice | Yes | **Partial** (`PrintDocumentAdapter` output bytes verified; system print UI not exercised) | System print dialog not verified |
+| Save invoice PDF via SAF | Yes | **Partial** (PDF bytes tested; document creation UI not automated) | SAF picker not verified |
+| Language switch, persistence, invoice language independence | Yes | **Tested** (UI E2E + resource parity + PDF/email language tests) | Physical-device layout/locale edge cases not reviewed |
+| GitHub update check, prerelease filtering, download, SHA-256/package/version/signature verification | Yes | **Tested** (JVM selector tests + live GitHub instrumented test) | Full install over an older installed release not tested |
+| Android package installer hand-off | Yes | **Partial** (installer intent resolves, FileProvider bytes readable; confirmation screen not automated) | Real installer confirmation not verified |
+| Release signing, checksum, tag-driven release workflow | Yes | **Tested** (signed local `:app:assembleRelease` verified with `apksigner`; release workflow previously succeeded for v1.0.0) | Emulator CI integration added; must pass in Actions |
+| Tag-driven releases gated by emulator tests | Yes | Release workflow now calls `android-tests.yml` | Pending first run on GitHub Actions |
+
+## Manual device checklist (required before promoting 1.0.0)
+
+These items still need a real Android phone (ideally API 26/29/34+) and are the reason 1.0.0 remains a pre-release.
 
 ### Install and offline use
 
-1. Install `work-log-1.0.0.apk` on Android 8.0+ after enabling install from the browser/file manager.
-2. Turn on airplane mode and confirm first launch, onboarding language choice, and all screens work.
-3. Force-stop and reopen the app; confirm language, settings and records persist.
+1. Install the signed APK after enabling install from the browser/file manager.
+2. Turn on airplane mode and confirm first launch, onboarding language choice and all screens work.
+3. Force-stop and reopen; confirm language, settings and records persist.
 
-### Language
+### Language and layout
 
-1. Complete onboarding in English, then switch to Lietuvių in Settings. Confirm every tab, dialog, validation message, empty state and button updates without clipped text.
-2. Check long Lithuanian labels on a small phone and in landscape.
-3. Create an invoice in English while the app is Lithuanian, then one in Lithuanian while the app is English. Confirm PDF text and email subject/body follow the invoice language, not the app language.
-4. Confirm Lithuanian characters (ą, č, ę, ė, į, š, ų, ū, ž) render in the UI, PDF and email.
+1. Complete onboarding in English, switch to Lietuvių in Settings; confirm every tab, dialog, validation message, empty state and button updates without clipped text.
+2. Check long Lithuanian labels on a small phone, in landscape and with large font sizes.
+3. Create an invoice in English while the app is Lithuanian, and one in Lithuanian while the app is English; confirm PDF text and email subject/body follow the invoice language.
+4. Confirm Lithuanian characters (ą, č, ę, ė, į, š, ų, ū, ž) render in UI, PDF and email. (PDF and email strings are already verified on the emulator.)
 
-### Jobs, clients and colleagues
+### Jobs, clients, colleagues, payments
 
-1. Add a client, then create a job with 4 hours at 30.00 and two workers at 50% each; confirm total 120.00 and earnings 60.00 each.
-2. Toggle "Include expenses in the earnings split" and confirm the split base and shares update immediately while the job total stays unchanged.
+1. Add a client, create a job with 4 hours at 30.00 and two workers at 50% each; confirm total 120.00 and earnings 60.00 each.
+2. Toggle "Include expenses in the earnings split"; confirm split base and shares update while job total stays unchanged.
 3. Try percentages that do not total 100%; confirm saving is blocked with a clear message.
-4. Archive a client/colleague with history and confirm history stays intact while they disappear from new-job pickers.
-5. Edit a colleague's default share and confirm past job earnings do not change.
-
-### Payments
-
-1. On a completed job, record 30.00 then 50.00 against a 120.00 job; confirm received 80.00 and outstanding 40.00.
-2. Confirm a second identical payment asks for confirmation before saving.
-3. Record the remaining 40.00; confirm status becomes fully paid. Add an extra payment and confirm credit is shown.
-4. Edit and delete payments; confirm balances recalculate each time.
+4. Archive a client/colleague with history; confirm history stays intact while they disappear from new-job pickers.
+5. Edit a colleague's default share; confirm past job earnings do not change.
+6. Record 30.00 then 50.00 against a 120.00 job; confirm received 80.00 and outstanding 40.00. Confirm duplicate-payment confirmation, full payment and overpayment credit. Edit and delete payments and confirm recalculation.
 
 ### Invoices and PDFs
 
-1. Generate an invoice from a job; confirm automatic number `INV-001`, next number increments, and the invoice appears in history.
+1. Generate an invoice from a job; confirm `INV-001`, next number increments and history shows it.
 2. Edit the client/job after generation and reopen the invoice; confirm the snapshot is unchanged.
-3. Try generating a second invoice for the same job; confirm it requires explicit confirmation and never exceeds the unbilled amount.
-4. Open invoice preview; test Save PDF, Share PDF, Print and Email invoice.
-5. Confirm the PDF is A4, has selectable text, shows payment history and remaining balance, and contains **no colleague names or earnings split**.
-6. Confirm the email chooser is pre-filled with recipient, subject, body and PDF attachment, and that the invoice is **not** marked sent until you mark it manually.
+3. Try a second invoice for the same job; confirm explicit confirmation is required and the unbilled amount is never exceeded.
+4. Use Save PDF, Share PDF, Print and Email invoice with real apps.
+5. Confirm the PDF is A4, has selectable text, payment history and remaining balance, and contains **no colleague names or earnings split**.
+6. Confirm the email chooser is pre-filled and that the invoice is **not** marked sent until marked manually.
 7. Delete a draft invoice; confirm generated invoices cannot be deleted.
 
 ### Backup and restore
 
 1. Export a backup to a chosen folder using the system file picker.
-2. Change or add records, then restore the backup; confirm the warning appears first and data returns exactly.
+2. Change or add records, restore the backup; confirm the warning appears first and data returns exactly.
 3. Try opening a non-backup or truncated file; confirm it is rejected without changing data.
+4. Export CSV and PDF earnings reports through the system picker and open them in external apps.
 
 ### GitHub updates
 
@@ -89,10 +154,4 @@ These items need a real Android phone or emulator with an email app and a PDF vi
 2. Tap Download and install; allow "Install unknown apps" when Android asks.
 3. Confirm checksum, package, version and signature checks run and the Android installer opens with a confirmation prompt.
 4. Confirm the app does not claim the update is installed before Android confirms it, and that existing data is preserved after installation.
-5. Publish a higher version tag and confirm the update is detected; publish an older tag and confirm it is ignored.
-
-## Known environment limits
-
-- Native `android.graphics.pdf.PdfDocument` output cannot be rendered or visually compared under Robolectric; PDF structure/layout logic is unit tested, but a real-device PDF smoke test is still required.
-- Email chooser availability and the Android package installer depend on device apps and permissions and are covered only by the manual checklist.
-- No emulator or physical device was available in the build environment used to produce v1.0.0.
+5. Publish a higher stable version tag and confirm the update is detected; publish an older tag and confirm it is ignored; confirm pre-releases are ignored unless the setting is enabled.
