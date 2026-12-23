@@ -35,8 +35,8 @@ Android may ask you to allow **Install unknown apps** for Work Log. This is Andr
 
 v1.0.0 release facts:
 
-- APK: `work-log-1.0.0.apk` (11 MB, signed with APK Signature Scheme v2)
-- SHA-256: `f3ea11abe08f47c759dcf672f3fa36a00ed955ae97d00238644933dfb0fff83d`
+- APK: `work-log-1.0.0.apk` (about 11 MB, signed with APK Signature Scheme v2)
+- SHA-256: `10e4a1e5ea88b023f5d352d79dbdbd637f93bbf285060d91e20d697134b6ff86`
 - Signing certificate SHA-256: `9f0c5cc56fbbf21bc1d3e32cb54bff88ff9d998dc7c1e6ff5f3040470682dabb`
 - Package: `com.worklog.app`
 
