@@ -40,8 +40,8 @@ v1.0.2 pre-release facts (not the final accepted build):
 - Status: **pre-release** on GitHub Releases until the manual device checklist in [TESTING.md](TESTING.md) passes.
 - Adds "Built and maintained by Byts2 Ltd" in Settings → About (English and Lithuanian) and keeps all v1.0.1 fixes (versionCode 3).
 - Release: https://github.com/Litas-dev/work-log-android/releases/tag/v1.0.2 (published by the tag-driven signed release workflow)
-- APK: `work-log-1.0.2.apk` (about 11 MB, signed with APK Signature Scheme v2)
-- SHA-256: see the release notes or the `work-log-1.0.2.apk.sha256` asset for the exact v1.0.2 checksum.
+- APK: `work-log-1.0.2.apk` (11,211,704 bytes, signed with APK Signature Scheme v2)
+- SHA-256: `982e5f074357fd76567b795a6d97ca7531ecff62a47b0258ad8ad008d85cfb04`
 - Signing certificate SHA-256: `9f0c5cc56fbbf21bc1d3e32cb54bff88ff9d998dc7c1e6ff5f3040470682dabb`
 - Package: `com.worklog.app`
 

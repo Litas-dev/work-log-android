@@ -23,7 +23,12 @@ Version code 2. Published by the tag-driven release workflow ([run 51361610648](
 
 ## v1.0.2 - 2026-12-23 (pre-release)
 
-Version code 3. Pre-release until the manual physical-device checklist in `TESTING.md` passes.
+Version code 3. Published by the tag-driven release workflow ([run 51370255033](https://github.com/Litas-dev/work-log-android/actions/runs/51370255033), attempt 2) as a pre-release until the manual physical-device checklist in `TESTING.md` passes.
+
+- Release: https://github.com/Litas-dev/work-log-android/releases/tag/v1.0.2
+- APK: `work-log-1.0.2.apk` (11,211,704 bytes)
+- SHA-256: `982e5f074357fd76567b795a6d97ca7531ecff62a47b0258ad8ad008d85cfb04`
+- Signing certificate SHA-256: `9f0c5cc56fbbf21bc1d3e32cb54bff88ff9d998dc7c1e6ff5f3040470682dabb`
 
 ### Added
 
@@ -32,6 +37,10 @@ Version code 3. Pre-release until the manual physical-device checklist in `TESTI
 ### Changed
 
 - Includes all fixes and tests from v1.0.1; v1.0.1 and v1.0.0 pre-release APKs are superseded.
+
+### Fixed
+
+- CI unit jobs prefetch the Robolectric Android 14 runtime jar from the Google Maven Central mirror with retries, avoiding a Maven Central HTTP 429 transient failure that failed the first release attempt and main CI runs.
 
 ## Unreleased (after v1.0.2 pre-release)
 
