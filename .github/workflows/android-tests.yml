@@ -45,7 +45,36 @@ jobs:
         run: chmod +x ./gradlew
 
       - name: Run unit tests
-        run: ./gradlew --no-daemon :app:testDebugUnitTest
+        run: |
+          set +e
+          ./gradlew --no-daemon :app:testDebugUnitTest --console=plain > unit-tests.log 2>&1
+          status=$?
+          tail -n 80 unit-tests.log
+          python3 - <<'PY'
+          import glob,re,html
+          found=False
+          for f in sorted(glob.glob('app/build/test-results/testDebugUnitTest/*.xml')):
+              s=open(f).read()
+              for m in re.finditer(r'<testcase name="([^"]+)" classname="([^"]+)"[^>]*>\s*<failure[^>]*>(.*?)</failure>', s, re.S):
+                  found=True
+                  msg=html.unescape(m.group(3)).replace('%','%25').replace('\r','').replace('\n','%0A')[:2500]
+                  print(f"::error title=FAIL {m.group(2)}.{m.group(1)}::{msg}")
+          if not found and status != 0:
+              msg='%0A'.join(open('unit-tests.log',errors='replace').read().splitlines()[-40:]).replace('%','%25')
+              print(f"::error title=UNIT-TEST-BUILD-FAILURE::exit={status}%0A{msg[:2500]}")
+          PY
+          exit $status
+
+      - name: Upload unit test reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: unit-test-reports
+          path: |
+            unit-tests.log
+            app/build/test-results/testDebugUnitTest
+            app/build/reports/tests/testDebugUnitTest
+          if-no-files-found: ignore
 
   instrumented:
     name: Instrumented tests on Android 14 emulator
@@ -79,6 +108,13 @@ jobs:
 
       - name: Make Gradle wrapper executable
         run: chmod +x ./gradlew
+
+      - name: Enable KVM for the Android emulator
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+          ls -l /dev/kvm
 
       - name: Build, install and run instrumented tests
         uses: reactivecircus/android-emulator-runner@v2
