@@ -117,7 +117,9 @@ jobs:
           APK_NAME: ${{ steps.prepare.outputs.apk_name }}
         run: |
           cat > "$RUNNER_TEMP/release-notes.md" <<EOF
-          # Work Log ${VERSION}
+          # Work Log ${VERSION} (pre-release)
+
+          > **Pre-release, not acceptance-ready.** Physical-device acceptance checks in TESTING.md are still pending.
 
           Offline-first job, payment and invoice manager for self-employed workers and small teams.
 
@@ -155,8 +157,9 @@ jobs:
           APK_NAME: ${{ steps.prepare.outputs.apk_name }}
         run: |
           gh release create "$GITHUB_REF_NAME" \
-            --title "Work Log ${VERSION}" \
+            --title "Work Log ${VERSION} (pre-release)" \
             --notes-file "$RUNNER_TEMP/release-notes.md" \
+            --prerelease \
             --verify-tag \
             "${APK_NAME}#Signed Android APK" \
             "${APK_NAME}.sha256#SHA-256 checksum"
