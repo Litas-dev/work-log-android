@@ -13,8 +13,13 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  android-tests:
+    name: Unit and emulator tests
+    uses: ./.github/workflows/android-tests.yml
+
   release:
     name: Test, sign and publish
+    needs: android-tests
     runs-on: ubuntu-latest
     timeout-minutes: 30
     env:
