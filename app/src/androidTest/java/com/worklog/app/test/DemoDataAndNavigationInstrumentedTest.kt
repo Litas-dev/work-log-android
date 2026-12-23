@@ -162,6 +162,8 @@ class DemoDataAndNavigationInstrumentedTest {
         waitForText(DemoDataDefaults.JOB_CLEAN)
         bottomNav(composeText(R.string.nav_jobs))
         waitForText(composeText(R.string.jobs_search))
+        // Wait until the jobs list has loaded its records before scrolling through it.
+        waitForText(DemoDataDefaults.JOB_SCHEDULED)
         scrollListTo(DemoDataDefaults.JOB_WINDOWS)
         waitForText(DemoDataDefaults.JOB_WINDOWS)
 
