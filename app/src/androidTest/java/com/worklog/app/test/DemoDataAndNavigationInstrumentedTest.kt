@@ -136,14 +136,14 @@ class DemoDataAndNavigationInstrumentedTest {
         waitForText(settingsTitle)
         bottomNav(composeText(R.string.nav_dashboard))
         waitForText(dashboardTitle)
-        waitForNoText(settingsTitle)
+        waitForNoText(composeText(R.string.settings_demo_title))
         bottomNav(composeText(R.string.nav_jobs))
         waitForText(composeText(R.string.jobs_search))
         bottomNav(composeText(R.string.nav_settings))
         waitForText(settingsTitle)
         bottomNav(composeText(R.string.nav_dashboard))
         waitForText(dashboardTitle)
-        waitForNoText(settingsTitle)
+        waitForNoText(composeText(R.string.settings_demo_title))
 
         // Load demo data from Settings.
         bottomNav(composeText(R.string.nav_settings))

@@ -238,9 +238,10 @@ private fun MainScaffold(vm: WorkLogViewModel) {
     // previous tab (for example Settings) back when Dashboard was tapped after a long flow.
     fun navigateTopLevel(route: String) {
         if (route == Routes.DASHBOARD) {
-            if (currentRoute == Routes.DASHBOARD) return
+            // Always reset to a single Dashboard entry. Do not skip this when the current
+            // route looks like Dashboard: that value can be stale in a bottom-bar lambda.
             navController.navigate(Routes.DASHBOARD) {
-                popUpTo(Routes.DASHBOARD) { inclusive = true }
+                popUpTo(navController.graph.id) { inclusive = true }
                 launchSingleTop = true
             }
         } else {
