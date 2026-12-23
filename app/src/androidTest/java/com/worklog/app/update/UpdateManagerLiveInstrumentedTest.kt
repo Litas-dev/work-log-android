@@ -117,12 +117,30 @@ class UpdateManagerLiveInstrumentedTest {
         assertEquals(expected, (error as AppException).error)
     }
 
+    /**
+     * Emulator DNS/network can be briefly unavailable right after boot on hosted CI runners.
+     * Retry transient network failures without relaxing any assertion.
+     */
+    private suspend fun <T> retryTransientNetwork(maxAttempts: Int = 4, block: suspend () -> T): T {
+        var lastError: Throwable? = null
+        for (attempt in 1..maxAttempts) {
+            try {
+                return block()
+            } catch (error: Throwable) {
+                if (error is AssertionError) throw error
+                lastError = error
+                if (attempt < maxAttempts) Thread.sleep(2_000L * attempt)
+            }
+        }
+        throw lastError ?: AssertionError("No attempts made")
+    }
+
     @Test
     fun liveGithubRelease_checkDownloadVerificationAndInstallerIntent() = runBlocking {
         // 1. Live update check against the public repository.
-        val stableCheck = manager.checkForUpdates(includePrereleases = false)
+        val stableCheck = retryTransientNetwork { manager.checkForUpdates(includePrereleases = false) }
         assertNull("Pre-release v1.0.0 must not be offered as a stable update", stableCheck.latestRelease)
-        val check = manager.checkForUpdates(includePrereleases = true)
+        val check = retryTransientNetwork { manager.checkForUpdates(includePrereleases = true) }
         val release = check.latestRelease
         assertNotNull("GitHub pre-release v1.0.0 must be found when prereleases are enabled", release)
         release!!
@@ -136,7 +154,7 @@ class UpdateManagerLiveInstrumentedTest {
 
         // 2. Download the published APK and compare its real SHA-256 with the release checksum.
         val apk = File(workDir, "work-log-1.0.0.apk")
-        downloadFollowingRedirects(release.apkUrl, apk)
+        retryTransientNetwork { downloadFollowingRedirects(release.apkUrl, apk) }
         assertEquals(release.apkSizeBytes, apk.length())
         assertEquals(expectedSha, digestHex(apk.readBytes()))
 
@@ -178,7 +196,11 @@ class UpdateManagerLiveInstrumentedTest {
         }
 
         // 4. Real downloadAndVerify: valid checksum passes, package mismatch is rejected and files are cleaned.
-        val downloadError = runCatching { manager.downloadAndVerify(release) }.exceptionOrNull()
+        val downloadError = retryTransientNetwork {
+            val error = runCatching { manager.downloadAndVerify(release) }.exceptionOrNull()
+            if (error is AppException && error.error == AppError.APK_PACKAGE_MISMATCH) error
+            else throw (error ?: AssertionError("downloadAndVerify must throw"))
+        }
         assertTrue("Debug app must reject the release APK package", downloadError is AppException)
         assertEquals(AppError.APK_PACKAGE_MISMATCH, (downloadError as AppException).error)
         assertNull("Rejected update must not remain cached", manager.cachedApkFile())
