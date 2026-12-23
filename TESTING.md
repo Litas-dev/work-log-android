@@ -9,7 +9,7 @@ What has actually been verified on the current source:
 - **64 JVM/Robolectric unit tests: pass** (`:app:testDebugUnitTest`).
 - **9 instrumented tests: pass on an Android 14 (API 34, `google_apis`, x86_64) emulator**, including a full Compose UI journey, real SQLite close/reopen, v1→v2 migration, native PDF rendering/text extraction, backup/restore, email/share/print intents, and a live GitHub Release check + APK download/verification.
 - **Signed release build: compiles and is signed with the expected Work Log certificate** (`9f0c5cc56fbbf21bc1d3e32cb54bff88ff9d998dc7c1e6ff5f3040470682dabb`).
-- **GitHub Actions CI: green** — run [51353724624](https://github.com/Litas-dev/work-log-android/actions/runs/51353724624) on commit `4946fb39b89273f849d93fcad2922574a6bc9a10` passed both jobs: 64 JVM/Robolectric unit tests (0 failures/errors/skipped) and 9 instrumented tests (`OK (9 tests)`) on the API 34 emulator. Both job artifacts from that run were downloaded and inspected to confirm the counts.
+- **GitHub Actions CI: green** — run [51357035012](https://github.com/Litas-dev/work-log-android/actions/runs/51357035012) on commit `34b2bdedb6b002657bacd5d9332ef5ac695adaba` passed both jobs: 64 JVM/Robolectric unit tests (0 failures/errors/skipped) and 9 instrumented tests (`OK (9 tests)`) on the API 34 emulator. Both job artifacts from that run were downloaded and inspected to confirm the counts.
 
 What has **not** been verified, and therefore blocks declaring 1.0.0 ready:
 
@@ -82,7 +82,7 @@ Notes:
 
 It runs on pushes to `main`/`master`, pull requests and manual dispatch. `.github/workflows/release.yml` calls this workflow as a required job before any signed release is built and published.
 
-Verified green run: [51353724624](https://github.com/Litas-dev/work-log-android/actions/runs/51353724624) (commit `4946fb39b89273f849d93fcad2922574a6bc9a10`) — unit job passed with 64/64 tests; emulator job passed with `OK (9 tests)`. The emulator job enables KVM permissions before launching the emulator, and its script is written as single-line commands because `reactivecircus/android-emulator-runner` executes each non-comment line in a separate shell.
+Verified green runs: [51357035012](https://github.com/Litas-dev/work-log-android/actions/runs/51357035012) (commit `34b2bdedb6b002657bacd5d9332ef5ac695adaba`) and [51353724624](https://github.com/Litas-dev/work-log-android/actions/runs/51353724624) (commit `4946fb39b89273f849d93fcad2922574a6bc9a10`) — both passed the unit job (64/64 tests) and the emulator job (`OK (9 tests)`). The emulator job enables KVM permissions before launching the emulator, sets the emulator DNS server to `8.8.8.8`, and its script is written as single-line commands because `reactivecircus/android-emulator-runner` executes each non-comment line in a separate shell. The live GitHub test retries transient network failures without relaxing assertions, because one CI run hit a transient `api.github.com` connection failure right after emulator boot.
 
 ## Feature status matrix
 
@@ -105,8 +105,8 @@ Legend: **Tested** = verified by an automated test at the stated level; **Partia
 | Language switch, persistence, invoice language independence | Yes | **Tested** (UI E2E + resource parity + PDF/email language tests) | Physical-device layout/locale edge cases not reviewed |
 | GitHub update check, prerelease filtering, download, SHA-256/package/version/signature verification | Yes | **Tested** (JVM selector tests + live GitHub instrumented test) | Full install over an older installed release not tested |
 | Android package installer hand-off | Yes | **Partial** (installer intent resolves, FileProvider bytes readable; confirmation screen not automated) | Real installer confirmation not verified |
-| Release signing, checksum, tag-driven release workflow | Yes | **Tested** (signed local `:app:assembleRelease` verified with `apksigner`; release workflow previously succeeded for v1.0.0; test workflow green in Actions run 51353724624) | Signed release on real device and full tag release with the new gating not re-run yet |
-| Tag-driven releases gated by emulator tests | Yes | **Partial** (release workflow calls `android-tests.yml`; `android-tests.yml` is verified green in run 51353724624, but no tag has been pushed since gating was added) | Pending first tag-driven release through the gated workflow |
+| Release signing, checksum, tag-driven release workflow | Yes | **Tested** (signed local `:app:assembleRelease` verified with `apksigner`; release workflow previously succeeded for v1.0.0; test workflow green in Actions run 51357035012) | Signed release on real device and full tag release with the new gating not re-run yet |
+| Tag-driven releases gated by emulator tests | Yes | **Partial** (release workflow calls `android-tests.yml`; `android-tests.yml` is verified green in run 51357035012, but no tag has been pushed since gating was added) | Pending first tag-driven release through the gated workflow |
 
 ## Manual device checklist (required before promoting 1.0.0)
 

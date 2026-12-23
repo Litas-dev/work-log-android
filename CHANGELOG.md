@@ -13,7 +13,7 @@ All notable changes to Work Log are recorded here. Versions follow semantic vers
   - email/share/print intent and byte-level checks;
   - live GitHub Release check, APK download, SHA-256/package/version/signature verification and installer-intent checks.
 - `.github/workflows/android-tests.yml` running unit tests and Android 14 emulator instrumented tests; the release workflow now requires it before signing/publishing.
-- CI verified green in run [51353724624](https://github.com/Litas-dev/work-log-android/actions/runs/51353724624) (commit `4946fb39b89273f849d93fcad2922574a6bc9a10`): 64 unit tests passed and the emulator job passed all 9 instrumented tests. The emulator job enables KVM permissions and runs its script as single-line commands because the emulator action executes each line in a separate shell.
+- CI verified green in run [51357035012](https://github.com/Litas-dev/work-log-android/actions/runs/51357035012) (commit `34b2bdedb6b002657bacd5d9332ef5ac695adaba`) and earlier run [51353724624](https://github.com/Litas-dev/work-log-android/actions/runs/51353724624) (commit `4946fb39b89273f849d93fcad2922574a6bc9a10`): 64 unit tests passed and the emulator job passed all 9 instrumented tests. The emulator job enables KVM permissions, sets emulator DNS to `8.8.8.8`, and runs its script as single-line commands because the emulator action executes each line in a separate shell. The live GitHub update test retries transient network failures without relaxing assertions after one CI run hit a transient `api.github.com` connection failure right after emulator boot.
 
 ### Fixed
 
