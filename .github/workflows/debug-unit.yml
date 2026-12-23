@@ -28,19 +28,22 @@ jobs:
           yes | "$SDKMANAGER" "platforms;android-36" "build-tools;36.0.0" > /dev/null
       - uses: gradle/actions/setup-gradle@v4
       - run: chmod +x ./gradlew
-      - name: Run tests and print failures
+      - name: Run tests and annotate failures
         run: |
           set +e
           ./gradlew --no-daemon :app:testDebugUnitTest --console=plain > /tmp/unit.log 2>&1
           status=$?
-          echo "EXIT=$status"
-          grep -nE "FAILED|FAILURE|AssertionError|Exception|Error|expected:|Expected|Could not" /tmp/unit.log | head -60
           python3 - <<'PY'
           import glob,re,html
+          found=False
           for f in sorted(glob.glob('app/build/test-results/testDebugUnitTest/*.xml')):
               s=open(f).read()
               for m in re.finditer(r'<testcase name="([^"]+)" classname="([^"]+)"[^>]*>\s*<failure[^>]*>(.*?)</failure>', s, re.S):
-                  print('FAIL', m.group(2), m.group(1))
-                  print(html.unescape(m.group(3))[:1800])
+                  found=True
+                  msg=html.unescape(m.group(3)).replace('%','%25').replace('\r','').replace('\n','%0A')[:2500]
+                  print(f"::error title=FAIL {m.group(2)}.{m.group(1)}::{msg}")
+          if not found:
+              tail='%0A'.join(open('/tmp/unit.log',errors='replace').read().splitlines()[-25:]).replace('%','%25')
+              print(f"::error title=NO-XML-FAILURES::exit={status}%0A{tail[:2500]}")
           PY
           exit $status
