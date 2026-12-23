@@ -126,18 +126,14 @@ jobs:
           disable-animations: true
           emulator-boot-timeout: 900
           emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim -camera-back none -camera-front none
+          # The action runs each non-comment line as its own shell command.
           script: |
-            set -euo pipefail
             ./gradlew --no-daemon :app:installDebug :app:installDebugAndroidTest
-            # The live update test checks Android's "install unknown apps" permission path.
-            # It must be granted before the instrumentation process starts.
             adb shell appops set com.worklog.app.debug REQUEST_INSTALL_PACKAGES allow
-            adb shell am instrument -w -r com.worklog.app.debug.test/androidx.test.runner.AndroidJUnitRunner | tee instrumented-tests.log
+            adb shell am instrument -w -r com.worklog.app.debug.test/androidx.test.runner.AndroidJUnitRunner > instrumented-tests.log 2>&1 || true
+            tail -n 40 instrumented-tests.log
             grep -q "OK (" instrumented-tests.log
-            if grep -q "FAILURES!!!" instrumented-tests.log; then
-              echo "Instrumented tests reported failures"
-              exit 1
-            fi
+            ! grep -q "FAILURES!!!" instrumented-tests.log
 
       - name: Upload instrumented test output
         if: always()
