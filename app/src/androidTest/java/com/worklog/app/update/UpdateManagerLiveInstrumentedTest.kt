@@ -49,8 +49,6 @@ class UpdateManagerLiveInstrumentedTest {
     private lateinit var manager: UpdateManager
     private lateinit var workDir: File
 
-    private val expectedSha = "10e4a1e5ea88b023f5d352d79dbdbd637f93bbf285060d91e20d697134b6ff86"
-
     @Before
     fun setUp() {
         context = ApplicationProvider.getApplicationContext()
@@ -139,27 +137,31 @@ class UpdateManagerLiveInstrumentedTest {
     fun liveGithubRelease_checkDownloadVerificationAndInstallerIntent() = runBlocking {
         // 1. Live update check against the public repository.
         val stableCheck = retryTransientNetwork { manager.checkForUpdates(includePrereleases = false) }
-        assertNull("Pre-release v1.0.0 must not be offered as a stable update", stableCheck.latestRelease)
+        stableCheck.latestRelease?.let { stable ->
+            assertFalse("Default update check must never offer a pre-release", stable.prerelease)
+        }
         val check = retryTransientNetwork { manager.checkForUpdates(includePrereleases = true) }
         val release = check.latestRelease
-        assertNotNull("GitHub pre-release v1.0.0 must be found when prereleases are enabled", release)
+        assertNotNull("The latest published release must be found when prereleases are enabled", release)
         release!!
-        assertEquals("1.0.0", release.versionName)
-        assertEquals("work-log-1.0.0.apk", release.apkName)
-        assertEquals(expectedSha, release.sha256)
+        assertTrue("Release tag must be a semantic version tag", Regex("^v\\d+\\.\\d+\\.\\d+$").matches(release.tagName))
+        assertEquals("v${release.versionName}", release.tagName)
+        assertEquals("work-log-${release.versionName}.apk", release.apkName)
+        assertTrue("Release must publish a 64-character SHA-256", Regex("^[0-9a-fA-F]{64}$").matches(release.sha256))
         assertTrue("APK asset URL must be HTTPS GitHub", release.apkUrl.startsWith("https://github.com/"))
         assertTrue("APK size should match the published ~11 MB asset", release.apkSizeBytes > 10_000_000L)
         assertTrue(check.checkedAt > 0L)
         assertEquals(BuildConfig.VERSION_NAME, check.currentVersionName)
 
         // 2. Download the published APK and compare its real SHA-256 with the release checksum.
-        val apk = File(workDir, "work-log-1.0.0.apk")
+        val apk = File(workDir, release.apkName)
         retryTransientNetwork { downloadFollowingRedirects(release.apkUrl, apk) }
         assertEquals(release.apkSizeBytes, apk.length())
-        assertEquals(expectedSha, digestHex(apk.readBytes()))
+        assertEquals(release.sha256.lowercase(), digestHex(apk.readBytes()))
 
         val archive = archiveInfo(apk)
         assertEquals("com.worklog.app", archive.packageName)
+        assertEquals("Published APK versionName must match the release", release.versionName, archive.versionName)
         val versionCode = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) archive.longVersionCode else {
             @Suppress("DEPRECATION")
             archive.versionCode.toLong()
@@ -240,7 +242,7 @@ class UpdateManagerLiveInstrumentedTest {
             ParcelFileDescriptor.AutoCloseInputStream(descriptor).readBytes()
         }
         assertNotNull(bytes)
-        assertEquals(expectedSha, digestHex(bytes!!))
+        assertEquals(release.sha256.lowercase(), digestHex(bytes!!))
         manager.clearCachedApk()
     }
 }

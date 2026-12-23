@@ -1,8 +1,8 @@
 # Testing and release status
 
-## Current status: v1.0.0 is a pre-release and NOT acceptance-ready
+## Current status: v1.0.1 is a pre-release and NOT acceptance-ready
 
-The v1.0.0 GitHub Release is marked **pre-release**. Its APK was built before the latest fixes on `main` (main-thread UI callbacks, unique `LazyColumn` keys, instrumented test support), so that asset is not the final 1.0.0 build.
+The v1.0.1 GitHub Release is marked **pre-release** and replaces the superseded v1.0.0 pre-release. It contains the latest fixes on `main` (main-thread UI callbacks, unique `LazyColumn` keys, instrumented test support, CI hardening, and versionCode 2). Real-device acceptance checks are still pending, so 1.0.1 is also not yet the accepted production build.
 
 What has actually been verified on the current source:
 
@@ -108,9 +108,9 @@ Legend: **Tested** = verified by an automated test at the stated level; **Partia
 | Release signing, checksum, tag-driven release workflow | Yes | **Tested** (signed local `:app:assembleRelease` verified with `apksigner`; release workflow previously succeeded for v1.0.0; test workflow green in Actions run 51357035012) | Signed release on real device and full tag release with the new gating not re-run yet |
 | Tag-driven releases gated by emulator tests | Yes | **Partial** (release workflow calls `android-tests.yml`; `android-tests.yml` is verified green in run 51357035012, but no tag has been pushed since gating was added) | Pending first tag-driven release through the gated workflow |
 
-## Manual device checklist (required before promoting 1.0.0)
+## Manual device checklist (required before promoting 1.0.1)
 
-These items still need a real Android phone (ideally API 26/29/34+) and are the reason 1.0.0 remains a pre-release.
+These items still need a real Android phone (ideally API 26/29/34+) and are the reason 1.0.1 remains a pre-release.
 
 ### Install and offline use
 

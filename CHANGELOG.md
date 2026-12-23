@@ -2,7 +2,21 @@
 
 All notable changes to Work Log are recorded here. Versions follow semantic versioning and GitHub release tags use the `vX.Y.Z` format.
 
-## Unreleased (after v1.0.0 pre-release)
+## v1.0.1 - 2026-12-23 (pre-release)
+
+Version code 2. Pre-release until the manual physical-device checklist in `TESTING.md` passes.
+
+### Added
+
+- Instrumented test suite and CI workflow described below, verified green on GitHub Actions (64 unit tests and 9 emulator instrumented tests).
+
+### Fixed
+
+- UI completion callbacks now run on the Android main thread.
+- List items now use string-prefixed `LazyColumn` keys to prevent key collisions.
+- Emulator CI script and KVM/DNS setup fixed; live update test retries transient network failures.
+
+## Unreleased (after v1.0.1 pre-release)
 
 ### Added
 

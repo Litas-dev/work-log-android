@@ -5,17 +5,17 @@ Offline-first Android app for self-employed workers, independent contractors, tr
 **Repository:** https://github.com/Litas-dev/work-log-android  
 **Latest release:** https://github.com/Litas-dev/work-log-android/releases/latest
 
-Version 1.0.0 · Android 8.0+ (API 26) · English and Lithuanian
+Version 1.0.1 · Android 8.0+ (API 26) · English and Lithuanian
 
-> **Release status: pre-release, not acceptance-ready.** Automated tests pass on the current source (64 JVM/Robolectric tests and 9 instrumented tests on an Android 14 emulator), but real-device acceptance checks are still pending. The published v1.0.0 pre-release APK was built before the latest UI fixes on `main` and is not the final 1.0.0 build. See [TESTING.md](TESTING.md) for the verified / partial / not-verified matrix and the required manual device checklist.
+> **Release status: pre-release, not acceptance-ready.** Automated tests pass on the current source (64 JVM/Robolectric tests and 9 instrumented tests on an Android 14 emulator), but real-device acceptance checks are still pending. The current v1.0.1 pre-release contains the latest UI fixes and test support; v1.0.0 was superseded. See [TESTING.md](TESTING.md) for the verified / partial / not-verified matrix and the required manual device checklist.
 
 ---
 
 ## Download and install (users)
 
-1. Open [Releases](https://github.com/Litas-dev/work-log-android/releases) on your Android phone. The current v1.0.0 item is a pre-release; do not treat it as the accepted production build.
-2. Download `work-log-1.0.0.apk` (testers/pre-release only).
-3. Optionally verify the file against the `SHA-256` value in the release notes or the `work-log-1.0.0.apk.sha256` asset.
+1. Open [Releases](https://github.com/Litas-dev/work-log-android/releases) on your Android phone. The current v1.0.1 item is a pre-release; do not treat it as the accepted production build.
+2. Download `work-log-1.0.1.apk` (testers/pre-release only).
+3. Optionally verify the file against the `SHA-256` value in the release notes or the `work-log-1.0.1.apk.sha256` asset.
 4. Open the downloaded APK. Android will ask you to allow installing apps from your browser or file manager the first time. Allow it for that app, then confirm the installation.
 5. Open **Work Log**, choose **English** or **Lietuvių**, and start adding clients and jobs.
 
@@ -35,12 +35,12 @@ Android may ask you to allow **Install unknown apps** for Work Log. This is Andr
 
 **Important:** every release is signed with the same private key. Keep using the same keystore for all future versions. A new key would make Android reject the update as a different app.
 
-v1.0.0 pre-release facts (not the final accepted build):
+v1.0.1 pre-release facts (not the final accepted build):
 
 - Status: **pre-release** on GitHub Releases until the manual device checklist in [TESTING.md](TESTING.md) passes.
-- The asset predates the latest fixes on `main`; a new build must be produced and accepted before 1.0.0 is declared ready.
-- APK: `work-log-1.0.0.apk` (about 11 MB, signed with APK Signature Scheme v2)
-- SHA-256: `10e4a1e5ea88b023f5d352d79dbdbd637f93bbf285060d91e20d697134b6ff86`
+- Contains the fixes since v1.0.0: main-thread UI callbacks, string-prefixed list keys, v1.0.1 version bump (versionCode 2), and the hardened test suite.
+- APK: `work-log-1.0.1.apk` (about 11 MB, signed with APK Signature Scheme v2)
+- SHA-256: see the release notes or the `work-log-1.0.1.apk.sha256` asset for the exact v1.0.1 checksum.
 - Signing certificate SHA-256: `9f0c5cc56fbbf21bc1d3e32cb54bff88ff9d998dc7c1e6ff5f3040470682dabb`
 - Package: `com.worklog.app`
 
