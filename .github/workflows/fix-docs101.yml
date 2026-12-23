@@ -1,0 +1,32 @@
+name: Fix and apply v1.0.1 docs
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  apply:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Apply corrected docs patch and push
+        run: |
+          python3 - <<'PY'
+          import re, base64, gzip
+          text = open('.github/workflows/apply-docs101.yml').read()
+          b64 = re.search(r"echo '([^']+)' \| base64", text).group(1)
+          b64 = b64[:132] + '+' + b64[133:]
+          patch = gzip.decompress(base64.b64decode(b64))
+          open('/tmp/docs101.patch', 'wb').write(patch)
+          PY
+          git apply --check /tmp/docs101.patch
+          git apply /tmp/docs101.patch
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          git commit -m "Document v1.0.1 release assets, verified checksum and post-release CI run"
+          git push origin main
