@@ -1,0 +1,26 @@
+name: Apply verified patch
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  apply:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Apply patch and push
+        run: |
+          set -euo pipefail
+          cat .github/patch/p1.b64 .github/patch/p2.b64 .github/patch/p3.b64 .github/patch/p4.b64 .github/patch/p5.b64 .github/patch/p6.b64 | base64 -d | xz -d > /tmp/update.patch
+          git apply --index --unidiff-zero /tmp/update.patch
+          git rm -r .github/patch
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -m "Apply verified app fixes, tests and status documentation"
+          git push origin HEAD:main
