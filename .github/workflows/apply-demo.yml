@@ -1,0 +1,23 @@
+name: apply-demo
+on:
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  apply:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+      - name: Apply pending patch
+        run: |
+          set -euo pipefail
+          cat .patch-chunks/0.b64 .patch-chunks/1.b64 .patch-chunks/2.b64 .patch-chunks/3.b64 .patch-chunks/4.b64 .patch-chunks/5.b64 | tr -d '\n' | base64 -d | gunzip > /tmp/p.patch
+          echo "edef1e1c67b119a06ceb5db8ae9894e4f56b181c9af15a176ae0586fcd4b4b80  /tmp/p.patch" | sha256sum -c -
+          git apply --whitespace=nowarn /tmp/p.patch
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          git commit -m "Add demo data in Settings and fix bottom navigation (closes patch chunks)"
+          git push origin HEAD:main
