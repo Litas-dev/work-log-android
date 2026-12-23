@@ -4,7 +4,12 @@ All notable changes to Work Log are recorded here. Versions follow semantic vers
 
 ## v1.0.1 - 2026-12-23 (pre-release)
 
-Version code 2. Pre-release until the manual physical-device checklist in `TESTING.md` passes.
+Version code 2. Published by the tag-driven release workflow ([run 51361610648](https://github.com/Litas-dev/work-log-android/actions/runs/51361610648)) as a pre-release until the manual physical-device checklist in `TESTING.md` passes.
+
+- Release: https://github.com/Litas-dev/work-log-android/releases/tag/v1.0.1
+- APK: `work-log-1.0.1.apk` (11,211,222 bytes)
+- SHA-256: `57f90a0cf3de5bed0c6b08b5ffa743bef63691bb79fc9d4e402cf79564369bcb`
+- Signing certificate SHA-256: `9f0c5cc56fbbf21bc1d3e32cb54bff88ff9d998dc7c1e6ff5f3040470682dabb`
 
 ### Added
 

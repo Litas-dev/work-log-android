@@ -39,8 +39,9 @@ v1.0.1 pre-release facts (not the final accepted build):
 
 - Status: **pre-release** on GitHub Releases until the manual device checklist in [TESTING.md](TESTING.md) passes.
 - Contains the fixes since v1.0.0: main-thread UI callbacks, string-prefixed list keys, v1.0.1 version bump (versionCode 2), and the hardened test suite.
-- APK: `work-log-1.0.1.apk` (about 11 MB, signed with APK Signature Scheme v2)
-- SHA-256: see the release notes or the `work-log-1.0.1.apk.sha256` asset for the exact v1.0.1 checksum.
+- Release: https://github.com/Litas-dev/work-log-android/releases/tag/v1.0.1 (published by the tag-driven signed release workflow)
+- APK: `work-log-1.0.1.apk` (11,211,222 bytes, signed with APK Signature Scheme v2)
+- SHA-256: `57f90a0cf3de5bed0c6b08b5ffa743bef63691bb79fc9d4e402cf79564369bcb`
 - Signing certificate SHA-256: `9f0c5cc56fbbf21bc1d3e32cb54bff88ff9d998dc7c1e6ff5f3040470682dabb`
 - Package: `com.worklog.app`
 
