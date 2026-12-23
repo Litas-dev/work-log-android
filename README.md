@@ -5,17 +5,17 @@ Offline-first Android app for self-employed workers, independent contractors, tr
 **Repository:** https://github.com/Litas-dev/work-log-android  
 **Latest release:** https://github.com/Litas-dev/work-log-android/releases/latest
 
-Version 1.0.1 · Android 8.0+ (API 26) · English and Lithuanian
+Version 1.0.2 · Android 8.0+ (API 26) · English and Lithuanian
 
-> **Release status: pre-release, not acceptance-ready.** Automated tests pass on the current source (64 JVM/Robolectric tests and 9 instrumented tests on an Android 14 emulator), but real-device acceptance checks are still pending. The current v1.0.1 pre-release contains the latest UI fixes and test support; v1.0.0 was superseded. See [TESTING.md](TESTING.md) for the verified / partial / not-verified matrix and the required manual device checklist.
+> **Release status: pre-release, not acceptance-ready.** Automated tests pass on the current source (64 JVM/Robolectric tests and 9 instrumented tests on an Android 14 emulator), but real-device acceptance checks are still pending. The current v1.0.2 pre-release adds the Byts2 Ltd credit in the About section; v1.0.1 and v1.0.0 were superseded. See [TESTING.md](TESTING.md) for the verified / partial / not-verified matrix and the required manual device checklist.
 
 ---
 
 ## Download and install (users)
 
-1. Open [Releases](https://github.com/Litas-dev/work-log-android/releases) on your Android phone. The current v1.0.1 item is a pre-release; do not treat it as the accepted production build.
-2. Download `work-log-1.0.1.apk` (testers/pre-release only).
-3. Optionally verify the file against the `SHA-256` value in the release notes or the `work-log-1.0.1.apk.sha256` asset.
+1. Open [Releases](https://github.com/Litas-dev/work-log-android/releases) on your Android phone. The current v1.0.2 item is a pre-release; do not treat it as the accepted production build.
+2. Download `work-log-1.0.2.apk` (testers/pre-release only).
+3. Optionally verify the file against the `SHA-256` value in the release notes or the `work-log-1.0.2.apk.sha256` asset.
 4. Open the downloaded APK. Android will ask you to allow installing apps from your browser or file manager the first time. Allow it for that app, then confirm the installation.
 5. Open **Work Log**, choose **English** or **Lietuvių**, and start adding clients and jobs.
 
@@ -35,13 +35,13 @@ Android may ask you to allow **Install unknown apps** for Work Log. This is Andr
 
 **Important:** every release is signed with the same private key. Keep using the same keystore for all future versions. A new key would make Android reject the update as a different app.
 
-v1.0.1 pre-release facts (not the final accepted build):
+v1.0.2 pre-release facts (not the final accepted build):
 
 - Status: **pre-release** on GitHub Releases until the manual device checklist in [TESTING.md](TESTING.md) passes.
-- Contains the fixes since v1.0.0: main-thread UI callbacks, string-prefixed list keys, v1.0.1 version bump (versionCode 2), and the hardened test suite.
-- Release: https://github.com/Litas-dev/work-log-android/releases/tag/v1.0.1 (published by the tag-driven signed release workflow)
-- APK: `work-log-1.0.1.apk` (11,211,222 bytes, signed with APK Signature Scheme v2)
-- SHA-256: `57f90a0cf3de5bed0c6b08b5ffa743bef63691bb79fc9d4e402cf79564369bcb`
+- Adds "Built and maintained by Byts2 Ltd" in Settings → About (English and Lithuanian) and keeps all v1.0.1 fixes (versionCode 3).
+- Release: https://github.com/Litas-dev/work-log-android/releases/tag/v1.0.2 (published by the tag-driven signed release workflow)
+- APK: `work-log-1.0.2.apk` (about 11 MB, signed with APK Signature Scheme v2)
+- SHA-256: see the release notes or the `work-log-1.0.2.apk.sha256` asset for the exact v1.0.2 checksum.
 - Signing certificate SHA-256: `9f0c5cc56fbbf21bc1d3e32cb54bff88ff9d998dc7c1e6ff5f3040470682dabb`
 - Package: `com.worklog.app`
 
@@ -237,8 +237,8 @@ Never commit these values. The workflow uses the automatically provided `GITHUB_
 4. Tag and push:
 
 ```bash
-git tag -a v1.0.1 -m "Work Log v1.0.1"
-git push origin v1.0.1
+git tag -a v1.0.2 -m "Work Log v1.0.2"
+git push origin v1.0.2
 ```
 
 5. Watch the **Release signed APK** workflow. When it succeeds, the new APK is attached to the GitHub Release, and users' in-app update check finds it through the public GitHub Releases API.

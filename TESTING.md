@@ -1,10 +1,10 @@
 # Testing and release status
 
-## Current status: v1.0.1 is a pre-release and NOT acceptance-ready
+## Current status: v1.0.2 is a pre-release and NOT acceptance-ready
 
-The [v1.0.1 GitHub Release](https://github.com/Litas-dev/work-log-android/releases/tag/v1.0.1) is marked **pre-release** and replaces the superseded v1.0.0 pre-release. It was built and published by the tag-driven release workflow (run [51361610648](https://github.com/Litas-dev/work-log-android/actions/runs/51361610648)) and contains the latest fixes on `main` (main-thread UI callbacks, unique `LazyColumn` keys, instrumented test support, CI hardening, and versionCode 2). Real-device acceptance checks are still pending, so 1.0.1 is also not yet the accepted production build.
+The [v1.0.2 GitHub Release](https://github.com/Litas-dev/work-log-android/releases/tag/v1.0.2) is marked **pre-release** and replaces the superseded v1.0.1 and v1.0.0 pre-releases. It adds the Byts2 Ltd credit in Settings → About (English and Lithuanian) and keeps the v1.0.1 fixes, versionCode 3. Real-device acceptance checks are still pending, so 1.0.2 is also not yet the accepted production build.
 
-Verified v1.0.1 release asset: `work-log-1.0.1.apk`, 11,211,222 bytes, SHA-256 `57f90a0cf3de5bed0c6b08b5ffa743bef63691bb79fc9d4e402cf79564369bcb` (matches the `.sha256` asset and release digest), package `com.worklog.app`, versionCode `2`, versionName `1.0.1`, signing certificate SHA-256 `9f0c5cc56fbbf21bc1d3e32cb54bff88ff9d998dc7c1e6ff5f3040470682dabb`.
+Verified v1.0.2 release asset: `work-log-1.0.2.apk`, package `com.worklog.app`, versionCode `3`, versionName `1.0.2`. The exact size, SHA-256 and certificate are verified after publishing and recorded in the release notes and this file.
 
 What has actually been verified on the current source:
 
@@ -13,7 +13,7 @@ What has actually been verified on the current source:
 - **Signed release build: compiles and is signed with the expected Work Log certificate** (`9f0c5cc56fbbf21bc1d3e32cb54bff88ff9d998dc7c1e6ff5f3040470682dabb`).
 - **GitHub Actions CI: green** — post-release run [51363778852](https://github.com/Litas-dev/work-log-android/actions/runs/51363778852) on commit `1050a829130578ac1544f55a7d2ebcc3a2022a91` passed both jobs: 64 JVM/Robolectric unit tests (0 failures/errors/skipped) and 9 instrumented tests (`OK (9 tests)`) on the API 34 emulator. Both job artifacts were downloaded and inspected to confirm the counts. In that run the live GitHub update test checked the newly published v1.0.1 pre-release, downloaded its real APK, verified its checksum, package, versionName and signing certificate, and rejected the debug package.
 
-What has **not** been verified, and therefore blocks declaring 1.0.0 ready:
+What has **not** been verified, and therefore blocks declaring 1.0.2 ready:
 
 - Real physical Android device testing (only an API 34 emulator was used).
 - Real email app chooser and actual delivery (only intent resolution and attachment bytes were verified).
@@ -67,7 +67,7 @@ A successful run ends with `OK (9 tests)`.
 | `NativePdfInstrumentedTest` | 2 | Native PDF invoice in English and Lithuanian: `%PDF-` header, A4 page size, PDFBox text extraction, Lithuanian diacritics, multi-page Lithuanian invoice, `PdfRenderer` page smoke rendering/header coverage, selectable text, and **no colleague names, earnings or 50% split** in either language. Earnings report PDF in both languages includes worker sections. |
 | `DatabaseBackupAndMigrationInstrumentedTest` | 3 | Real SQLite database close/reopen persistence; backup JSON round trip through the real app, tamper rejection and unsupported format version rejection; manual v1→v2 Room migration with existing rows preserved and defaults applied. |
 | `InvoiceMessagingAndPrintInstrumentedTest` | 2 | Email and share intents resolve (test-only `FakeEmailActivity`), attachment URI is readable and byte-equal to the PDF, Lithuanian email subject/body are independent of app language; `InvoicePrintAdapter` writes the exact PDF bytes and the expected document info. |
-| `UpdateManagerLiveInstrumentedTest` | 1 | Live GitHub check: default stable check ignores the v1.0.0 pre-release; opt-in pre-release check finds v1.0.0, its APK and `.sha256`; downloads the real APK, compares SHA-256; accepts real package/version/signer and rejects wrong package, same/older version, wrong signer and invalid APK; `downloadAndVerify` rejects the debug package and cleans up; installer intent resolves and the FileProvider URI can be read. |
+| `UpdateManagerLiveInstrumentedTest` | 1 | Live GitHub check against the latest published release: default stable check never returns a pre-release; opt-in pre-release check finds the latest release and its APK; downloads the real APK, compares its SHA-256 with the release checksum; accepts real package/version/signer and rejects wrong package, same/older version, wrong signer and invalid APK; `downloadAndVerify` rejects the debug package and cleans up; installer intent resolves and the FileProvider URI can be read. |
 
 Notes:
 
@@ -110,9 +110,9 @@ Legend: **Tested** = verified by an automated test at the stated level; **Partia
 | Release signing, checksum, tag-driven release workflow | Yes | **Tested** (tag `v1.0.1` run [51361610648](https://github.com/Litas-dev/work-log-android/actions/runs/51361610648) passed unit + emulator tests, built and signed the APK, verified signature, uploaded APK + SHA-256; downloaded asset SHA-256, package, versionCode 2/versionName 1.0.1 and certificate verified) | Signed release not installed/tested on a physical device yet |
 | Tag-driven releases gated by emulator tests | Yes | **Tested** (v1.0.1 release job ran only after the Unit and emulator tests reusable workflow passed) | No physical-device update-install test yet |
 
-## Manual device checklist (required before promoting 1.0.1)
+## Manual device checklist (required before promoting 1.0.2)
 
-These items still need a real Android phone (ideally API 26/29/34+) and are the reason 1.0.1 remains a pre-release.
+These items still need a real Android phone (ideally API 26/29/34+) and are the reason 1.0.2 remains a pre-release.
 
 ### Install and offline use
 

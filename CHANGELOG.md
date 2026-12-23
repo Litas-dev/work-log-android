@@ -21,11 +21,21 @@ Version code 2. Published by the tag-driven release workflow ([run 51361610648](
 - List items now use string-prefixed `LazyColumn` keys to prevent key collisions.
 - Emulator CI script and KVM/DNS setup fixed; live update test retries transient network failures.
 
-## Unreleased (after v1.0.1 pre-release)
+## v1.0.2 - 2026-12-23 (pre-release)
+
+Version code 3. Pre-release until the manual physical-device checklist in `TESTING.md` passes.
 
 ### Added
 
-- About section now shows "Built and maintained by Byts2 Ltd" (English and Lithuanian). README also credits Byts2 Ltd. These changes are on `main` after the v1.0.1 pre-release APK.
+- Settings → About now shows "Built and maintained by Byts2 Ltd" in English and Lithuanian. README also credits Byts2 Ltd.
+
+### Changed
+
+- Includes all fixes and tests from v1.0.1; v1.0.1 and v1.0.0 pre-release APKs are superseded.
+
+## Unreleased (after v1.0.2 pre-release)
+
+### Added
 
 - Instrumented test suite under `app/src/androidTest` (9 tests) running on an Android 14 (API 34) emulator/device:
   - full Compose UI business journey on the real database, including Lithuanian invoice creation, dashboard totals, app language switch and activity-restart persistence;
