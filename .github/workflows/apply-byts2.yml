@@ -1,0 +1,25 @@
+name: Apply Byts2 Ltd credit
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  apply:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Apply patch and push
+        run: |
+          echo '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' | base64 -d | gzip -d > /tmp/byts2.patch
+          git apply --check /tmp/byts2.patch
+          git apply /tmp/byts2.patch
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          git commit -m "Add Byts2 Ltd credit to About section and README"
+          git push origin main
