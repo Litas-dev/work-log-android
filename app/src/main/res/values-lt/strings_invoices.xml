@@ -1,0 +1,64 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="invoices_title">Sąskaitos</string>
+    <string name="invoices_search">Ieškoti sąskaitų</string>
+    <string name="invoices_search_hint">Numeris, klientas arba darbų aprašymas</string>
+    <string name="invoice_filter_unpaid">Neapmokėtos</string>
+    <string name="invoices_summary_title">Sąskaitų suvestinė</string>
+    <string name="invoices_shown_count">Rodomos sąskaitos</string>
+    <string name="invoices_shown_outstanding">Rodomų sąskaitų nesumokėta suma</string>
+    <string name="invoices_empty_title">Sąskaitų dar nėra</string>
+    <string name="invoices_empty_message">Užbaikite darbą ir sukurkite sąskaitą darbo ekrane.</string>
+    <string name="invoices_go_to_jobs">Eiti į darbus</string>
+    <string name="invoices_no_matches_title">Sąskaitų nerasta</string>
+    <string name="invoices_no_matches_message">Pakeiskite filtrą arba paieškos tekstą.</string>
+    <string name="invoice_total">Sąskaitos suma</string>
+    <string name="invoice_balance_due">Mokėtina suma</string>
+    <string name="invoice_due_short">Terminas %1$s</string>
+    <string name="invoice_dated">Data %1$s</string>
+    <string name="invoice_create">Sukurti sąskaitą</string>
+    <string name="invoice_job_fully_invoiced">Šis darbas jau pilnai apmokestintas.</string>
+    <string name="invoice_only_completed">Sąskaitas galima išrašyti tik už atliktus darbus.</string>
+
+    <string name="invoice_builder_title">Nauja sąskaita</string>
+    <string name="invoice_builder_job_title">Apmokestinamas darbas</string>
+    <string name="invoice_builder_client">Klientas</string>
+    <string name="invoice_builder_job_total">Darbo suma</string>
+    <string name="invoice_builder_already_invoiced">Jau apmokestinta</string>
+    <string name="invoice_builder_unbilled">Likę apmokestinti</string>
+    <string name="invoice_builder_payments">Jau gauti mokėjimai</string>
+    <string name="invoice_builder_existing_warning">Šis darbas jau turi sąskaitų: %1$d. Nauja sąskaita bus papildoma dalinė sąskaita ir automatiškai nedubliuos darbo vertės.</string>
+    <string name="invoice_builder_allow_additional">Išrašyti papildomą šio darbo sąskaitą</string>
+    <string name="invoice_builder_details_title">Sąskaitos duomenys</string>
+    <string name="invoice_date">Sąskaitos data</string>
+    <string name="invoice_due_date">Apmokėjimo terminas</string>
+    <string name="invoice_language">Sąskaitos kalba</string>
+    <string name="invoice_language_hint">PDF ir el. laiškas naudoja šią kalbą nepriklausomai nuo programėlės kalbos.</string>
+    <string name="invoice_builder_amount_currency">Sąskaitos suma (%1$s)</string>
+    <string name="invoice_builder_amount_hint">Galite apmokestinti dalį darbo. Daugiausia: %1$s</string>
+    <string name="invoice_builder_payment_instructions">Mokėjimo instrukcijos</string>
+    <string name="invoice_notes">Sąskaitos pastabos</string>
+    <string name="invoice_builder_save_draft">Išsaugoti juodraštį</string>
+    <string name="invoice_builder_create">Sukurti sąskaitą</string>
+    <string name="invoice_business_missing">Prieš kurdami sąskaitą, nustatymuose įveskite įmonės pavadinimą.</string>
+    <string name="invoice_open_settings">Atidaryti nustatymus</string>
+
+    <string name="invoice_detail_title">Sąskaita</string>
+    <string name="invoice_not_found_title">Sąskaita nerasta</string>
+    <string name="invoice_not_found_message">Galbūt ši sąskaita buvo ištrinta.</string>
+    <string name="invoice_draft_note">Tai juodraštis. Jis nelaikomas išrašyta sąskaita, kol nepažymėsite jo paruoštu.</string>
+    <string name="invoice_ready_note">Ši sąskaita paruošta siųsti. Pažymėkite ją išsiųsta tik po to, kai tikrai išsiųsite.</string>
+    <string name="invoice_sent_note">Ši sąskaita pažymėta išsiųsta. Mokėjimo būsena atsinaujina automatiškai įrašius mokėjimus.</string>
+    <string name="invoice_mark_ready">Pažymėti paruošta</string>
+    <string name="invoice_mark_sent">Pažymėti išsiųsta</string>
+    <string name="invoice_marked_ready">Sąskaita pažymėta paruošta.</string>
+    <string name="invoice_marked_sent">Sąskaita pažymėta išsiųsta.</string>
+    <string name="invoice_email_note">El. pašto programėlė atsidarys su pridėtu PDF. „Work Log“ neišsiunčia laiško ir automatiškai nepažymi sąskaitos išsiųsta.</string>
+    <string name="invoice_email_opened_note">Pasirinkite el. pašto programėlę ir išsiųskite laišką. Tada pažymėkite sąskaitą išsiųsta.</string>
+    <string name="invoice_email_chooser_title">Siųsti sąskaitą el. paštu</string>
+    <string name="invoice_share_chooser_title">Bendrinti sąskaitos PDF</string>
+    <string name="invoice_pdf_saved">PDF išsaugotas.</string>
+    <string name="invoice_delete_draft">Ištrinti juodraštį</string>
+    <string name="invoice_delete_draft_title">Ištrinti juodraštinę sąskaitą?</string>
+    <string name="invoice_delete_draft_message">Ištrinti juodraštį %1$s? Su juo susieti mokėjimai liks darbe.</string>
+</resources>

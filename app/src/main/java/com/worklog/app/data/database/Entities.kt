@@ -1,0 +1,251 @@
+package com.worklog.app.data.database
+
+import androidx.room.ColumnInfo
+import androidx.room.Embedded
+import androidx.room.Entity
+import androidx.room.ForeignKey
+import androidx.room.Index
+import androidx.room.PrimaryKey
+import androidx.room.Relation
+
+@Entity(tableName = "clients", indices = [Index("name")])
+data class ClientEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val name: String,
+    val companyName: String = "",
+    val contactPerson: String = "",
+    val email: String = "",
+    val phone: String = "",
+    val billingAddress: String = "",
+    val orgNumber: String = "",
+    val defaultHourlyRateMinor: Long? = null,
+    val notes: String = "",
+    val archived: Boolean = false,
+    val createdAt: Long = System.currentTimeMillis(),
+    val updatedAt: Long = System.currentTimeMillis(),
+)
+
+@Entity(tableName = "workers", indices = [Index("name")])
+data class WorkerEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val name: String,
+    val contact: String = "",
+    val defaultPercentage: Double? = null,
+    val notes: String = "",
+    val archived: Boolean = false,
+    val isOwner: Boolean = false,
+    val createdAt: Long = System.currentTimeMillis(),
+    val updatedAt: Long = System.currentTimeMillis(),
+)
+
+@Entity(
+    tableName = "jobs",
+    indices = [Index("clientId"), Index("jobDate"), Index("status")],
+    foreignKeys = [
+        ForeignKey(
+            entity = ClientEntity::class,
+            parentColumns = ["id"],
+            childColumns = ["clientId"],
+            onDelete = ForeignKey.RESTRICT,
+        ),
+    ],
+)
+data class JobEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val jobDate: Long, // LocalDate epoch day
+    val clientId: Long?,
+    val address: String = "",
+    val description: String,
+    val workedWith: String,
+    val hours: Double,
+    val hourlyRateMinor: Long,
+    val additionalExpensesMinor: Long = 0,
+    val notes: String = "",
+    val status: String,
+    val currency: String,
+    @ColumnInfo(defaultValue = "1") val includeExpensesInSplit: Boolean = true,
+    val totalMinor: Long,
+    val splitBaseMinor: Long,
+    val createdAt: Long = System.currentTimeMillis(),
+    val updatedAt: Long = System.currentTimeMillis(),
+)
+
+@Entity(
+    tableName = "job_workers",
+    indices = [Index("jobId"), Index("workerId")],
+    foreignKeys = [
+        ForeignKey(
+            entity = JobEntity::class,
+            parentColumns = ["id"],
+            childColumns = ["jobId"],
+            onDelete = ForeignKey.CASCADE,
+        ),
+        ForeignKey(
+            entity = WorkerEntity::class,
+            parentColumns = ["id"],
+            childColumns = ["workerId"],
+            onDelete = ForeignKey.SET_NULL,
+        ),
+    ],
+)
+data class JobWorkerEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val jobId: Long,
+    val workerId: Long?,
+    /** Snapshot. Later worker renames or percentage edits never change this record. */
+    val workerName: String,
+    val percentage: Double,
+    val earningsMinor: Long,
+    val isOwner: Boolean = false,
+    val sortOrder: Int = 0,
+)
+
+@Entity(
+    tableName = "payments",
+    indices = [Index("jobId"), Index("invoiceId"), Index("date")],
+    foreignKeys = [
+        ForeignKey(
+            entity = JobEntity::class,
+            parentColumns = ["id"],
+            childColumns = ["jobId"],
+            onDelete = ForeignKey.RESTRICT,
+        ),
+        ForeignKey(
+            entity = InvoiceEntity::class,
+            parentColumns = ["id"],
+            childColumns = ["invoiceId"],
+            onDelete = ForeignKey.SET_NULL,
+        ),
+    ],
+)
+data class PaymentEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val jobId: Long,
+    val invoiceId: Long? = null,
+    /** LocalDate epoch day. Each payment keeps its own date and transaction record. */
+    val date: Long,
+    val amountMinor: Long,
+    @ColumnInfo(defaultValue = "GBP") val currency: String,
+    val method: String,
+    val reference: String = "",
+    val notes: String = "",
+    val createdAt: Long = System.currentTimeMillis(),
+    val updatedAt: Long = System.currentTimeMillis(),
+)
+
+@Entity(
+    tableName = "invoices",
+    indices = [Index(value = ["invoiceNumber"], unique = true), Index("jobId"), Index("clientId"), Index("invoiceDate")],
+    foreignKeys = [
+        ForeignKey(
+            entity = JobEntity::class,
+            parentColumns = ["id"],
+            childColumns = ["jobId"],
+            onDelete = ForeignKey.SET_NULL,
+        ),
+    ],
+)
+data class InvoiceEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val jobId: Long?,
+    val clientId: Long?,
+    val invoiceNumber: String,
+    val invoiceDate: Long, // LocalDate epoch day
+    val dueDate: Long, // LocalDate epoch day
+    val language: String, // "en" or "lt", independent from the application language
+    val currency: String,
+    val baseStatus: String,
+    // Seller snapshot
+    val sellerName: String,
+    val sellerOwnerName: String = "",
+    val sellerAddress: String = "",
+    val sellerEmail: String = "",
+    val sellerPhone: String = "",
+    val sellerOrgNumber: String = "",
+    val sellerBankAccount: String = "",
+    // Client snapshot
+    val clientName: String,
+    val clientCompanyName: String = "",
+    val clientContactPerson: String = "",
+    val clientEmail: String = "",
+    val clientPhone: String = "",
+    val clientBillingAddress: String = "",
+    val clientOrgNumber: String = "",
+    // Job snapshot. Worker earnings are deliberately not part of an invoice.
+    val jobDescription: String,
+    val jobAddress: String = "",
+    val totalMinor: Long,
+    @ColumnInfo(defaultValue = "0") val paymentsAtIssueMinor: Long = 0,
+    val notes: String = "",
+    val paymentInstructions: String = "",
+    val createdAt: Long = System.currentTimeMillis(),
+    val updatedAt: Long = System.currentTimeMillis(),
+    val sentAt: Long? = null,
+)
+
+@Entity(
+    tableName = "invoice_items",
+    indices = [Index("invoiceId")],
+    foreignKeys = [
+        ForeignKey(
+            entity = InvoiceEntity::class,
+            parentColumns = ["id"],
+            childColumns = ["invoiceId"],
+            onDelete = ForeignKey.CASCADE,
+        ),
+    ],
+)
+data class InvoiceItemEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val invoiceId: Long,
+    /** LABOUR, EXPENSES, or PARTIAL. Labels are localised by the PDF renderer. */
+    val kind: String,
+    val description: String = "",
+    val quantity: Double? = null,
+    val unitRateMinor: Long? = null,
+    val totalMinor: Long,
+    val sortOrder: Int = 0,
+)
+
+@Entity(tableName = "business_settings")
+data class BusinessSettingsEntity(
+    @PrimaryKey val id: Int = 1,
+    val businessName: String = "",
+    val ownerName: String = "",
+    val address: String = "",
+    val email: String = "",
+    val phone: String = "",
+    val orgNumber: String = "",
+    val bankAccount: String = "",
+    val currency: String = "GBP",
+    val defaultPaymentTermsDays: Int = 14,
+    val defaultHourlyRateMinor: Long = 0,
+    val defaultInvoicePrefix: String = "INV-",
+    val nextInvoiceNumber: Int = 1,
+    val dateFormat: String = "SYSTEM",
+    val defaultPaymentMethod: String = "BANK_TRANSFER",
+    val includeExpensesInSplit: Boolean = true,
+    val autoCheckUpdates: Boolean = true,
+    val includePrereleases: Boolean = false,
+    val paymentInstructions: String = "",
+)
+
+data class JobWithWorkersAndPayments(
+    @Embedded val job: JobEntity,
+    @Relation(parentColumn = "id", entityColumn = "jobId") val workers: List<JobWorkerEntity>,
+    @Relation(parentColumn = "id", entityColumn = "jobId") val payments: List<PaymentEntity>,
+)
+
+data class InvoiceWithDetails(
+    @Embedded val invoice: InvoiceEntity,
+    @Relation(parentColumn = "id", entityColumn = "invoiceId") val items: List<InvoiceItemEntity>,
+    @Relation(parentColumn = "id", entityColumn = "invoiceId") val payments: List<PaymentEntity>,
+)
+
+data class JobInvoiceTotals(
+    val jobId: Long,
+    val invoiceCount: Int,
+    val billedMinor: Long,
+)
+
+data class JobCountRow(val clientId: Long?, val count: Int)

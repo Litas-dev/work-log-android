@@ -1,0 +1,38 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="payments_title">Mokėjimai</string>
+    <string name="payments_add">Pridėti mokėjimą</string>
+    <string name="payments_add_title">Įrašyti mokėjimą</string>
+    <string name="payments_edit_title">Redaguoti mokėjimą</string>
+    <string name="payments_empty_title">Mokėjimų dar nėra</string>
+    <string name="payments_empty_message">Įrašykite visus ar dalinius atliktų darbų mokėjimus. Kiekvienas mokėjimas išlaiko savo datą ir duomenis.</string>
+    <string name="payments_no_matches_message">Šio filtro neatitinka joks mokėjimas.</string>
+    <string name="payments_summary_title">Mokėjimų suvestinė</string>
+    <string name="payments_shown_total">Rodomi mokėjimai</string>
+    <string name="payments_total_outstanding">Visa nesumokėta suma</string>
+    <string name="payments_job_outstanding">Šio darbo nesumokėta suma</string>
+    <string name="payments_filtered_by_job">Darbas: %1$s</string>
+    <string name="payments_job">Darbas</string>
+    <string name="payments_select_job">Pasirinkite atliktą darbą</string>
+    <string name="payments_no_completed_jobs">Atliktų darbų dar nėra. Prieš įrašydami mokėjimą, užbaikite darbą.</string>
+    <string name="payments_date">Mokėjimo data</string>
+    <string name="payments_amount_currency">Mokėjimo suma (%1$s)</string>
+    <string name="payments_method">Mokėjimo būdas</string>
+    <string name="payments_invoice">Priskirti sąskaitai</string>
+    <string name="payments_invoice_none">Darbo mokėjimas (be sąskaitos)</string>
+    <string name="payments_invoice_none_hint">Šis darbas dar neturi sąskaitų. Mokėjimas lieka susietas su darbu.</string>
+    <string name="payments_reference">Mokėjimo nuoroda</string>
+    <string name="payments_job_value">Darbo vertė</string>
+    <string name="payments_already_received">Jau gauta</string>
+    <string name="payments_outstanding">Nesumokėta suma</string>
+    <string name="payments_received">Gauti mokėjimai</string>
+    <string name="payments_credit">Kreditas (permoka)</string>
+    <string name="payments_save_new">Įrašyti mokėjimą</string>
+    <string name="payments_save_edit">Išsaugoti pakeitimus</string>
+    <string name="payments_delete">Ištrinti mokėjimą</string>
+    <string name="payments_duplicate_title">Galimas pasikartojantis mokėjimas</string>
+    <string name="payments_duplicate_message">Mokėjimas su tuo pačiu darbu, data, suma, būdu ir nuoroda jau yra. Vis tiek įrašyti?</string>
+    <string name="payments_record_anyway">Vis tiek įrašyti</string>
+    <string name="payments_delete_title">Ištrinti mokėjimą?</string>
+    <string name="payments_delete_message">Ištrinti šį mokėjimą? Darbo balansas ir sąskaitos būsena bus perskaičiuoti.</string>
+</resources>

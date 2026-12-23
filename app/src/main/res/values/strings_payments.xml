@@ -1,0 +1,38 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="payments_title">Payments</string>
+    <string name="payments_add">Add payment</string>
+    <string name="payments_add_title">Record payment</string>
+    <string name="payments_edit_title">Edit payment</string>
+    <string name="payments_empty_title">No payments yet</string>
+    <string name="payments_empty_message">Record full or partial payments for completed jobs. Each payment keeps its own date and details.</string>
+    <string name="payments_no_matches_message">No payments match this filter.</string>
+    <string name="payments_summary_title">Payments summary</string>
+    <string name="payments_shown_total">Shown payments</string>
+    <string name="payments_total_outstanding">Total outstanding</string>
+    <string name="payments_job_outstanding">Outstanding on this job</string>
+    <string name="payments_filtered_by_job">Job: %1$s</string>
+    <string name="payments_job">Job</string>
+    <string name="payments_select_job">Select a completed job</string>
+    <string name="payments_no_completed_jobs">There are no completed jobs yet. Complete a job before recording a payment.</string>
+    <string name="payments_date">Payment date</string>
+    <string name="payments_amount_currency">Payment amount (%1$s)</string>
+    <string name="payments_method">Payment method</string>
+    <string name="payments_invoice">Apply to invoice</string>
+    <string name="payments_invoice_none">Job payment (no invoice)</string>
+    <string name="payments_invoice_none_hint">This job has no invoices yet. The payment stays linked to the job.</string>
+    <string name="payments_reference">Payment reference</string>
+    <string name="payments_job_value">Job value</string>
+    <string name="payments_already_received">Already received</string>
+    <string name="payments_outstanding">Outstanding</string>
+    <string name="payments_received">Payments received</string>
+    <string name="payments_credit">Credit (overpayment)</string>
+    <string name="payments_save_new">Record payment</string>
+    <string name="payments_save_edit">Save changes</string>
+    <string name="payments_delete">Delete payment</string>
+    <string name="payments_duplicate_title">Possible duplicate payment</string>
+    <string name="payments_duplicate_message">A payment with the same job, date, amount, method and reference already exists. Record it anyway?</string>
+    <string name="payments_record_anyway">Record anyway</string>
+    <string name="payments_delete_title">Delete payment?</string>
+    <string name="payments_delete_message">Delete this payment? The job balance and invoice status will be recalculated.</string>
+</resources>

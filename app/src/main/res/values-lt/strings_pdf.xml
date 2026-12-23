@@ -1,0 +1,61 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Invoice PDF -->
+    <string name="pdf_invoice_title">SĄSKAITA FAKTŪRA</string>
+    <string name="pdf_continued_header">%1$s (tęsinys)</string>
+    <string name="pdf_page_number">Puslapis %1$d</string>
+    <string name="pdf_from">PARDAVĖJAS</string>
+    <string name="pdf_bill_to">PIRKĖJAS</string>
+    <string name="pdf_invoice_number">Sąskaitos numeris</string>
+    <string name="pdf_invoice_date">Sąskaitos data</string>
+    <string name="pdf_due_date">Apmokėjimo terminas</string>
+    <string name="pdf_attn">Kontaktinis asmuo: %1$s</string>
+    <string name="pdf_org_number">Įm. kodas: %1$s</string>
+    <string name="pdf_work_details">DARBŲ INFORMACIJA</string>
+    <string name="pdf_work_address">Darbų adresas: %1$s</string>
+    <string name="pdf_col_description">APRAŠYMAS</string>
+    <string name="pdf_col_qty">KIEKIS / VAL.</string>
+    <string name="pdf_col_rate">KAINA</string>
+    <string name="pdf_col_amount">SUMA</string>
+    <string name="pdf_item_labour">Darbai</string>
+    <string name="pdf_item_expenses">Papildomos išlaidos</string>
+    <string name="pdf_item_partial">Dalinė sąskaita</string>
+    <string name="pdf_invoice_total">Sąskaitos suma</string>
+    <string name="pdf_payments_received">Gauti mokėjimai</string>
+    <string name="pdf_credit_balance">Permokos likutis</string>
+    <string name="pdf_balance_due">MOKĖTINA SUMA</string>
+    <string name="pdf_payment_history">MOKĖJIMŲ ISTORIJA</string>
+    <string name="pdf_col_date">DATA</string>
+    <string name="pdf_col_method">BŪDAS</string>
+    <string name="pdf_col_reference">NUORODA</string>
+    <string name="pdf_no_payments">Mokėjimų dar neužfiksuota.</string>
+    <string name="pdf_method_bank_transfer">Banko pavedimas</string>
+    <string name="pdf_method_cash">Grynieji pinigai</string>
+    <string name="pdf_method_card">Kortelė</string>
+    <string name="pdf_method_other">Kita</string>
+    <string name="pdf_payment_instructions">MOKĖJIMO INFORMACIJA</string>
+    <string name="pdf_notes">PASTABOS</string>
+
+    <!-- Earnings report PDF -->
+    <string name="pdf_report_title">UŽDARBIO ATASKAITA</string>
+    <string name="pdf_report_brand">WORK LOG</string>
+    <string name="pdf_report_period">Laikotarpis: %1$s – %2$s</string>
+    <string name="pdf_report_currency">Valiuta: %1$s</string>
+    <string name="pdf_report_jobs">Užbaigti darbai</string>
+    <string name="pdf_report_total_generated">Bendra suma</string>
+    <string name="pdf_report_my_earnings">Mano uždarbis</string>
+    <string name="pdf_report_colleague_earnings">Kolegų uždarbis</string>
+    <string name="pdf_report_by_worker">UŽDARBIS PAGAL DARBUOTOJUS</string>
+    <string name="pdf_report_by_client">UŽDARBIS PAGAL KLIENTUS</string>
+    <string name="pdf_report_by_month">UŽDARBIS PAGAL MĖNESIUS</string>
+    <string name="pdf_report_by_job">UŽDARBIS PAGAL DARBUS</string>
+    <string name="pdf_col_worker">DARBUOTOJAS</string>
+    <string name="pdf_col_jobs">DARBAI</string>
+    <string name="pdf_col_client">KLIENTAS</string>
+    <string name="pdf_col_month">MĖNUO</string>
+    <string name="pdf_col_total">IŠ VISO</string>
+    <string name="pdf_col_my_share">MANO DALIS</string>
+    <string name="pdf_report_empty">Šiuo laikotarpiu nėra užbaigtų darbų.</string>
+    <string name="pdf_report_footer">Work Log · Uždarbio ataskaita</string>
+    <string name="pdf_report_unknown_client">Nėra kliento</string>
+</resources>

@@ -1,2 +1,341 @@
-# work-log-android
-Work Log — offline-first Android app for jobs, earnings splits, payments and PDF invoices, with English/Lithuanian UI and signed GitHub Releases updates.
+# Work Log
+
+Offline-first Android app for self-employed workers, independent contractors, tradespeople and small teams. Record completed jobs, split earnings with colleagues, track partial and full payments, issue professional PDF invoices, and receive signed updates directly from GitHub Releases — with no Google Play account, no registration, no ads and no tracking.
+
+**Repository:** https://github.com/Litas-dev/work-log-android  
+**Latest release:** https://github.com/Litas-dev/work-log-android/releases/latest
+
+Version 1.0.0 · Android 8.0+ (API 26) · English and Lithuanian
+
+---
+
+## Download and install (users)
+
+1. Open [Releases](https://github.com/Litas-dev/work-log-android/releases/latest) on your Android phone.
+2. Download `work-log-1.0.0.apk`.
+3. Optionally verify the file against the `SHA-256` value in the release notes or the `work-log-1.0.0.apk.sha256` asset.
+4. Open the downloaded APK. Android will ask you to allow installing apps from your browser or file manager the first time. Allow it for that app, then confirm the installation.
+5. Open **Work Log**, choose **English** or **Lietuvių**, and start adding clients and jobs.
+
+The app works fully offline. Internet is used only when you check for updates or send/share an invoice through your email app.
+
+### Update installation
+
+Updates are distributed only through GitHub Releases. In the app, open **Settings → Application updates**:
+
+1. **Check for updates** asks the public GitHub Releases API for the newest stable release and compares it with the installed version.
+2. **Download and install update** downloads the APK, verifies its SHA-256, package name, strictly newer version and signing certificate, then opens Android's package installer.
+3. Android always asks you to confirm. Work Log never installs an update silently and never claims an update is installed before Android confirms it.
+4. Updates install over the existing app and **keep your database and settings** — do not uninstall Work Log before updating.
+5. Older versions are never installed over newer ones. Drafts and prereleases are ignored unless prereleases are enabled in Settings, and even then they are never installed automatically.
+
+Android may ask you to allow **Install unknown apps** for Work Log. This is Android's standard permission for APKs distributed outside Google Play; Work Log never bypasses it.
+
+**Important:** every release is signed with the same private key. Keep using the same keystore for all future versions. A new key would make Android reject the update as a different app.
+
+v1.0.0 release facts:
+
+- APK: `work-log-1.0.0.apk` (11 MB, signed with APK Signature Scheme v2)
+- SHA-256: `f3ea11abe08f47c759dcf672f3fa36a00ed955ae97d00238644933dfb0fff83d`
+- Signing certificate SHA-256: `9f0c5cc56fbbf21bc1d3e32cb54bff88ff9d998dc7c1e6ff5f3040470682dabb`
+- Package: `com.worklog.app`
+
+---
+
+## Features
+
+- **Dashboard** — completed jobs, job value, my earnings, colleagues' earnings, payments received, outstanding amount, unpaid invoice count and recent jobs/payments from the real database. Filter by today, this week, this month, this year, all time or a custom range. Tap figures to open the matching list.
+- **Jobs** — create, edit, duplicate, view and delete jobs; scheduled, in progress, completed and cancelled states; hours, hourly rate, expenses and optional notes; automatic total preview; multi-worker earnings split with live validation that percentages total exactly 100%; configurable inclusion of expenses in the split; optional duplication; block deletion when payments or invoices exist.
+- **Clients** — full contact and billing details, optional default hourly rate, search, archive/restore, job history, invoices, completed job count, total value and outstanding balance. Clients with financial records cannot be deleted, only archived.
+- **Colleagues** — separate worker database with contact, default share and notes; archive/restore; earnings history, monthly earnings and completed job shares. Historical earnings are stored snapshots and never change when a colleague's name or default share is edited.
+- **Payments** — separate dated transaction per payment; bank transfer, cash, card or other; reference and notes; unpaid, partially paid, fully paid and overpaid states with credit shown; duplicate-payment warning; edit/delete with automatic recalculation.
+- **Earnings overview** — totals for generated value, my share and colleagues' share, broken down by worker, client, month and job; private to the app; CSV and PDF report export.
+- **Invoices** — built from actual completed jobs; automatic unique numbers (`INV-001` style) with configurable prefix and next number; full or partial/staged invoices with explicit confirmation; labour and expense line items; automatic payment history and remaining balance; draft, ready, sent, partially paid, paid and overdue states; snapshot of seller, client and job so later edits never change an issued invoice.
+- **PDF invoices** — native `android.graphics.pdf` A4 documents with selectable text, navy header, green balance highlight and consistent spacing; English or Lithuanian independently of the app language; save, share, print and reopen. Colleague names and earnings are **never** included.
+- **Email invoices** — generates the PDF and opens Android's email chooser pre-filled with recipient, subject, body and attachment. The invoice is not marked sent automatically; the user marks it sent manually.
+- **Settings** — business details, bank account, currency (GBP, NOK or EUR), payment terms, default rate, invoice prefix and next number, date format, payment method, expense-split preference, automatic update checks, prerelease toggle, language and light/dark/system theme.
+- **Backup and restore** — versioned JSON backup with strict validation and transactional restore; CSV earnings report; PDF earnings report. Export and import use Android's Storage Access Framework.
+- **GitHub updates** — WorkManager periodic check, optional check at app start, manual check, release notes, download size, progress and installation status.
+
+### Privacy and money rules
+
+- All data is stored locally in a Room database. No account, cloud sync, analytics, ads or third-party SDKs.
+- Android cloud backup is disabled for the app (`allowBackup=false`) so financial data is not copied to Google backups without the user's action. Use the built-in backup export instead.
+- Money is stored as integer minor units plus its currency code; hours and percentages use `BigDecimal`. No floating-point money arithmetic is used.
+- The app never converts between currencies. Each job, payment and invoice stores its own currency. Currency can be changed only before the first job, invoice or payment exists; after that it is locked with an explanation.
+- Colleague earnings are private internal data and are excluded from invoice entities, PDFs and email templates.
+
+---
+
+## Technology and architecture
+
+- **Language:** Kotlin 2.2.21
+- **UI:** Jetpack Compose, Material 3, custom navy/green theme, Compose BOM 2025.12.01, Navigation Compose
+- **Architecture:** MVVM with a single app-scoped `WorkLogViewModel`, Repository pattern, clean separation of domain/data/UI
+- **Database:** Room 2.8.3 (schema v2, exported schema, `MIGRATION_1_2`, seed callback, foreign keys, transactions)
+- **Async:** Kotlin Coroutines and Flow
+- **Preferences:** DataStore Preferences
+- **Background work:** WorkManager 2.11.0
+- **PDF:** Native `android.graphics.pdf.PdfDocument` (no third-party PDF library)
+- **JSON:** kotlinx.serialization
+- **Build:** AGP 8.13.2, Gradle 8.13, JDK 17, compileSdk/targetSdk 36, minSdk 26
+- **Tests:** JUnit 4, Robolectric 4.16.1, Room testing, coroutines-test
+
+### Project layout
+
+```
+app/src/main/java/com/worklog/app/
+├── AppContainer.kt              Manual dependency container
+├── MainActivity.kt              Single Activity, Compose entry
+├── WorkLogApplication.kt        Container init and update scheduling
+├── data/
+│   ├── database/                Room entities, DAO, database, migration/seeding
+│   └── repository/              Repository, inputs, DataStore preferences
+├── domain/
+│   ├── calculator/              FinancialCalculator (all money maths)
+│   ├── model/                   Models, error codes, enums, reporting
+│   └── usecase/                 BuildEarningsReportUseCase
+├── localisation/                Locale formatters, invoice email/share intents
+├── pdf/                         Invoice/report PDF generators, print adapter, layout
+├── backup/                      Versioned JSON backup/restore, CSV exporter
+├── update/                      GitHub Releases manager, selector, cache, WorkManager worker
+└── ui/
+    ├── components/              Shared cards, fields, badges, period filter
+    ├── theme/                   Material 3 colour schemes and typography
+    └── *.kt                     Dashboard, jobs, clients, workers, payments,
+                                 invoices, earnings, settings, navigation
+app/src/main/res/
+├── values/                      English strings (UI, PDF, backup), theme, colours
+├── values-lt/                   Complete Lithuanian strings
+├── values-night/                Dark theme launch background
+├── drawable/, mipmap-*          Launcher icon
+└── xml/                         FileProvider paths, locale config
+app/src/test/                    JVM + Robolectric tests
+.github/workflows/release.yml    Tag-driven signed release pipeline
+```
+
+### Data integrity
+
+- Multi-row financial operations (job + worker allocations, invoice + items + payment attachment, status changes, backup restore) run inside `RoomDatabase.withTransaction`.
+- Foreign keys protect referential integrity: jobs reference clients (`RESTRICT`), payments reference jobs (`RESTRICT`) and invoices (`SET_NULL`), invoice items cascade from invoices, job worker snapshots keep a nullable link to workers (`SET_NULL`).
+- Deleting a job with payments/invoices is blocked. Deleting a client or colleague with financial history is blocked and the UI offers archiving instead.
+- Only completed jobs can receive payments or invoices. Only draft invoices can be deleted.
+- Backup restore validates the whole file, percentages, earnings, foreign keys, invoice totals/items and payment links before clearing and replacing data in a single transaction.
+
+---
+
+## Build from source
+
+### Requirements
+
+- JDK 17
+- Android SDK with platform **36** and build-tools **36.0.0**
+- Gradle is provided via the wrapper (8.13); no global Gradle install is needed.
+- `local.properties` with `sdk.dir=/path/to/android-sdk` (or set `ANDROID_HOME`).
+
+### Debug build and tests
+
+```bash
+export JAVA_HOME=/path/to/jdk17
+export ANDROID_HOME=/path/to/android-sdk
+./gradlew --no-daemon :app:testDebugUnitTest
+./gradlew --no-daemon :app:assembleDebug
+```
+
+Debug output: `app/build/outputs/apk/debug/app-debug.apk` (package `com.worklog.app.debug`). The debug build is not release-signed.
+
+### Release signing
+
+Release signing is read from environment variables first, then from an untracked root `keystore.properties`:
+
+| Environment variable | `keystore.properties` key | Meaning |
+| --- | --- | --- |
+| `RELEASE_STORE_FILE` | `storeFile` | Path to the keystore (absolute, or relative to the project root) |
+| `RELEASE_STORE_PASSWORD` | `storePassword` | Keystore password |
+| `RELEASE_KEY_ALIAS` | `keyAlias` | Signing key alias |
+| `RELEASE_KEY_PASSWORD` | `keyPassword` | Key password |
+
+Example `keystore.properties` (never commit this file):
+
+```properties
+storeFile=/secure/path/worklog-release.jks
+storePassword=…
+keyAlias=worklog-release
+keyPassword=…
+```
+
+Build the signed APK:
+
+```bash
+./gradlew --no-daemon :app:assembleRelease
+ls -lh app/build/outputs/apk/release/app-release.apk
+```
+
+Verify the signature and checksum:
+
+```bash
+$ANDROID_HOME/build-tools/36.0.0/apksigner verify --verbose --print-certs app/build/outputs/apk/release/app-release.apk
+sha256sum app/build/outputs/apk/release/app-release.apk
+```
+
+> **Signing key safety:** the keystore, `keystore.properties` and `.signing/` are listed in `.gitignore` and must never be committed. Back up the keystore and its passwords somewhere safe outside this repository. Losing the key means existing installs cannot be updated without uninstalling (and losing data). For the v1.0.0 build in this workspace, the ignored keystore is `.signing/worklog-release.jks` with credentials in the ignored root file `keystore.properties`.
+
+### Create a release keystore (first time only)
+
+```bash
+mkdir -p .signing
+keytool -genkeypair -v -keystore .signing/worklog-release.jks -storetype PKCS12 \
+  -alias worklog-release -keyalg RSA -keysize 4096 -validity 10000 \
+  -dname "CN=Work Log, OU=Release, O=Your Name, C=LT"
+```
+
+Do **not** create a new keystore for later versions of the same application.
+
+---
+
+## GitHub Actions release pipeline
+
+`.github/workflows/release.yml` runs when a tag matching `v*.*.*` is pushed. It:
+
+1. Checks out the source, installs JDK 17 and Android SDK 36 / build-tools 36.0.0.
+2. Checks that the tag (`v1.0.0` → `1.0.0`) matches `versionName` in `app/build.gradle.kts` — a mismatch fails the release.
+3. Runs `:app:testDebugUnitTest`; a failing test stops the pipeline.
+4. Decodes the release keystore from GitHub Actions secrets into a temporary runner path.
+5. Builds `:app:assembleRelease`.
+6. Verifies the APK with `apksigner` and renames it to `work-log-<version>.apk`.
+7. Generates `work-log-<version>.apk.sha256` and writes release notes containing the SHA-256.
+8. Creates the GitHub Release for the tag and uploads the APK, checksum and notes.
+9. Deletes the temporary keystore from the runner.
+
+### Required repository secrets
+
+Configure these in **GitHub → repository → Settings → Secrets and variables → Actions**:
+
+| Secret | Value |
+| --- | --- |
+| `RELEASE_KEYSTORE_BASE64` | `base64 -w0 .signing/worklog-release.jks` (single line) |
+| `RELEASE_STORE_PASSWORD` | Keystore password |
+| `RELEASE_KEY_ALIAS` | Key alias, e.g. `worklog-release` |
+| `RELEASE_KEY_PASSWORD` | Key password |
+
+Never commit these values. The workflow uses the automatically provided `GITHUB_TOKEN` with `contents: write` to create the release.
+
+### Publishing a new version
+
+1. Update `versionCode` (always increase by 1) and `versionName` in `app/build.gradle.kts`.
+2. Update `CHANGELOG.md` and, if needed, `TESTING.md`.
+3. Commit and push the changes to `main`.
+4. Tag and push:
+
+```bash
+git tag -a v1.0.1 -m "Work Log v1.0.1"
+git push origin v1.0.1
+```
+
+5. Watch the **Release signed APK** workflow. When it succeeds, the new APK is attached to the GitHub Release, and users' in-app update check finds it through the public GitHub Releases API.
+6. To publish a prerelease instead, create a release marked as prerelease from a tag such as `v1.1.0-beta.1`. The app ignores it unless "Include prerelease updates" is enabled and never installs it automatically.
+
+The release asset must keep the `work-log-*.apk` naming so the app prefers it, and `work-log-<version>.apk.sha256` should contain the SHA-256 hex digest.
+
+---
+
+## Internationalisation
+
+The app is fully localised in English and Lithuanian using native Android resources. All user-visible text lives in XML, never in Compose code.
+
+- English: `app/src/main/res/values/strings*.xml`
+- Lithuanian: `app/src/main/res/values-lt/strings*.xml`
+- Theme/launch resources: `values/themes.xml`, `values-night/themes.xml`
+- Locales declared for Android 13+ per-app language: `res/xml/locales_config.xml`
+- Language preference is stored in DataStore and also applied with `AppCompatDelegate.setApplicationLocales`, so it survives restarts and updates on Android 8+.
+
+Files are split by feature: `strings.xml` (common, navigation, dashboard, errors, statuses, formats), `strings_jobs.xml`, `strings_clients.xml`, `strings_workers.xml`, `strings_payments.xml`, `strings_invoices.xml`, `strings_earnings.xml`, `strings_settings.xml` (settings, backup, updates), `strings_pdf.xml` and `strings_backup.xml` (PDF/backup layer text). Every key must exist in both `values/` and `values-lt/`; `ResourceParityTest` fails the build if a key, text or format placeholder is missing or mismatched.
+
+### Changing translations
+
+1. Edit the same key in both `values/` and `values-lt/` files.
+2. Keep format placeholders (`%1$s`, `%2$d`) identical in both languages; in strings that have placeholders, write a literal percent sign as `%%`.
+3. Escape `&` as `&amp;` and avoid raw ASCII apostrophes (use `’`) or escape them (`\'`).
+4. Run `./gradlew --no-daemon :app:testDebugUnitTest` to validate resource parity and formatting tests.
+
+### Changing invoice or email text
+
+- Invoice PDF labels and section headings are in `strings_pdf.xml` (both languages); PDF dates/numbers use `formatDateForLanguage` and locale-aware money formatting.
+- Email subject/body are `email_subject` and `email_body` in `strings.xml`; the body receives the invoice number and the seller signature, and is rendered with the invoice's language, not the app's current language.
+- Invoices store their language (`en` or `lt`) and snapshot all seller/client/job text, so changing a translation or app language never alters an already generated invoice.
+
+### Adding a new language
+
+The resource files and PDF font support are Latin-extended (complete Lithuanian glyphs). To add another language, for example Polish:
+
+1. Copy `res/values/` string files to `res/values-pl/` and translate every entry; keep keys and placeholders identical.
+2. Add the locale tag to `app/src/main/res/xml/locales_config.xml`.
+3. Extend `AppLanguage` in `domain/model/Models.kt` with the new tag and display logic.
+4. Update the onboarding and Settings language choices (`WorkLogApp.kt`, `SettingsScreens.kt`) to offer the new option.
+5. Update invoice language pickers and PDF label lookup in the `pdf/` package (and any language-specific labels in `strings_pdf.xml`) so invoices can be issued in the new language.
+6. Check date/number/currency formatting with `ResourceParityTest` and add the language to its parity cases.
+7. Verify PDF glyph rendering on a real device; add a font asset if the language needs glyphs outside the current font coverage.
+8. Add a database migration only if language values are constrained (v1.0.0 stores free `language` tags, so no schema change is needed for a new tag).
+
+---
+
+## Backup format
+
+Backups are UTF-8 JSON produced by `BackupService`, with `formatVersion: 1`. The file is documented by its version and validated strictly before restore.
+
+Top-level structure:
+
+```json
+{
+  "formatVersion": 1,
+  "appVersion": "1.0.0",
+  "appVersionCode": 1,
+  "databaseSchemaVersion": 2,
+  "createdAt": "2026-12-23T11:45:00Z",
+  "counts": { "clients": 1, "workers": 2, "jobs": 1, "jobWorkers": 2, "payments": 1, "invoices": 1, "invoiceItems": 2 },
+  "settings": { "...": "business settings row" },
+  "preferences": { "languageTag": "en", "themeKey": "system", "onboardingComplete": true },
+  "clients": [],
+  "workers": [],
+  "jobs": [],
+  "jobWorkers": [],
+  "payments": [],
+  "invoices": [],
+  "invoiceItems": []
+}
+```
+
+- All tables are exported with their original IDs, timestamps, currency snapshots, invoice snapshots and links.
+- Restore checks the format version, schema version, required fields, counts, enums, money/percentage ranges, worker percentages totaling 100, recomputed job totals/earnings, share allocations, invoice totals/items/payment links and foreign keys.
+- If any check fails, nothing is changed. If all checks pass, the current tables and preferences are replaced inside one Room transaction, and the backup's IDs are reused.
+- Backups are **not encrypted**. Store them securely. The file picker is used for export/restore via the Storage Access Framework.
+
+---
+
+## Security and reliability
+
+- No API keys, tokens or secrets are compiled into the app or stored in the repository; GitHub release checks are unauthenticated against the public repository.
+- APK verification before installation: SHA-256 checksum (constant-time compare), ZIP/APK parsing, package name equals `com.worklog.app`, version code strictly greater than installed, and signing-certificate set equals the installed app's certificate set. The download is written to a `.part` file and renamed only after verification.
+- Cleartext traffic is disabled; only HTTPS GitHub URLs are used.
+- Update installation opens Android's package installer through FileProvider; the app does not attempt to bypass Android security.
+- Errors use stable `AppError` codes mapped to localised messages in the UI, while repository/domain code stays free of Android dependencies.
+- Database schema is exported and migrations are explicit; `MIGRATION_1_2` preserves existing rows.
+- Release keystore and signing properties are ignored by Git; CI signing material exists only as encrypted GitHub Actions secrets and a temporary file removed after the build.
+
+---
+
+## Testing
+
+See [TESTING.md](TESTING.md) for the automated test catalogue (64 tests), how to run them, and the real-device manual checklist covering PDF rendering, email chooser, installer flow, language layout and update end-to-end behaviour.
+
+```bash
+./gradlew --no-daemon :app:testDebugUnitTest
+```
+
+---
+
+## Documentation
+
+- [TESTING.md](TESTING.md) — automated coverage and manual device checklist
+- [CHANGELOG.md](CHANGELOG.md) — release history
+- [Releases](https://github.com/Litas-dev/work-log-android/releases) — signed APKs and SHA-256 checksums

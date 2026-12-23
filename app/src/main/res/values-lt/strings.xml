@@ -1,0 +1,178 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Work Log</string>
+
+    <!-- Common actions -->
+    <string name="action_archive">Archyvuoti</string>
+    <string name="action_back">Atgal</string>
+    <string name="action_cancel">Atšaukti</string>
+    <string name="action_close">Uždaryti</string>
+    <string name="action_delete">Ištrinti</string>
+    <string name="action_edit">Redaguoti</string>
+    <string name="action_email_invoice">Siųsti el. paštu</string>
+    <string name="action_ok">Gerai</string>
+    <string name="action_print_invoice">Spausdinti sąskaitą</string>
+    <string name="action_remove">Pašalinti</string>
+    <string name="action_restore">Atkurti</string>
+    <string name="action_save_pdf">Išsaugoti PDF</string>
+    <string name="action_share_pdf">Bendrinti PDF</string>
+    <string name="action_view_all">Rodyti viską</string>
+
+    <!-- Common words -->
+    <string name="common_all">Visi</string>
+    <string name="common_from">Nuo</string>
+    <string name="common_to">Iki</string>
+    <string name="common_loading">Įkeliama…</string>
+    <string name="common_no">Ne</string>
+    <string name="common_yes">Taip</string>
+    <string name="common_no_client">Klientas nenurodytas</string>
+    <string name="common_no_job">Darbas nerastas</string>
+    <string name="common_notes">Pastabos</string>
+    <string name="common_total">Iš viso</string>
+
+    <!-- Navigation -->
+    <string name="nav_dashboard">Suvestinė</string>
+    <string name="nav_jobs">Darbai</string>
+    <string name="nav_payments">Mokėjimai</string>
+    <string name="nav_invoices">Sąskaitos</string>
+    <string name="nav_settings">Nustatymai</string>
+
+    <!-- Onboarding -->
+    <string name="onboarding_title">Pasirinkite kalbą</string>
+    <string name="onboarding_subtitle">„Work Log“ veikia anglų ir lietuvių kalbomis. Visi duomenys lieka šiame įrenginyje.</string>
+    <string name="onboarding_choose">Programėlės kalba</string>
+    <string name="language_english">Anglų</string>
+    <string name="language_lithuanian">Lietuvių</string>
+    <string name="onboarding_english_desc">Tęsti anglų kalba. Vėliau galėsite pakeisti nustatymuose.</string>
+    <string name="onboarding_lithuanian_desc">Tęsti lietuvių kalba. Vėliau galėsite pakeisti nustatymuose.</string>
+    <string name="onboarding_footer">Kalbą galite pakeisti bet kada nustatymuose. Esami darbai, mokėjimai ir sąskaitos nebus keičiami.</string>
+
+    <!-- Theme and formats -->
+    <string name="theme_system">Sistema</string>
+    <string name="theme_light">Šviesi</string>
+    <string name="theme_dark">Tamsi</string>
+    <string name="date_format_system">Sistema</string>
+    <string name="date_format_dmy">DD/MM/YYYY</string>
+    <string name="date_format_ymd">YYYY-MM-DD</string>
+    <string name="date_format_dot">DD.MM.YYYY</string>
+
+    <!-- Worked with -->
+    <string name="worked_alone">Vienas</string>
+    <string name="worked_with_colleague">Su kolega</string>
+    <string name="worked_with_multiple">Su keliais kolegomis</string>
+
+    <!-- Statuses -->
+    <string name="status_job_scheduled">Suplanuotas</string>
+    <string name="status_job_in_progress">Vykdomas</string>
+    <string name="status_job_completed">Atliktas</string>
+    <string name="status_job_cancelled">Atšauktas</string>
+    <string name="status_payment_unpaid">Neapmokėta</string>
+    <string name="status_payment_partially_paid">Dalinai apmokėta</string>
+    <string name="status_payment_fully_paid">Apmokėta</string>
+    <string name="status_payment_overpaid">Permokėta</string>
+    <string name="status_invoice_draft">Juodraštis</string>
+    <string name="status_invoice_ready">Paruošta siųsti</string>
+    <string name="status_invoice_sent">Išsiųsta</string>
+    <string name="status_invoice_partially_paid">Dalinai apmokėta</string>
+    <string name="status_invoice_paid">Apmokėta</string>
+    <string name="status_invoice_overdue">Pavėluota</string>
+
+    <!-- Payment methods -->
+    <string name="payment_method_bank_transfer">Banko pavedimas</string>
+    <string name="payment_method_cash">Grynieji</string>
+    <string name="payment_method_card">Kortelė</string>
+    <string name="payment_method_other">Kita</string>
+
+    <!-- Periods -->
+    <string name="period_today">Šiandien</string>
+    <string name="period_this_week">Ši savaitė</string>
+    <string name="period_this_month">Šis mėnuo</string>
+    <string name="period_this_year">Šie metai</string>
+    <string name="period_all_time">Visas laikotarpis</string>
+    <string name="period_custom">Pasirinktas laikotarpis</string>
+    <string name="period_range_label">%1$s – %2$s</string>
+
+    <!-- Email template -->
+    <string name="email_subject">Sąskaita faktūra %1$s – %2$s</string>
+    <string name="email_body">Sveiki,\n\nPridedu atliktų darbų sąskaitą faktūrą %1$s.\n\nDėkojame, kad pasirinkote mus.\n\nPagarbiai,\n%2$s</string>
+
+    <!-- Dashboard -->
+    <string name="dashboard_title">Suvestinė</string>
+    <string name="dashboard_get_started">Pradėkite pridėdami klientą ir įrašydami pirmąjį atliktą darbą. Skaičiai atsinaujins automatiškai.</string>
+    <string name="dashboard_add_first_job">Eiti į darbus</string>
+    <string name="dashboard_clients">Klientai</string>
+    <string name="dashboard_colleagues">Kolegos</string>
+    <string name="dashboard_earnings">Uždarbis</string>
+    <string name="dashboard_total_jobs">Atlikti darbai</string>
+    <string name="dashboard_total_value">Darbų vertė</string>
+    <string name="dashboard_my_earnings">Mano uždarbis</string>
+    <string name="dashboard_colleagues_earnings">Kolegų uždarbis</string>
+    <string name="dashboard_payments_received">Gauti mokėjimai</string>
+    <string name="dashboard_outstanding">Nesumokėta suma</string>
+    <string name="dashboard_unpaid_invoices">Neapmokėtos sąskaitos</string>
+    <string name="dashboard_unpaid_invoices_hint">Išrašytos sąskaitos su likusiu balansu šiuo laikotarpiu</string>
+    <string name="dashboard_recent_jobs">Naujausi darbai</string>
+    <string name="dashboard_recent_payments">Naujausi mokėjimai</string>
+
+    <!-- Errors -->
+    <string name="error_name_required">Įveskite pavadinimą.</string>
+    <string name="error_description_required">Įveskite darbų aprašymą.</string>
+    <string name="error_invalid_date">Įveskite galiojančią datą.</string>
+    <string name="error_client_required">Pasirinkite klientą.</string>
+    <string name="error_client_not_found">Klientas nerastas.</string>
+    <string name="error_client_has_records">Šis klientas turi darbų arba sąskaitų. Užuot trynę, archyvuokite klientą.</string>
+    <string name="error_invalid_email">Įveskite galiojantį el. pašto adresą.</string>
+    <string name="error_invalid_hours">Valandos turi būti didesnės už nulį.</string>
+    <string name="error_invalid_rate">Įveskite galiojantį neneigiamą įkainį.</string>
+    <string name="error_invalid_expenses">Įveskite galiojančias neneigiamas išlaidas.</string>
+    <string name="error_invalid_percentage">Kiekvienas procentas turi būti nuo 0 iki 100.</string>
+    <string name="error_percentages_not_100">Darbuotojų procentų suma turi būti lygi 100%.</string>
+    <string name="error_no_workers">Pridėkite bent vieną darbuotoją.</string>
+    <string name="error_worker_not_found">Darbuotojas nerastas.</string>
+    <string name="error_worker_not_selected">Kiekvienai daliai pasirinkite darbuotoją.</string>
+    <string name="error_duplicate_worker">Tas pats darbuotojas negali būti pridėtas du kartus.</string>
+    <string name="error_invalid_worker_default_percentage">Numatytasis procentas turi būti nuo 0 iki 100.</string>
+    <string name="error_worker_has_records">Šis darbuotojas turi uždarbio istoriją. Užuot trynę, archyvuokite kolegą.</string>
+    <string name="error_invalid_job_status">Pasirinkite galiojančią darbų būseną.</string>
+    <string name="error_job_not_found">Darbas nerastas.</string>
+    <string name="error_job_has_financial_records">Šis darbas turi mokėjimų arba sąskaitų. Būseną keiskite tik sutvarkę šiuos įrašus.</string>
+    <string name="error_job_not_completed">Mokėjimus ir sąskaitas galima priskirti tik atliktiems darbams.</string>
+    <string name="error_job_total_zero">Bendra darbų suma turi būti didesnė už nulį.</string>
+    <string name="error_invalid_payment_amount">Įveskite didesnę už nulį mokėjimo sumą.</string>
+    <string name="error_payment_not_found">Mokėjimas nerastas.</string>
+    <string name="error_duplicate_payment">Mokėjimas su tuo pačiu darbu, data, suma, būdu ir nuoroda jau įrašytas.</string>
+    <string name="error_invalid_payment_invoice">Pasirinkite šiam darbui priklausančią sąskaitą.</string>
+    <string name="error_payment_invoice_mismatch">Mokėjimas ir sąskaita nepriklauso tam pačiam darbui.</string>
+    <string name="error_invalid_invoice_dates">Apmokėjimo terminas negali būti ankstesnis už sąskaitos datą.</string>
+    <string name="error_invalid_invoice_amount">Įveskite didesnę už nulį sąskaitos sumą.</string>
+    <string name="error_amount_exceeds_unbilled">Suma viršija neapmokestintą šio darbo dalį.</string>
+    <string name="error_invoice_already_exists">Šis darbas jau turi sąskaitą. Patvirtinkite, kad norite išrašyti papildomą sąskaitą.</string>
+    <string name="error_invoice_fully_billed">Šis darbas jau pilnai apmokestintas.</string>
+    <string name="error_invoice_not_found">Sąskaita nerasta.</string>
+    <string name="error_invoice_not_deletable">Ištrinti galima tik juodraštines sąskaitas.</string>
+    <string name="error_seller_name_required">Prieš kurdami sąskaitą, nustatymuose įveskite įmonės pavadinimą.</string>
+    <string name="error_client_name_required">Trūksta kliento pavadinimo.</string>
+    <string name="error_invalid_invoice_status_change">Toks sąskaitos būsenos pakeitimas neleidžiamas.</string>
+    <string name="error_invalid_settings">Patikrinkite nustatymų reikšmes.</string>
+    <string name="error_currency_locked">Valiutos negalima keisti po pirmo darbo, sąskaitos ar mokėjimo. Esami įrašai išlaiko savo pradinę valiutą.</string>
+    <string name="error_unsupported_currency">Pasirinkite GBP, NOK arba EUR.</string>
+    <string name="error_invalid_terms">Apmokėjimo terminas turi būti nuo 0 iki 365 dienų.</string>
+    <string name="error_invalid_invoice_prefix">Sąskaitos prefikse gali būti iki 12 raidžių, skaičių, brūkšnių arba pabraukimų.</string>
+    <string name="error_invalid_sequence">Kitas sąskaitos numeris turi būti nuo 1 iki 999999999.</string>
+    <string name="error_backup_invalid">Šis failas nėra galiojanti „Work Log“ atsarginė kopija.</string>
+    <string name="error_backup_version_unsupported">Ši atsarginės kopijos versija nepalaikoma šioje programėlės versijoje.</string>
+    <string name="error_backup_validation_failed">Atsarginė kopija pažeista arba turi nenuoseklių įrašų. Niekas nebuvo pakeista.</string>
+    <string name="error_io">Nepavyko perskaityti arba įrašyti failo.</string>
+    <string name="error_pdf_failed">Nepavyko sukurti PDF.</string>
+    <string name="error_email_no_app">Nėra programėlės, galinčios išsiųsti ar bendrinti PDF.</string>
+    <string name="error_update_check_failed">Nepavyko patikrinti „GitHub“ atnaujinimų. Patikrinkite interneto ryšį ir bandykite dar kartą.</string>
+    <string name="error_update_download_failed">Nepavyko atsisiųsti atnaujinimo. Patikrinkite ryšį ir bandykite dar kartą.</string>
+    <string name="error_checksum_mismatch">Atnaujinimo kontrolinė suma nesutampa. Failas neįdiegtas.</string>
+    <string name="error_apk_invalid">Atsisiųstas atnaujinimo failas nėra galiojanti „Android“ programėlė.</string>
+    <string name="error_apk_package_mismatch">Atnaujinimas priklauso kitam programėlės paketui. Jis neįdiegtas.</string>
+    <string name="error_apk_version_not_newer">Atnaujinimas nėra naujesnis už įdiegtą versiją. Jis neįdiegtas.</string>
+    <string name="error_apk_signature_mismatch">Atnaujinimas pasirašytas kitu raktu. Jis neįdiegtas.</string>
+    <string name="error_install_permission_required">„Android“ reikia leidimo diegti programėles iš „Work Log“. Leiskite jį kitame ekrane ir grįžkite.</string>
+    <string name="error_installer_unavailable">Nepavyko atidaryti „Android“ paketų diegimo programos.</string>
+    <string name="error_unknown">Įvyko klaida. Bandykite dar kartą.</string>
+</resources>

@@ -1,0 +1,41 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="workers_title">Kolegos</string>
+    <string name="workers_add">Pridėti kolegą</string>
+    <string name="workers_add_title">Pridėti kolegą</string>
+    <string name="workers_edit_title">Redaguoti kolegą</string>
+    <string name="workers_search">Ieškoti kolegų</string>
+    <string name="workers_search_hint">Vardas arba kontaktas</string>
+    <string name="workers_show_archived">Rodyti archyvuotus</string>
+    <string name="workers_hide_archived">Slėpti archyvuotus</string>
+    <string name="workers_empty_title">Kolegų dar nėra</string>
+    <string name="workers_empty_message">Pridėkite kolegas, su kuriais dirbate. Tada galėsite padalyti kiekvieno darbo uždarbį.</string>
+    <string name="workers_no_matches_title">Kolegų nerasta</string>
+    <string name="workers_no_matches_message">Išbandykite kitą paiešką arba rodymą su archyvuotais kolegomis.</string>
+    <string name="worker_archived_suffix">(archyvuotas)</string>
+    <string name="workers_default_share">Numatytoji dalis: %1$s</string>
+    <string name="workers_earnings_label">Visas uždarbis</string>
+    <string name="workers_completed_jobs">Atliktų darbų dalys</string>
+    <string name="worker_detail_title">Kolegos informacija</string>
+    <string name="worker_not_found_title">Kolega nerastas</string>
+    <string name="worker_not_found_message">Galbūt šis kolega buvo ištrintas.</string>
+    <string name="workers_name">Vardas</string>
+    <string name="workers_contact">Kontaktinė informacija</string>
+    <string name="workers_default_share_label">Numatytoji dalis</string>
+    <string name="workers_default_share_input">Numatytoji dalis (%)</string>
+    <string name="workers_default_share_hint">Neprivaloma. Naudojama kaip pradinė reikšmė pridedant kolegą į darbą.</string>
+    <string name="worker_form_history_note">Šios numatytosios dalies keitimas nekeičia jau įrašytų darbų uždarbio.</string>
+    <string name="worker_history_note">Uždarbis iš praėjusių darbų yra išsaugotos kopijos. Numatytosios dalies ar vardo keitimas nekeičia istorinio uždarbio.</string>
+    <string name="worker_earnings_summary">Uždarbio suvestinė</string>
+    <string name="workers_total_earnings">Visas uždarbis</string>
+    <string name="worker_monthly_earnings">Mėnesio uždarbis</string>
+    <string name="worker_jobs_title">Darbai</string>
+    <string name="worker_no_jobs">Atliktų darbų su šiuo kolega dar nėra.</string>
+    <string name="workers_delete_title">Ištrinti kolegą?</string>
+    <string name="workers_delete_message">Ištrinti „%1$s“? Kolegos su uždarbio istorija neištrinami, juos galima archyvuoti.</string>
+    <string name="workers_has_records_title">Kolega turi istoriją</string>
+    <string name="workers_has_records_message">Šis kolega turi uždarbio istoriją, todėl jo ištrinti negalima. Archyvuoti kolegą, kad jis nesirodytų naujuose darbuose, bet istorija liktų?</string>
+    <string name="workers_archived_done">Kolega archyvuotas.</string>
+    <string name="workers_save">Išsaugoti kolegą</string>
+    <string name="worker_me">Aš</string>
+</resources>

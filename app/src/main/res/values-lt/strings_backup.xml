@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Uždarbio ataskaitos CSV antraštės. Tai eksportuojamo failo turinys, ne ekrano užrašai. -->
+    <string name="csv_section_summary">Suvestinė</string>
+    <string name="csv_col_section">Skiltis</string>
+    <string name="csv_col_metric">Rodiklis</string>
+    <string name="csv_col_value">Reikšmė</string>
+    <string name="csv_col_currency">Valiuta</string>
+    <string name="csv_metric_jobs_count">Įvykdyti darbai</string>
+    <string name="csv_metric_total_generated">Iš viso uždirbta</string>
+    <string name="csv_metric_my_earnings">Mano uždarbis</string>
+    <string name="csv_metric_colleague_earnings">Kolegų uždarbis</string>
+    <string name="csv_metric_currency">Ataskaitos valiuta</string>
+    <string name="csv_metric_period_from">Laikotarpis nuo</string>
+    <string name="csv_metric_period_to">Laikotarpis iki</string>
+
+    <string name="csv_section_workers">Uždarbis pagal darbuotoją</string>
+    <string name="csv_col_worker">Darbuotojas</string>
+    <string name="csv_col_total">Iš viso</string>
+    <string name="csv_col_jobs">Darbai</string>
+
+    <string name="csv_section_clients">Uždarbis pagal klientą</string>
+    <string name="csv_col_client">Klientas</string>
+
+    <string name="csv_section_months">Uždarbis pagal mėnesį</string>
+    <string name="csv_col_month">Mėnuo</string>
+
+    <string name="csv_section_jobs">Uždarbis pagal darbą</string>
+    <string name="csv_col_job_id">Darbo ID</string>
+    <string name="csv_col_date">Data</string>
+    <string name="csv_col_description">Aprašymas</string>
+    <string name="csv_col_my_earnings">Mano uždarbis</string>
+</resources>

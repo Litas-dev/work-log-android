@@ -1,0 +1,41 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="workers_title">Colleagues</string>
+    <string name="workers_add">Add colleague</string>
+    <string name="workers_add_title">Add colleague</string>
+    <string name="workers_edit_title">Edit colleague</string>
+    <string name="workers_search">Search colleagues</string>
+    <string name="workers_search_hint">Name or contact</string>
+    <string name="workers_show_archived">Show archived</string>
+    <string name="workers_hide_archived">Hide archived</string>
+    <string name="workers_empty_title">No colleagues yet</string>
+    <string name="workers_empty_message">Add colleagues who share jobs with you. You can then split earnings on each job.</string>
+    <string name="workers_no_matches_title">No colleagues found</string>
+    <string name="workers_no_matches_message">Try a different search or show archived colleagues.</string>
+    <string name="worker_archived_suffix">(archived)</string>
+    <string name="workers_default_share">Default share: %1$s</string>
+    <string name="workers_earnings_label">Total earnings</string>
+    <string name="workers_completed_jobs">Completed job shares</string>
+    <string name="worker_detail_title">Colleague details</string>
+    <string name="worker_not_found_title">Colleague not found</string>
+    <string name="worker_not_found_message">This colleague may have been deleted.</string>
+    <string name="workers_name">Name</string>
+    <string name="workers_contact">Contact information</string>
+    <string name="workers_default_share_label">Default share</string>
+    <string name="workers_default_share_input">Default share (%)</string>
+    <string name="workers_default_share_hint">Optional. Used as a starting value when you add this colleague to a job.</string>
+    <string name="worker_form_history_note">Changing this default share does not change earnings on jobs that are already saved.</string>
+    <string name="worker_history_note">Earnings on past jobs are saved copies. Changing a default share or name never changes historical earnings.</string>
+    <string name="worker_earnings_summary">Earnings summary</string>
+    <string name="workers_total_earnings">Total earnings</string>
+    <string name="worker_monthly_earnings">Monthly earnings</string>
+    <string name="worker_jobs_title">Jobs</string>
+    <string name="worker_no_jobs">No completed jobs with this colleague yet.</string>
+    <string name="workers_delete_title">Delete colleague?</string>
+    <string name="workers_delete_message">Delete “%1$s”? Colleagues with earnings history are kept and can be archived instead.</string>
+    <string name="workers_has_records_title">Colleague has history</string>
+    <string name="workers_has_records_message">This colleague has earnings history and cannot be deleted. Archive the colleague to hide them from new jobs while keeping the history?</string>
+    <string name="workers_archived_done">Colleague archived.</string>
+    <string name="workers_save">Save colleague</string>
+    <string name="worker_me">Me</string>
+</resources>

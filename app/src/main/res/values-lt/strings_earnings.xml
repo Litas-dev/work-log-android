@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="earnings_title">Uždarbio apžvalga</string>
+    <string name="earnings_summary_title">Uždarbio suvestinė</string>
+    <string name="earnings_completed_only">Įtraukiami tik atlikti pasirinkto laikotarpio darbai.</string>
+    <string name="earnings_completed_jobs">Atlikti darbai</string>
+    <string name="earnings_total_generated">Iš viso uždirbta</string>
+    <string name="earnings_my_total">Mano uždarbis</string>
+    <string name="earnings_colleagues_total">Kolegų uždarbis</string>
+    <string name="earnings_export_csv">Eksportuoti CSV</string>
+    <string name="earnings_export_pdf">Eksportuoti PDF</string>
+    <string name="earnings_empty_title">Šiuo laikotarpiu atliktų darbų nėra</string>
+    <string name="earnings_empty_message">Pasirinkite platesnį laikotarpį arba užbaikite darbą, kad matytumėte uždarbį.</string>
+    <string name="earnings_by_worker">Uždarbis pagal darbuotoją</string>
+    <string name="earnings_worker_jobs">Darbų: %1$d</string>
+    <string name="earnings_no_worker_rows">Šiuo laikotarpiu darbuotojų dalių nėra.</string>
+    <string name="earnings_by_client">Uždarbis pagal klientą</string>
+    <string name="earnings_by_month">Uždarbis pagal mėnesį</string>
+    <string name="earnings_by_job">Uždarbis pagal darbą</string>
+    <string name="earnings_my_share">Mano dalis</string>
+    <string name="earnings_privacy_note">Darbuotojų uždarbis yra privati informacija. Jis rodomas tik vidinėse ataskaitose ir niekada nepatenka į klientų sąskaitas.</string>
+    <string name="earnings_csv_saved">CSV ataskaita išsaugota.</string>
+    <string name="earnings_pdf_saved">PDF ataskaita išsaugota.</string>
+</resources>

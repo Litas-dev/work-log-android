@@ -1,0 +1,49 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="clients_title">Clients</string>
+    <string name="clients_add">Add client</string>
+    <string name="clients_add_title">Add client</string>
+    <string name="clients_edit_title">Edit client</string>
+    <string name="clients_search">Search clients</string>
+    <string name="clients_search_hint">Name, company, contact or email</string>
+    <string name="clients_show_archived">Show archived</string>
+    <string name="clients_hide_archived">Hide archived</string>
+    <string name="clients_empty_title">No clients yet</string>
+    <string name="clients_empty_message">Add a client to link jobs and invoices to them.</string>
+    <string name="clients_no_matches_title">No clients found</string>
+    <string name="clients_no_matches_message">Try a different search or show archived clients.</string>
+    <string name="clients_archived_badge">Archived</string>
+    <string name="clients_default_rate_value">Default rate: %1$s</string>
+    <string name="clients_job_count">%1$d jobs</string>
+
+    <string name="client_detail_title">Client details</string>
+    <string name="client_not_found_title">Client not found</string>
+    <string name="client_not_found_message">This client may have been deleted.</string>
+    <string name="client_section_info">Client information</string>
+    <string name="client_section_contact">Contact and billing</string>
+    <string name="clients_contact_person">Contact person</string>
+    <string name="clients_email">Email</string>
+    <string name="clients_phone">Phone</string>
+    <string name="clients_billing_address">Billing address</string>
+    <string name="clients_org_number">Organisation number</string>
+    <string name="clients_default_rate">Default hourly rate</string>
+    <string name="clients_default_rate_currency">Default hourly rate (%1$s)</string>
+    <string name="clients_name">Client name</string>
+    <string name="clients_company">Company name</string>
+    <string name="clients_save">Save client</string>
+    <string name="clients_new_job">New job for this client</string>
+    <string name="clients_delete_title">Delete client?</string>
+    <string name="clients_delete_message">Delete “%1$s”? Clients with jobs or invoices are kept and can be archived instead.</string>
+    <string name="clients_has_records_title">Client has records</string>
+    <string name="clients_has_records_message">This client has jobs or invoices and cannot be deleted. Archive the client to hide it from new jobs while keeping the history?</string>
+    <string name="clients_archived_done">Client archived.</string>
+    <string name="client_financial_summary">Financial summary</string>
+    <string name="client_jobs_completed">Completed jobs</string>
+    <string name="client_total_value">Total job value</string>
+    <string name="client_outstanding">Outstanding</string>
+    <string name="client_invoices_count">Invoices</string>
+    <string name="client_job_history">Job history</string>
+    <string name="client_no_jobs">No jobs for this client yet.</string>
+    <string name="client_invoice_history">Invoice history</string>
+    <string name="client_no_invoices">No invoices for this client yet.</string>
+</resources>

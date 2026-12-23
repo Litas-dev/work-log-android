@@ -1,0 +1,64 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="invoices_title">Invoices</string>
+    <string name="invoices_search">Search invoices</string>
+    <string name="invoices_search_hint">Number, client or job description</string>
+    <string name="invoice_filter_unpaid">Unpaid</string>
+    <string name="invoices_summary_title">Invoices summary</string>
+    <string name="invoices_shown_count">Invoices shown</string>
+    <string name="invoices_shown_outstanding">Outstanding on shown invoices</string>
+    <string name="invoices_empty_title">No invoices yet</string>
+    <string name="invoices_empty_message">Complete a job and create an invoice from the job screen.</string>
+    <string name="invoices_go_to_jobs">Go to jobs</string>
+    <string name="invoices_no_matches_title">No invoices found</string>
+    <string name="invoices_no_matches_message">Change the filter or search text.</string>
+    <string name="invoice_total">Invoice total</string>
+    <string name="invoice_balance_due">Balance due</string>
+    <string name="invoice_due_short">Due %1$s</string>
+    <string name="invoice_dated">Dated %1$s</string>
+    <string name="invoice_create">Create invoice</string>
+    <string name="invoice_job_fully_invoiced">This job is fully invoiced.</string>
+    <string name="invoice_only_completed">Only completed jobs can be invoiced.</string>
+
+    <string name="invoice_builder_title">New invoice</string>
+    <string name="invoice_builder_job_title">Job being invoiced</string>
+    <string name="invoice_builder_client">Client</string>
+    <string name="invoice_builder_job_total">Job total</string>
+    <string name="invoice_builder_already_invoiced">Already invoiced</string>
+    <string name="invoice_builder_unbilled">Unbilled remaining</string>
+    <string name="invoice_builder_payments">Payments already received</string>
+    <string name="invoice_builder_existing_warning">This job already has %1$d invoice(s). A new invoice will be an additional staged invoice and will not duplicate the job value automatically.</string>
+    <string name="invoice_builder_allow_additional">Issue an additional invoice for this job</string>
+    <string name="invoice_builder_details_title">Invoice details</string>
+    <string name="invoice_date">Invoice date</string>
+    <string name="invoice_due_date">Due date</string>
+    <string name="invoice_language">Invoice language</string>
+    <string name="invoice_language_hint">The PDF and email use this language, regardless of the app language.</string>
+    <string name="invoice_builder_amount_currency">Amount to invoice (%1$s)</string>
+    <string name="invoice_builder_amount_hint">You can invoice part of the job. Maximum: %1$s</string>
+    <string name="invoice_builder_payment_instructions">Payment instructions</string>
+    <string name="invoice_notes">Invoice notes</string>
+    <string name="invoice_builder_save_draft">Save draft</string>
+    <string name="invoice_builder_create">Create invoice</string>
+    <string name="invoice_business_missing">Add your business name in Settings before creating an invoice.</string>
+    <string name="invoice_open_settings">Open settings</string>
+
+    <string name="invoice_detail_title">Invoice</string>
+    <string name="invoice_not_found_title">Invoice not found</string>
+    <string name="invoice_not_found_message">This invoice may have been deleted.</string>
+    <string name="invoice_draft_note">This is a draft. It does not count as an issued invoice until you mark it as ready.</string>
+    <string name="invoice_ready_note">This invoice is ready to send. Mark it as sent only after you actually send it.</string>
+    <string name="invoice_sent_note">This invoice is marked as sent. Payment status updates automatically when you record payments.</string>
+    <string name="invoice_mark_ready">Mark as ready</string>
+    <string name="invoice_mark_sent">Mark as sent</string>
+    <string name="invoice_marked_ready">Invoice marked as ready.</string>
+    <string name="invoice_marked_sent">Invoice marked as sent.</string>
+    <string name="invoice_email_note">Email opens your mail app with the PDF attached. Work Log does not send the message and does not mark the invoice as sent automatically.</string>
+    <string name="invoice_email_opened_note">Choose your email app and send the message. Then mark the invoice as sent.</string>
+    <string name="invoice_email_chooser_title">Send invoice by email</string>
+    <string name="invoice_share_chooser_title">Share invoice PDF</string>
+    <string name="invoice_pdf_saved">PDF saved.</string>
+    <string name="invoice_delete_draft">Delete draft</string>
+    <string name="invoice_delete_draft_title">Delete draft invoice?</string>
+    <string name="invoice_delete_draft_message">Delete draft %1$s? Payments linked to it stay on the job.</string>
+</resources>

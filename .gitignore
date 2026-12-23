@@ -1,0 +1,26 @@
+# Gradle and Android build output
+.gradle/
+build/
+**/build/
+local.properties
+*.iml
+.idea/
+captures/
+.externalNativeBuild/
+.cxx/
+
+# Signing material must never be committed
+*.jks
+*.keystore
+keystore.properties
+keystore/
+.signing/
+signing.properties
+
+# Local release artifacts and scratch files
+release/
+*.apk
+*.aab
+*.idsig
+*.log
+.DS_Store

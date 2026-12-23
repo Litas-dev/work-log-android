@@ -1,0 +1,24 @@
+package com.worklog.app
+
+import android.content.Context
+import com.worklog.app.backup.BackupService
+import com.worklog.app.data.database.WorkLogDatabase
+import com.worklog.app.data.repository.PreferencesRepository
+import com.worklog.app.data.repository.WorkLogRepository
+import com.worklog.app.pdf.EarningsReportPdfGenerator
+import com.worklog.app.pdf.InvoicePdfGenerator
+import com.worklog.app.update.UpdateCacheStore
+import com.worklog.app.update.UpdateManager
+
+class AppContainer(context: Context) {
+    private val appContext = context.applicationContext
+
+    val database: WorkLogDatabase = WorkLogDatabase.create(appContext)
+    val repository: WorkLogRepository = WorkLogRepository(database)
+    val preferences: PreferencesRepository = PreferencesRepository(appContext)
+    val backupService: BackupService = BackupService(database, preferences)
+    val invoicePdfGenerator: InvoicePdfGenerator = InvoicePdfGenerator(appContext)
+    val reportPdfGenerator: EarningsReportPdfGenerator = EarningsReportPdfGenerator(appContext)
+    val updateManager: UpdateManager = UpdateManager(appContext)
+    val updateCache: UpdateCacheStore = UpdateCacheStore(appContext)
+}

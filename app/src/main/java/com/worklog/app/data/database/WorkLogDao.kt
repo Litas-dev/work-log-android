@@ -1,0 +1,250 @@
+package com.worklog.app.data.database
+
+import androidx.room.Dao
+import androidx.room.Delete
+import androidx.room.Insert
+import androidx.room.OnConflictStrategy
+import androidx.room.Query
+import androidx.room.Transaction
+import androidx.room.Update
+import kotlinx.coroutines.flow.Flow
+
+@Dao
+interface WorkLogDao {
+
+    // ---- Settings ----
+    @Query("SELECT * FROM business_settings WHERE id = 1")
+    fun observeSettings(): Flow<BusinessSettingsEntity?>
+
+    @Query("SELECT * FROM business_settings WHERE id = 1")
+    suspend fun getSettings(): BusinessSettingsEntity?
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertSettings(settings: BusinessSettingsEntity)
+
+    @Query("SELECT COUNT(*) FROM jobs")
+    suspend fun countJobs(): Int
+
+    @Query("SELECT COUNT(*) FROM invoices")
+    suspend fun countInvoices(): Int
+
+    @Query("SELECT COUNT(*) FROM payments")
+    suspend fun countPayments(): Int
+
+    // ---- Clients ----
+    @Query("SELECT * FROM clients ORDER BY archived ASC, name COLLATE NOCASE ASC")
+    fun observeClients(): Flow<List<ClientEntity>>
+
+    @Query("SELECT * FROM clients WHERE id = :id")
+    fun observeClient(id: Long): Flow<ClientEntity?>
+
+    @Query("SELECT * FROM clients WHERE id = :id")
+    suspend fun getClient(id: Long): ClientEntity?
+
+    @Insert
+    suspend fun insertClient(client: ClientEntity): Long
+
+    @Update
+    suspend fun updateClient(client: ClientEntity)
+
+    @Delete
+    suspend fun deleteClient(client: ClientEntity)
+
+    @Query("SELECT COUNT(*) FROM jobs WHERE clientId = :clientId")
+    suspend fun countJobsForClient(clientId: Long): Int
+
+    @Query("SELECT COUNT(*) FROM invoices WHERE clientId = :clientId")
+    suspend fun countInvoicesForClient(clientId: Long): Int
+
+    // ---- Workers ----
+    @Query("SELECT * FROM workers ORDER BY isOwner DESC, archived ASC, name COLLATE NOCASE ASC")
+    fun observeWorkers(): Flow<List<WorkerEntity>>
+
+    @Query("SELECT * FROM workers WHERE id = :id")
+    fun observeWorker(id: Long): Flow<WorkerEntity?>
+
+    @Query("SELECT * FROM workers WHERE id = :id")
+    suspend fun getWorker(id: Long): WorkerEntity?
+
+    @Query("SELECT * FROM workers WHERE isOwner = 1 LIMIT 1")
+    suspend fun getOwnerWorker(): WorkerEntity?
+
+    @Insert
+    suspend fun insertWorker(worker: WorkerEntity): Long
+
+    @Update
+    suspend fun updateWorker(worker: WorkerEntity)
+
+    @Delete
+    suspend fun deleteWorker(worker: WorkerEntity)
+
+    @Query("SELECT COUNT(*) FROM job_workers WHERE workerId = :workerId")
+    suspend fun countAllocationsForWorker(workerId: Long): Int
+
+    // ---- Jobs ----
+    @Transaction
+    @Query("SELECT * FROM jobs ORDER BY jobDate DESC, id DESC")
+    fun observeJobs(): Flow<List<JobWithWorkersAndPayments>>
+
+    @Transaction
+    @Query("SELECT * FROM jobs WHERE id = :id")
+    fun observeJob(id: Long): Flow<JobWithWorkersAndPayments?>
+
+    @Query("SELECT * FROM jobs WHERE id = :id")
+    suspend fun getJob(id: Long): JobEntity?
+
+    @Insert
+    suspend fun insertJob(job: JobEntity): Long
+
+    @Update
+    suspend fun updateJob(job: JobEntity)
+
+    @Delete
+    suspend fun deleteJob(job: JobEntity)
+
+    @Insert
+    suspend fun insertJobWorkers(workers: List<JobWorkerEntity>)
+
+    @Query("DELETE FROM job_workers WHERE jobId = :jobId")
+    suspend fun deleteJobWorkers(jobId: Long)
+
+    @Query("SELECT * FROM job_workers WHERE jobId = :jobId ORDER BY sortOrder ASC, id ASC")
+    suspend fun getJobWorkers(jobId: Long): List<JobWorkerEntity>
+
+    // ---- Payments ----
+    @Query("SELECT * FROM payments ORDER BY date DESC, id DESC")
+    fun observePayments(): Flow<List<PaymentEntity>>
+
+    @Query("SELECT * FROM payments WHERE id = :id")
+    suspend fun getPayment(id: Long): PaymentEntity?
+
+    @Query("SELECT * FROM payments WHERE jobId = :jobId ORDER BY date ASC, id ASC")
+    suspend fun getPaymentsForJobNow(jobId: Long): List<PaymentEntity>
+
+    @Query(
+        "SELECT * FROM payments WHERE jobId = :jobId AND date = :date AND amountMinor = :amountMinor " +
+            "AND method = :method AND reference = :reference LIMIT 1",
+    )
+    suspend fun findDuplicatePayment(
+        jobId: Long,
+        date: Long,
+        amountMinor: Long,
+        method: String,
+        reference: String,
+    ): PaymentEntity?
+
+    @Insert
+    suspend fun insertPayment(payment: PaymentEntity): Long
+
+    @Update
+    suspend fun updatePayment(payment: PaymentEntity)
+
+    @Delete
+    suspend fun deletePayment(payment: PaymentEntity)
+
+    @Query("UPDATE payments SET invoiceId = :invoiceId WHERE jobId = :jobId AND invoiceId IS NULL")
+    suspend fun attachUnlinkedPayments(jobId: Long, invoiceId: Long): Int
+
+    // ---- Invoices ----
+    @Transaction
+    @Query("SELECT * FROM invoices ORDER BY invoiceDate DESC, id DESC")
+    fun observeInvoices(): Flow<List<InvoiceWithDetails>>
+
+    @Transaction
+    @Query("SELECT * FROM invoices WHERE id = :id")
+    fun observeInvoice(id: Long): Flow<InvoiceWithDetails?>
+
+    @Query("SELECT * FROM invoices WHERE id = :id")
+    suspend fun getInvoice(id: Long): InvoiceEntity?
+
+    @Transaction
+    @Query("SELECT * FROM invoices WHERE id = :id")
+    suspend fun getInvoiceWithDetails(id: Long): InvoiceWithDetails?
+
+    @Query("SELECT * FROM invoices WHERE jobId = :jobId ORDER BY id ASC")
+    suspend fun getInvoicesForJob(jobId: Long): List<InvoiceEntity>
+
+    @Query("SELECT invoiceNumber FROM invoices")
+    suspend fun getAllInvoiceNumbers(): List<String>
+
+    @Insert
+    suspend fun insertInvoice(invoice: InvoiceEntity): Long
+
+    @Update
+    suspend fun updateInvoice(invoice: InvoiceEntity)
+
+    @Delete
+    suspend fun deleteInvoice(invoice: InvoiceEntity)
+
+    @Insert
+    suspend fun insertInvoiceItems(items: List<InvoiceItemEntity>)
+
+    @Query("SELECT * FROM invoice_items WHERE invoiceId = :invoiceId ORDER BY sortOrder ASC, id ASC")
+    suspend fun getInvoiceItems(invoiceId: Long): List<InvoiceItemEntity>
+
+    // ---- Complete snapshots (backup) ----
+    @Query("SELECT * FROM clients ORDER BY id ASC")
+    suspend fun getAllClients(): List<ClientEntity>
+
+    @Query("SELECT * FROM workers ORDER BY id ASC")
+    suspend fun getAllWorkers(): List<WorkerEntity>
+
+    @Query("SELECT * FROM jobs ORDER BY id ASC")
+    suspend fun getAllJobs(): List<JobEntity>
+
+    @Query("SELECT * FROM job_workers ORDER BY id ASC")
+    suspend fun getAllJobWorkers(): List<JobWorkerEntity>
+
+    @Query("SELECT * FROM payments ORDER BY id ASC")
+    suspend fun getAllPayments(): List<PaymentEntity>
+
+    @Query("SELECT * FROM invoices ORDER BY id ASC")
+    suspend fun getAllInvoices(): List<InvoiceEntity>
+
+    @Query("SELECT * FROM invoice_items ORDER BY id ASC")
+    suspend fun getAllInvoiceItems(): List<InvoiceItemEntity>
+
+
+    // ---- Backup restore helpers ----
+    @Query("DELETE FROM invoice_items")
+    suspend fun clearInvoiceItems()
+
+    @Query("DELETE FROM payments")
+    suspend fun clearPayments()
+
+    @Query("DELETE FROM invoices")
+    suspend fun clearInvoices()
+
+    @Query("DELETE FROM job_workers")
+    suspend fun clearJobWorkers()
+
+    @Query("DELETE FROM jobs")
+    suspend fun clearJobs()
+
+    @Query("DELETE FROM workers")
+    suspend fun clearWorkers()
+
+    @Query("DELETE FROM clients")
+    suspend fun clearClients()
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun restoreClients(items: List<ClientEntity>)
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun restoreWorkers(items: List<WorkerEntity>)
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun restoreJobs(items: List<JobEntity>)
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun restoreJobWorkers(items: List<JobWorkerEntity>)
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun restoreInvoices(items: List<InvoiceEntity>)
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun restoreInvoiceItems(items: List<InvoiceItemEntity>)
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun restorePayments(items: List<PaymentEntity>)
+}

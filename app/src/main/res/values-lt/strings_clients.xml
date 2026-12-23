@@ -1,0 +1,49 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="clients_title">Klientai</string>
+    <string name="clients_add">Pridėti klientą</string>
+    <string name="clients_add_title">Pridėti klientą</string>
+    <string name="clients_edit_title">Redaguoti klientą</string>
+    <string name="clients_search">Ieškoti klientų</string>
+    <string name="clients_search_hint">Pavadinimas, įmonė, kontaktas arba el. paštas</string>
+    <string name="clients_show_archived">Rodyti archyvuotus</string>
+    <string name="clients_hide_archived">Slėpti archyvuotus</string>
+    <string name="clients_empty_title">Klientų dar nėra</string>
+    <string name="clients_empty_message">Pridėkite klientą, kad galėtumėte susieti darbus ir sąskaitas.</string>
+    <string name="clients_no_matches_title">Klientų nerasta</string>
+    <string name="clients_no_matches_message">Išbandykite kitą paiešką arba rodymą su archyvuotais klientais.</string>
+    <string name="clients_archived_badge">Archyvuotas</string>
+    <string name="clients_default_rate_value">Numatytasis įkainis: %1$s</string>
+    <string name="clients_job_count">Darbų: %1$d</string>
+
+    <string name="client_detail_title">Kliento informacija</string>
+    <string name="client_not_found_title">Klientas nerastas</string>
+    <string name="client_not_found_message">Galbūt šis klientas buvo ištrintas.</string>
+    <string name="client_section_info">Kliento informacija</string>
+    <string name="client_section_contact">Kontaktai ir sąskaitos</string>
+    <string name="clients_contact_person">Kontaktinis asmuo</string>
+    <string name="clients_email">El. paštas</string>
+    <string name="clients_phone">Telefonas</string>
+    <string name="clients_billing_address">Sąskaitų adresas</string>
+    <string name="clients_org_number">Įmonės kodas</string>
+    <string name="clients_default_rate">Numatytasis valandinis įkainis</string>
+    <string name="clients_default_rate_currency">Numatytasis valandinis įkainis (%1$s)</string>
+    <string name="clients_name">Kliento pavadinimas</string>
+    <string name="clients_company">Įmonės pavadinimas</string>
+    <string name="clients_save">Išsaugoti klientą</string>
+    <string name="clients_new_job">Naujas šio kliento darbas</string>
+    <string name="clients_delete_title">Ištrinti klientą?</string>
+    <string name="clients_delete_message">Ištrinti „%1$s“? Klientai su darbais ar sąskaitomis neištrinami, juos galima archyvuoti.</string>
+    <string name="clients_has_records_title">Klientas turi įrašų</string>
+    <string name="clients_has_records_message">Šis klientas turi darbų ar sąskaitų, todėl jo ištrinti negalima. Archyvuoti klientą, kad jis nesirodytų naujuose darbuose, bet istorija liktų?</string>
+    <string name="clients_archived_done">Klientas archyvuotas.</string>
+    <string name="client_financial_summary">Finansinė suvestinė</string>
+    <string name="client_jobs_completed">Atlikti darbai</string>
+    <string name="client_total_value">Bendra darbų vertė</string>
+    <string name="client_outstanding">Nesumokėta suma</string>
+    <string name="client_invoices_count">Sąskaitos</string>
+    <string name="client_job_history">Darbų istorija</string>
+    <string name="client_no_jobs">Šiam klientui darbų dar nėra.</string>
+    <string name="client_invoice_history">Sąskaitų istorija</string>
+    <string name="client_no_invoices">Šiam klientui sąskaitų dar nėra.</string>
+</resources>

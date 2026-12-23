@@ -1,0 +1,61 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Invoice PDF -->
+    <string name="pdf_invoice_title">INVOICE</string>
+    <string name="pdf_continued_header">%1$s (continued)</string>
+    <string name="pdf_page_number">Page %1$d</string>
+    <string name="pdf_from">FROM</string>
+    <string name="pdf_bill_to">BILL TO</string>
+    <string name="pdf_invoice_number">Invoice number</string>
+    <string name="pdf_invoice_date">Invoice date</string>
+    <string name="pdf_due_date">Due date</string>
+    <string name="pdf_attn">Attn: %1$s</string>
+    <string name="pdf_org_number">Org. no.: %1$s</string>
+    <string name="pdf_work_details">WORK DETAILS</string>
+    <string name="pdf_work_address">Work address: %1$s</string>
+    <string name="pdf_col_description">DESCRIPTION</string>
+    <string name="pdf_col_qty">QTY / HRS</string>
+    <string name="pdf_col_rate">RATE</string>
+    <string name="pdf_col_amount">AMOUNT</string>
+    <string name="pdf_item_labour">Work</string>
+    <string name="pdf_item_expenses">Additional expenses</string>
+    <string name="pdf_item_partial">Partial billing</string>
+    <string name="pdf_invoice_total">Invoice total</string>
+    <string name="pdf_payments_received">Payments received</string>
+    <string name="pdf_credit_balance">Credit balance</string>
+    <string name="pdf_balance_due">BALANCE DUE</string>
+    <string name="pdf_payment_history">PAYMENT HISTORY</string>
+    <string name="pdf_col_date">DATE</string>
+    <string name="pdf_col_method">METHOD</string>
+    <string name="pdf_col_reference">REFERENCE</string>
+    <string name="pdf_no_payments">No payments recorded yet.</string>
+    <string name="pdf_method_bank_transfer">Bank transfer</string>
+    <string name="pdf_method_cash">Cash</string>
+    <string name="pdf_method_card">Card</string>
+    <string name="pdf_method_other">Other</string>
+    <string name="pdf_payment_instructions">PAYMENT INSTRUCTIONS</string>
+    <string name="pdf_notes">NOTES</string>
+
+    <!-- Earnings report PDF -->
+    <string name="pdf_report_title">EARNINGS REPORT</string>
+    <string name="pdf_report_brand">WORK LOG</string>
+    <string name="pdf_report_period">Period: %1$s – %2$s</string>
+    <string name="pdf_report_currency">Currency: %1$s</string>
+    <string name="pdf_report_jobs">Completed jobs</string>
+    <string name="pdf_report_total_generated">Total generated</string>
+    <string name="pdf_report_my_earnings">My earnings</string>
+    <string name="pdf_report_colleague_earnings">Colleagues\' earnings</string>
+    <string name="pdf_report_by_worker">EARNINGS BY WORKER</string>
+    <string name="pdf_report_by_client">EARNINGS BY CLIENT</string>
+    <string name="pdf_report_by_month">EARNINGS BY MONTH</string>
+    <string name="pdf_report_by_job">EARNINGS BY JOB</string>
+    <string name="pdf_col_worker">WORKER</string>
+    <string name="pdf_col_jobs">JOBS</string>
+    <string name="pdf_col_client">CLIENT</string>
+    <string name="pdf_col_month">MONTH</string>
+    <string name="pdf_col_total">TOTAL</string>
+    <string name="pdf_col_my_share">MY SHARE</string>
+    <string name="pdf_report_empty">No completed jobs in this period.</string>
+    <string name="pdf_report_footer">Work Log · Earnings report</string>
+    <string name="pdf_report_unknown_client">No client</string>
+</resources>

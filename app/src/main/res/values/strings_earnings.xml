@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="earnings_title">Earnings overview</string>
+    <string name="earnings_summary_title">Earnings summary</string>
+    <string name="earnings_completed_only">Only completed jobs in the selected period are included.</string>
+    <string name="earnings_completed_jobs">Completed jobs</string>
+    <string name="earnings_total_generated">Total generated</string>
+    <string name="earnings_my_total">My earnings</string>
+    <string name="earnings_colleagues_total">Colleagues’ earnings</string>
+    <string name="earnings_export_csv">Export CSV</string>
+    <string name="earnings_export_pdf">Export PDF</string>
+    <string name="earnings_empty_title">No completed jobs in this period</string>
+    <string name="earnings_empty_message">Choose a wider period or complete a job to see earnings.</string>
+    <string name="earnings_by_worker">Earnings per worker</string>
+    <string name="earnings_worker_jobs">%1$d jobs</string>
+    <string name="earnings_no_worker_rows">No worker allocations in this period.</string>
+    <string name="earnings_by_client">Earnings per client</string>
+    <string name="earnings_by_month">Earnings per month</string>
+    <string name="earnings_by_job">Earnings per job</string>
+    <string name="earnings_my_share">My share</string>
+    <string name="earnings_privacy_note">Worker earnings are private. They appear in internal reports only and never on client invoices.</string>
+    <string name="earnings_csv_saved">CSV report saved.</string>
+    <string name="earnings_pdf_saved">PDF report saved.</string>
+</resources>

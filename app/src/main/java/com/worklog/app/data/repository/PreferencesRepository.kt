@@ -1,0 +1,77 @@
+package com.worklog.app.data.repository
+
+import android.content.Context
+import android.util.Log
+import androidx.datastore.core.DataStore
+import androidx.datastore.preferences.core.Preferences
+import androidx.datastore.preferences.core.booleanPreferencesKey
+import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.emptyPreferences
+import androidx.datastore.preferences.core.stringPreferencesKey
+import androidx.datastore.preferences.preferencesDataStore
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.catch
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
+import java.io.IOException
+
+data class AppPreferences(
+    val languageTag: String = "en",
+    val themeKey: String = "system",
+    val onboardingComplete: Boolean = false,
+)
+
+private val Context.appDataStore: DataStore<Preferences> by preferencesDataStore(name = "work_log_preferences")
+
+class PreferencesRepository(context: Context) {
+    private val dataStore = context.applicationContext.appDataStore
+
+    private object Keys {
+        val LANGUAGE = stringPreferencesKey("language")
+        val THEME = stringPreferencesKey("theme")
+        val ONBOARDING = booleanPreferencesKey("onboarding_complete")
+    }
+
+    val preferences: Flow<AppPreferences> = dataStore.data
+        .catch { error ->
+            if (error is IOException) {
+                Log.e("PreferencesRepository", "Could not read preferences", error)
+                emit(emptyPreferences())
+            } else {
+                throw error
+            }
+        }
+        .map { prefs ->
+            AppPreferences(
+                languageTag = prefs[Keys.LANGUAGE] ?: "en",
+                themeKey = prefs[Keys.THEME] ?: "system",
+                onboardingComplete = prefs[Keys.ONBOARDING] ?: false,
+            )
+        }
+
+    suspend fun snapshot(): AppPreferences = preferences.first()
+
+    suspend fun completeOnboarding(languageTag: String) {
+        dataStore.edit { prefs ->
+            prefs[Keys.LANGUAGE] = languageTag
+            prefs[Keys.ONBOARDING] = true
+        }
+    }
+
+    suspend fun setLanguage(languageTag: String) {
+        dataStore.edit { prefs -> prefs[Keys.LANGUAGE] = languageTag }
+    }
+
+    suspend fun setTheme(themeKey: String) {
+        dataStore.edit { prefs -> prefs[Keys.THEME] = themeKey }
+    }
+
+    /** Used only by validated backup restore. */
+    suspend fun replace(prefs: AppPreferences) {
+        dataStore.edit { data ->
+            data[Keys.LANGUAGE] = prefs.languageTag
+            data[Keys.THEME] = prefs.themeKey
+            data[Keys.ONBOARDING] = prefs.onboardingComplete
+        }
+    }
+}

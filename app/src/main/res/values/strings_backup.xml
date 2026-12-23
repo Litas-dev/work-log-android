@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Earnings report CSV headers. These are exported file contents, not on-screen labels. -->
+    <string name="csv_section_summary">Summary</string>
+    <string name="csv_col_section">Section</string>
+    <string name="csv_col_metric">Metric</string>
+    <string name="csv_col_value">Value</string>
+    <string name="csv_col_currency">Currency</string>
+    <string name="csv_metric_jobs_count">Completed jobs</string>
+    <string name="csv_metric_total_generated">Total generated</string>
+    <string name="csv_metric_my_earnings">My earnings</string>
+    <string name="csv_metric_colleague_earnings">Colleagues\' earnings</string>
+    <string name="csv_metric_currency">Report currency</string>
+    <string name="csv_metric_period_from">Period from</string>
+    <string name="csv_metric_period_to">Period to</string>
+
+    <string name="csv_section_workers">Earnings per worker</string>
+    <string name="csv_col_worker">Worker</string>
+    <string name="csv_col_total">Total</string>
+    <string name="csv_col_jobs">Jobs</string>
+
+    <string name="csv_section_clients">Earnings per client</string>
+    <string name="csv_col_client">Client</string>
+
+    <string name="csv_section_months">Earnings per month</string>
+    <string name="csv_col_month">Month</string>
+
+    <string name="csv_section_jobs">Earnings per job</string>
+    <string name="csv_col_job_id">Job ID</string>
+    <string name="csv_col_date">Date</string>
+    <string name="csv_col_description">Description</string>
+    <string name="csv_col_my_earnings">My earnings</string>
+</resources>

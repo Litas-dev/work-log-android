@@ -1,0 +1,178 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Work Log</string>
+
+    <!-- Common actions -->
+    <string name="action_archive">Archive</string>
+    <string name="action_back">Back</string>
+    <string name="action_cancel">Cancel</string>
+    <string name="action_close">Close</string>
+    <string name="action_delete">Delete</string>
+    <string name="action_edit">Edit</string>
+    <string name="action_email_invoice">Email invoice</string>
+    <string name="action_ok">OK</string>
+    <string name="action_print_invoice">Print invoice</string>
+    <string name="action_remove">Remove</string>
+    <string name="action_restore">Restore</string>
+    <string name="action_save_pdf">Save PDF</string>
+    <string name="action_share_pdf">Share PDF</string>
+    <string name="action_view_all">View all</string>
+
+    <!-- Common words -->
+    <string name="common_all">All</string>
+    <string name="common_from">From</string>
+    <string name="common_to">To</string>
+    <string name="common_loading">Loading…</string>
+    <string name="common_no">No</string>
+    <string name="common_yes">Yes</string>
+    <string name="common_no_client">No client</string>
+    <string name="common_no_job">No job</string>
+    <string name="common_notes">Notes</string>
+    <string name="common_total">Total</string>
+
+    <!-- Navigation -->
+    <string name="nav_dashboard">Dashboard</string>
+    <string name="nav_jobs">Jobs</string>
+    <string name="nav_payments">Payments</string>
+    <string name="nav_invoices">Invoices</string>
+    <string name="nav_settings">Settings</string>
+
+    <!-- Onboarding -->
+    <string name="onboarding_title">Choose your language</string>
+    <string name="onboarding_subtitle">Work Log works in English and Lithuanian. All your data stays on this device.</string>
+    <string name="onboarding_choose">Application language</string>
+    <string name="language_english">English</string>
+    <string name="language_lithuanian">Lietuvių</string>
+    <string name="onboarding_english_desc">Continue in English. You can change this later in Settings.</string>
+    <string name="onboarding_lithuanian_desc">Continue in Lithuanian. You can change this later in Settings.</string>
+    <string name="onboarding_footer">You can change the language at any time in Settings. Existing jobs, payments and invoices are never changed.</string>
+
+    <!-- Theme and formats -->
+    <string name="theme_system">System</string>
+    <string name="theme_light">Light</string>
+    <string name="theme_dark">Dark</string>
+    <string name="date_format_system">System</string>
+    <string name="date_format_dmy">DD/MM/YYYY</string>
+    <string name="date_format_ymd">YYYY-MM-DD</string>
+    <string name="date_format_dot">DD.MM.YYYY</string>
+
+    <!-- Worked with -->
+    <string name="worked_alone">Alone</string>
+    <string name="worked_with_colleague">With colleague</string>
+    <string name="worked_with_multiple">Multiple colleagues</string>
+
+    <!-- Statuses -->
+    <string name="status_job_scheduled">Scheduled</string>
+    <string name="status_job_in_progress">In progress</string>
+    <string name="status_job_completed">Completed</string>
+    <string name="status_job_cancelled">Cancelled</string>
+    <string name="status_payment_unpaid">Unpaid</string>
+    <string name="status_payment_partially_paid">Partially paid</string>
+    <string name="status_payment_fully_paid">Fully paid</string>
+    <string name="status_payment_overpaid">Overpaid</string>
+    <string name="status_invoice_draft">Draft</string>
+    <string name="status_invoice_ready">Ready to send</string>
+    <string name="status_invoice_sent">Sent</string>
+    <string name="status_invoice_partially_paid">Partially paid</string>
+    <string name="status_invoice_paid">Paid</string>
+    <string name="status_invoice_overdue">Overdue</string>
+
+    <!-- Payment methods -->
+    <string name="payment_method_bank_transfer">Bank transfer</string>
+    <string name="payment_method_cash">Cash</string>
+    <string name="payment_method_card">Card</string>
+    <string name="payment_method_other">Other</string>
+
+    <!-- Periods -->
+    <string name="period_today">Today</string>
+    <string name="period_this_week">This week</string>
+    <string name="period_this_month">This month</string>
+    <string name="period_this_year">This year</string>
+    <string name="period_all_time">All time</string>
+    <string name="period_custom">Custom</string>
+    <string name="period_range_label">%1$s – %2$s</string>
+
+    <!-- Email template -->
+    <string name="email_subject">Invoice %1$s - %2$s</string>
+    <string name="email_body">Hello,\n\nPlease find attached the invoice %1$s for the completed work.\n\nThank you for your business.\n\nKind regards,\n%2$s</string>
+
+    <!-- Dashboard -->
+    <string name="dashboard_title">Dashboard</string>
+    <string name="dashboard_get_started">Start by adding a client and recording your first completed job. Your figures will update automatically.</string>
+    <string name="dashboard_add_first_job">Go to jobs</string>
+    <string name="dashboard_clients">Clients</string>
+    <string name="dashboard_colleagues">Colleagues</string>
+    <string name="dashboard_earnings">Earnings</string>
+    <string name="dashboard_total_jobs">Completed jobs</string>
+    <string name="dashboard_total_value">Job value</string>
+    <string name="dashboard_my_earnings">My earnings</string>
+    <string name="dashboard_colleagues_earnings">Colleagues’ earnings</string>
+    <string name="dashboard_payments_received">Payments received</string>
+    <string name="dashboard_outstanding">Outstanding</string>
+    <string name="dashboard_unpaid_invoices">Unpaid invoices</string>
+    <string name="dashboard_unpaid_invoices_hint">Issued invoices with a remaining balance in this period</string>
+    <string name="dashboard_recent_jobs">Recent jobs</string>
+    <string name="dashboard_recent_payments">Recent payments</string>
+
+    <!-- Errors -->
+    <string name="error_name_required">Enter a name.</string>
+    <string name="error_description_required">Enter a job description.</string>
+    <string name="error_invalid_date">Enter a valid date.</string>
+    <string name="error_client_required">Select a client.</string>
+    <string name="error_client_not_found">Client not found.</string>
+    <string name="error_client_has_records">This client has jobs or invoices. Archive the client instead of deleting.</string>
+    <string name="error_invalid_email">Enter a valid email address.</string>
+    <string name="error_invalid_hours">Hours must be greater than zero.</string>
+    <string name="error_invalid_rate">Enter a valid non-negative rate.</string>
+    <string name="error_invalid_expenses">Enter valid non-negative expenses.</string>
+    <string name="error_invalid_percentage">Each percentage must be between 0 and 100.</string>
+    <string name="error_percentages_not_100">Worker percentages must add up to exactly 100%.</string>
+    <string name="error_no_workers">Add at least one worker.</string>
+    <string name="error_worker_not_found">Worker not found.</string>
+    <string name="error_worker_not_selected">Select a worker for every share row.</string>
+    <string name="error_duplicate_worker">The same worker cannot be added twice.</string>
+    <string name="error_invalid_worker_default_percentage">Default share must be between 0 and 100.</string>
+    <string name="error_worker_has_records">This worker has earnings history. Archive the colleague instead of deleting.</string>
+    <string name="error_invalid_job_status">Select a valid job status.</string>
+    <string name="error_job_not_found">Job not found.</string>
+    <string name="error_job_has_financial_records">This job has payments or invoices. Change its status only after those records are handled.</string>
+    <string name="error_job_not_completed">Only completed jobs can receive payments or invoices.</string>
+    <string name="error_job_total_zero">The job total must be greater than zero.</string>
+    <string name="error_invalid_payment_amount">Enter a payment amount greater than zero.</string>
+    <string name="error_payment_not_found">Payment not found.</string>
+    <string name="error_duplicate_payment">A payment with the same job, date, amount, method and reference already exists.</string>
+    <string name="error_invalid_payment_invoice">Select an invoice that belongs to this job.</string>
+    <string name="error_payment_invoice_mismatch">The payment and invoice do not belong to the same job.</string>
+    <string name="error_invalid_invoice_dates">The due date cannot be before the invoice date.</string>
+    <string name="error_invalid_invoice_amount">Enter an invoice amount greater than zero.</string>
+    <string name="error_amount_exceeds_unbilled">The amount is more than the unbilled part of this job.</string>
+    <string name="error_invoice_already_exists">This job already has an invoice. Confirm that you want to issue an additional invoice.</string>
+    <string name="error_invoice_fully_billed">This job is already fully invoiced.</string>
+    <string name="error_invoice_not_found">Invoice not found.</string>
+    <string name="error_invoice_not_deletable">Only draft invoices can be deleted.</string>
+    <string name="error_seller_name_required">Add your business name in Settings before creating an invoice.</string>
+    <string name="error_client_name_required">The client name is missing.</string>
+    <string name="error_invalid_invoice_status_change">This invoice status change is not allowed.</string>
+    <string name="error_invalid_settings">Check the settings values.</string>
+    <string name="error_currency_locked">Currency cannot be changed after the first job, invoice or payment is saved. Existing records keep their original currency.</string>
+    <string name="error_unsupported_currency">Choose GBP, NOK or EUR.</string>
+    <string name="error_invalid_terms">Payment terms must be between 0 and 365 days.</string>
+    <string name="error_invalid_invoice_prefix">The invoice prefix may contain up to 12 letters, numbers, hyphens or underscores.</string>
+    <string name="error_invalid_sequence">The next invoice number must be between 1 and 999999999.</string>
+    <string name="error_backup_invalid">This file is not a valid Work Log backup.</string>
+    <string name="error_backup_version_unsupported">This backup version is not supported by this app version.</string>
+    <string name="error_backup_validation_failed">The backup is damaged or contains inconsistent records. Nothing was changed.</string>
+    <string name="error_io">Could not read or write the file.</string>
+    <string name="error_pdf_failed">Could not create the PDF.</string>
+    <string name="error_email_no_app">No app is available to send or share the PDF.</string>
+    <string name="error_update_check_failed">Could not check GitHub for updates. Check your internet connection and try again.</string>
+    <string name="error_update_download_failed">Could not download the update. Check your connection and try again.</string>
+    <string name="error_checksum_mismatch">The update checksum does not match. The file was not installed.</string>
+    <string name="error_apk_invalid">The downloaded update file is not a valid Android app.</string>
+    <string name="error_apk_package_mismatch">The update belongs to a different app package. It was not installed.</string>
+    <string name="error_apk_version_not_newer">The update is not newer than the installed version. It was not installed.</string>
+    <string name="error_apk_signature_mismatch">The update was signed with a different key. It was not installed.</string>
+    <string name="error_install_permission_required">Android needs permission to install apps from Work Log. Allow it in the next screen, then return here.</string>
+    <string name="error_installer_unavailable">The Android package installer could not be opened.</string>
+    <string name="error_unknown">Something went wrong. Try again.</string>
+</resources>
