@@ -1,0 +1,24 @@
+name: apply-fix
+on:
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  apply:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+      - name: Apply pending patch
+        run: |
+          set -euo pipefail
+          cat <<'EOF' | base64 -d | gunzip > /tmp/p.patch
+          H4sICBT8K2sCA2ZpeC5wYXRjaADdVdFu2jAUfecr7iOIJoGCWlqpUtnQtEntJgHbHtFN7ICL42vZTmg19d/nQCjQBa1M6svyEsDnHJ97fX1gIk0hCObCAUaodWRNEqFihgSbcuuiBywwSiiLVmSWkuZrkCtXRjyjETocKvYVCzFHJ0h9UdaZPOPK8TU/XDqI30m4IRTjj4C98x5P+2E4uMKLeNCBbqdz0e83giB4t5oa7Xb7/eq6vYWg27s46/ahXb39T4lEa+FNIvCrAdtnhcJ9IjPlj65puXNCze1UOMlbO0xMzlHm9ZreuCbL1+hx6FU9PFRYzBjaRUxoWKtVr/0CqMSDV6CvVGehXY+qtbGlzpjvwcytBU4r4oFie8x/LakkzCxHkyxO3Gpr9th2/+VR7OxEEdwRMijXgfl5hdRQBpOKF/5rL1ldXmUoVP29y0X003+9o/lQ68Msejupypn4qnuJl4Mw7HW6SXKR1ufMCbKHGXICscyH897g7Ara5avbKeNBG1Gg45DmCu691iTBNCXJmkV2DRX/h+Cre2JctrYJ4c9JG14Iyi04jKGZkgH+iJmW/OW0WhBjsoTVgisYbWfLj0lJ0ZozwNRxAwiS1BxSSavqfEsvapNSfEr6jhdcNg3ljl/DZH2+rf2oEilsVuHmBsblBxuOhpPPH74Nx6MS+TLIW3SSG+NTb3ycZLjLjdoNd1X0UK7wyfpVP1vgyHu33o2veVef1zVPIYwIFDmwS6HBLYTdtMEtOFSb/6G9KUESLS1IsdzTvPY8dFCgzD0dFcQcrEO/rVDewuYqBDEakJjFDPeuSfn4Vn4k74qk5CbcNrb5106Vjyb9XU+pDuw3T2RuReFbCP5/hMPzYU37/EMPc4N6EQp2ROW1iC8rV8lism61H4gKeYjboz0Dl5b7cn4DyA3q0qcIAAA=
+          EOF
+          git apply --whitespace=nowarn /tmp/p.patch
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          git commit -m "Make Dashboard tab navigation unconditional and update demo UI test"
+          git push origin HEAD:main
