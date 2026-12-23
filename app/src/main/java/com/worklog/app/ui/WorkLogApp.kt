@@ -42,7 +42,6 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import androidx.navigation.NavGraph.Companion.findStartDestination
 import androidx.navigation.NavHostController
 import androidx.navigation.NavType
 import androidx.navigation.compose.NavHost
@@ -235,11 +234,20 @@ private fun MainScaffold(vm: WorkLogViewModel) {
     val extra = LocalWorkLogColors.current
     val topLevel = isTopLevelRoute(currentRoute)
 
+    // Top-level navigation always resets to a clean stack. Saved-state restore could bring a
+    // previous tab (for example Settings) back when Dashboard was tapped after a long flow.
     fun navigateTopLevel(route: String) {
-        navController.navigate(route) {
-            popUpTo(navController.graph.findStartDestination().id) { saveState = true }
-            launchSingleTop = true
-            restoreState = true
+        if (route == Routes.DASHBOARD) {
+            if (currentRoute == Routes.DASHBOARD) return
+            navController.navigate(Routes.DASHBOARD) {
+                popUpTo(Routes.DASHBOARD) { inclusive = true }
+                launchSingleTop = true
+            }
+        } else {
+            navController.navigate(route) {
+                popUpTo(Routes.DASHBOARD)
+                launchSingleTop = true
+            }
         }
     }
 
@@ -488,7 +496,12 @@ private fun MainScaffold(vm: WorkLogViewModel) {
                         }
                     },
                     onOpenInvoice = { navController.navigate(Routes.invoiceDetail(it)) },
-                    onOpenSettings = { navController.navigate(Routes.SETTINGS) },
+                    onOpenSettings = {
+                        navController.navigate(Routes.SETTINGS) {
+                            popUpTo(Routes.DASHBOARD)
+                            launchSingleTop = true
+                        }
+                    },
                 )
             }
 

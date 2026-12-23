@@ -105,6 +105,7 @@ fun SettingsScreen(
     val jobs by vm.jobs.collectAsStateWithLifecycle()
     val invoices by vm.invoices.collectAsStateWithLifecycle()
     val updateState by vm.updateState.collectAsStateWithLifecycle()
+    val demoLoaded by vm.demoDataLoaded.collectAsStateWithLifecycle()
     val extra = LocalWorkLogColors.current
     val locale = LocalConfiguration.current.locales[0]
     val context = LocalContext.current
@@ -132,8 +133,11 @@ fun SettingsScreen(
     var includePrereleases by rememberSaveable { mutableStateOf(false) }
     var savingBusiness by remember { mutableStateOf(false) }
     var savingApp by remember { mutableStateOf(false) }
+    var loadingDemo by remember { mutableStateOf(false) }
+    var removingDemo by remember { mutableStateOf(false) }
+    var showRemoveDemoConfirm by remember { mutableStateOf(false) }
 
-    LaunchedEffect(settings) {
+    LaunchedEffect(settings, seeded) {
         if (!seeded) {
             businessName = settings.businessName
             ownerName = settings.ownerName
@@ -219,6 +223,32 @@ fun SettingsScreen(
                 .onSuccess { snackbar.showSnackbar(context.getString(R.string.settings_saved)) }
                 .onFailure { snackbar.showSnackbar(context.getString(appErrorRes(it.toAppError()))) }
             savingApp = false
+        }
+    }
+
+    fun loadDemo() {
+        loadingDemo = true
+        scope.launch {
+            vm.loadDemoData()
+                .onSuccess {
+                    seeded = false
+                    snackbar.showSnackbar(context.getString(R.string.settings_demo_loaded))
+                }
+                .onFailure { snackbar.showSnackbar(context.getString(appErrorRes(it.toAppError()))) }
+            loadingDemo = false
+        }
+    }
+
+    fun removeDemo() {
+        removingDemo = true
+        scope.launch {
+            vm.removeDemoData()
+                .onSuccess {
+                    seeded = false
+                    snackbar.showSnackbar(context.getString(R.string.settings_demo_removed))
+                }
+                .onFailure { snackbar.showSnackbar(context.getString(appErrorRes(it.toAppError()))) }
+            removingDemo = false
         }
     }
 
@@ -439,6 +469,40 @@ fun SettingsScreen(
                 }
             }
 
+            item { SectionHeading(text = stringResource(R.string.settings_demo_title)) }
+            item {
+                SectionCard {
+                    Text(
+                        text = stringResource(R.string.settings_demo_desc),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = extra.secondaryText,
+                    )
+                    Spacer(Modifier.height(8.dp))
+                    Text(
+                        text = stringResource(
+                            if (demoLoaded) R.string.settings_demo_status_loaded else R.string.settings_demo_status_none,
+                        ),
+                        style = MaterialTheme.typography.bodySmall,
+                        fontWeight = FontWeight.Medium,
+                    )
+                    Spacer(Modifier.height(12.dp))
+                    PrimaryButton(
+                        text = stringResource(R.string.settings_demo_load),
+                        onClick = { loadDemo() },
+                        enabled = !demoLoaded && !removingDemo,
+                        loading = loadingDemo,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                    Spacer(Modifier.height(8.dp))
+                    DangerButton(
+                        text = stringResource(R.string.settings_demo_remove),
+                        onClick = { showRemoveDemoConfirm = true },
+                        enabled = demoLoaded && !loadingDemo && !removingDemo,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                }
+            }
+
             item { SectionHeading(text = stringResource(R.string.settings_manage_title)) }
             item {
                 SettingsNavCard(
@@ -511,6 +575,20 @@ fun SettingsScreen(
                 }
             }
         }
+    }
+
+    if (showRemoveDemoConfirm) {
+        ConfirmDialog(
+            title = stringResource(R.string.settings_demo_remove_confirm_title),
+            text = stringResource(R.string.settings_demo_remove_confirm_message),
+            confirmLabel = stringResource(R.string.settings_demo_remove_confirm_button),
+            destructive = true,
+            onDismiss = { showRemoveDemoConfirm = false },
+            onConfirm = {
+                showRemoveDemoConfirm = false
+                removeDemo()
+            },
+        )
     }
 }
 

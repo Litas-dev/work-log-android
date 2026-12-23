@@ -14,6 +14,9 @@ import com.worklog.app.data.database.PaymentEntity
 import com.worklog.app.data.database.WorkerEntity
 import com.worklog.app.data.repository.AppPreferences
 import com.worklog.app.data.repository.ClientInput
+import com.worklog.app.data.repository.DemoDataLoadResult
+import com.worklog.app.data.repository.DemoDataRemoval
+import com.worklog.app.data.repository.DemoDataService
 import com.worklog.app.data.repository.InvoiceInput
 import com.worklog.app.data.repository.JobInput
 import com.worklog.app.data.repository.PaymentInput
@@ -42,6 +45,8 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
@@ -86,12 +91,17 @@ class WorkLogViewModel(application: Application) : AndroidViewModel(application)
     private val container = app.container
     private val repo = container.repository
     private val prefsRepo = container.preferences
+    private val demoDataService = DemoDataService(repo)
 
     private val _initialized = MutableStateFlow(false)
     val initialized: StateFlow<Boolean> = _initialized
 
     val preferences: StateFlow<AppPreferences?> = prefsRepo.preferences
         .stateIn(viewModelScope, SharingStarted.Eagerly, null)
+
+    val demoDataLoaded: StateFlow<Boolean> = prefsRepo.demoRecordKeys
+        .map { it.isNotEmpty() }
+        .stateIn(viewModelScope, SharingStarted.Eagerly, false)
 
     val settings: StateFlow<BusinessSettingsEntity> = repo.observeSettings()
         .stateIn(viewModelScope, SharingStarted.Eagerly, BusinessSettingsEntity())
@@ -253,6 +263,20 @@ class WorkLogViewModel(application: Application) : AndroidViewModel(application)
     suspend fun updateInvoiceStatus(invoiceId: Long, newStatus: InvoiceBaseStatus): Result<Unit> =
         result { repo.updateInvoiceStatus(invoiceId, newStatus) }
     suspend fun deleteInvoice(invoiceId: Long): Result<Unit> = result { repo.deleteInvoice(invoiceId) }
+
+    suspend fun loadDemoData(): Result<DemoDataLoadResult> = result {
+        val languageTag = preferences.value?.languageTag ?: AppLanguage.ENGLISH.tag
+        val loaded = demoDataService.load(languageTag)
+        prefsRepo.addDemoRecordKeys(loaded.keys)
+        loaded
+    }
+
+    suspend fun removeDemoData(): Result<DemoDataRemoval> = result {
+        val keys = prefsRepo.demoRecordKeys.first()
+        val removal = repo.removeDemoData(keys)
+        prefsRepo.clearDemoRecordKeys()
+        removal
+    }
 
     suspend fun saveSettings(candidate: BusinessSettingsEntity): Result<Unit> = result {
         val before = repo.getSettingsOrDefault()

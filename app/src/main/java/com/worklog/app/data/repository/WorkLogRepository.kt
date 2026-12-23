@@ -602,6 +602,120 @@ class WorkLogRepository(val database: WorkLogDatabase) {
     }
 
     // ---------------------------------------------------------------------
+    // Demo data removal
+    // ---------------------------------------------------------------------
+
+    /**
+     * Deletes only records whose IDs are stored as demo keys. Real records are preserved.
+     * Invoices and payments attached to a demo job are removed with that job. If the user
+     * attached a demo colleague or client to a real job, that demo record is kept so the
+     * real job stays valid. Business fields filled from demo defaults are cleared only when
+     * they still contain the exact demo value.
+     */
+    suspend fun removeDemoData(keys: Set<String>): DemoDataRemoval = database.withTransaction {
+        fun ids(prefix: String): Set<Long> = keys.asSequence()
+            .filter { it.startsWith(prefix) }
+            .mapNotNull { it.removePrefix(prefix).toLongOrNull() }
+            .toSet()
+
+        val clientIds = ids("client:")
+        val workerIds = ids("worker:")
+        val jobIds = ids("job:")
+        val paymentIds = ids("payment:")
+        val invoiceIds = ids("invoice:")
+
+        var paymentsRemoved = 0
+        var invoicesRemoved = 0
+        var jobsRemoved = 0
+        var workersRemoved = 0
+        var clientsRemoved = 0
+
+        val invoiceIdsToDelete = invoiceIds.toMutableSet()
+        jobIds.forEach { jobId ->
+            dao.getInvoicesForJob(jobId).forEach { invoice -> invoiceIdsToDelete += invoice.id }
+        }
+
+        val paymentIdsToDelete = paymentIds.filter { dao.getPayment(it) != null }.toMutableSet()
+        jobIds.forEach { jobId ->
+            dao.getPaymentsForJobNow(jobId).forEach { payment -> paymentIdsToDelete += payment.id }
+        }
+        paymentIdsToDelete.forEach { id ->
+            dao.getPayment(id)?.let { payment ->
+                dao.deletePayment(payment)
+                paymentsRemoved += 1
+            }
+        }
+
+        invoiceIdsToDelete.forEach { id ->
+            dao.getInvoice(id)?.let { invoice ->
+                dao.deleteInvoice(invoice)
+                invoicesRemoved += 1
+            }
+        }
+
+        jobIds.forEach { id ->
+            dao.getJob(id)?.let { job ->
+                dao.deleteJob(job)
+                jobsRemoved += 1
+            }
+        }
+
+        workerIds.forEach { id ->
+            dao.getWorker(id)?.let { worker ->
+                if (!worker.isOwner && dao.countAllocationsForWorker(id) == 0) {
+                    dao.deleteWorker(worker)
+                    workersRemoved += 1
+                }
+            }
+        }
+
+        clientIds.forEach { id ->
+            dao.getClient(id)?.let { client ->
+                if (dao.countJobsForClient(id) == 0 && dao.countInvoicesForClient(id) == 0) {
+                    dao.deleteClient(client)
+                    clientsRemoved += 1
+                }
+            }
+        }
+
+        val settingFields = keys.asSequence()
+            .filter { it.startsWith("setting:") }
+            .map { it.removePrefix("setting:") }
+            .toSet()
+        if (settingFields.isNotEmpty()) {
+            val current = getSettingsOrDefault()
+            var next = current
+            if ("businessName" in settingFields && current.businessName == DemoDataDefaults.BUSINESS_NAME) {
+                next = next.copy(businessName = "")
+            }
+            if ("address" in settingFields && current.address == DemoDataDefaults.ADDRESS) {
+                next = next.copy(address = "")
+            }
+            if ("email" in settingFields && current.email == DemoDataDefaults.EMAIL) {
+                next = next.copy(email = "")
+            }
+            if ("phone" in settingFields && current.phone == DemoDataDefaults.PHONE) {
+                next = next.copy(phone = "")
+            }
+            if ("orgNumber" in settingFields && current.orgNumber == DemoDataDefaults.ORG_NUMBER) {
+                next = next.copy(orgNumber = "")
+            }
+            if ("bankAccount" in settingFields && current.bankAccount == DemoDataDefaults.BANK_ACCOUNT) {
+                next = next.copy(bankAccount = "")
+            }
+            if (next != current) dao.upsertSettings(next)
+        }
+
+        DemoDataRemoval(
+            clients = clientsRemoved,
+            workers = workersRemoved,
+            jobs = jobsRemoved,
+            payments = paymentsRemoved,
+            invoices = invoicesRemoved,
+        )
+    }
+
+    // ---------------------------------------------------------------------
     // Settings
     // ---------------------------------------------------------------------
 

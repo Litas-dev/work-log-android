@@ -46,6 +46,8 @@ Version code 3. Published by the tag-driven release workflow ([run 51370255033](
 
 ### Added
 
+- Settings → Demo data: "Load demo data" adds two demo clients, two demo colleagues, three demo jobs (two completed with invoices and payments, one scheduled), and "Remove demo data" deletes only those tracked demo records, leaving real user data in place. Demo values used to fill empty business fields are cleared again when they are still unchanged.
+- Demo data unit tests and a new instrumented test for demo loading/removal and bottom-tab navigation.
 - Instrumented test suite under `app/src/androidTest` (9 tests) running on an Android 14 (API 34) emulator/device:
   - full Compose UI business journey on the real database, including Lithuanian invoice creation, dashboard totals, app language switch and activity-restart persistence;
   - native invoice and earnings-report PDF verification with PDFBox text extraction and `PdfRenderer` checks;
@@ -57,6 +59,8 @@ Version code 3. Published by the tag-driven release workflow ([run 51370255033](
 
 ### Fixed
 
+- Bottom navigation now resets to a clean top-level stack instead of restoring saved tab state. Tapping Dashboard can no longer reopen Settings after a longer job or invoice flow; all bottom tabs always open the selected screen.
+- Opening Settings from the invoice builder now returns to Dashboard with the back button instead of leaving the invoice flow underneath.
 - UI completion callbacks from Room/DataStore work now run on the Android main thread (`onMain`), preventing `setCurrentState must be called on the main thread` crashes when navigating after saving.
 - `LazyColumn` items now use string-prefixed keys (`job:`, `payment:`, `invoice:`, `client:`, `worker:`, etc.). Raw integer entity IDs could collide with Compose's default index keys in mixed keyed/unkeyed lists and crash once an ID reached the slot index.
 - Live update test adapted to the v1.0.0 pre-release: stable checks must ignore it, opt-in prerelease checks find and verify it.

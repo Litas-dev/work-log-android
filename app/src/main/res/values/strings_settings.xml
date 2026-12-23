@@ -34,6 +34,17 @@
     <string name="settings_prereleases">Include prerelease updates</string>
     <string name="settings_prereleases_hint">Off by default. Prereleases are never installed automatically.</string>
     <string name="settings_save_defaults">Save application defaults</string>
+    <string name="settings_demo_title">Demo data</string>
+    <string name="settings_demo_desc">Fill the app with sample clients, colleagues, jobs, payments and invoices. Demo records are marked so you can remove them later without deleting your real data.</string>
+    <string name="settings_demo_status_loaded">Demo data is loaded.</string>
+    <string name="settings_demo_status_none">No demo data is loaded.</string>
+    <string name="settings_demo_load">Load demo data</string>
+    <string name="settings_demo_remove">Remove demo data</string>
+    <string name="settings_demo_loaded">Demo data loaded: 2 clients, 2 colleagues, 3 jobs, 2 payments and 2 invoices.</string>
+    <string name="settings_demo_removed">Demo data removed. Your real data is unchanged.</string>
+    <string name="settings_demo_remove_confirm_title">Remove demo data?</string>
+    <string name="settings_demo_remove_confirm_message">All demo clients, colleagues, jobs, payments and invoices will be deleted. Your own records stay in the app.</string>
+    <string name="settings_demo_remove_confirm_button">Remove demo data</string>
     <string name="settings_manage_title">Manage</string>
     <string name="settings_clients_desc">Add, edit, archive and review clients</string>
     <string name="settings_workers_desc">Colleagues, default shares and earnings history</string>

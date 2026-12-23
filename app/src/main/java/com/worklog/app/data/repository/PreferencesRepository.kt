@@ -8,6 +8,7 @@ import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.emptyPreferences
 import androidx.datastore.preferences.core.stringPreferencesKey
+import androidx.datastore.preferences.core.stringSetPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.catch
@@ -30,6 +31,7 @@ class PreferencesRepository(context: Context) {
         val LANGUAGE = stringPreferencesKey("language")
         val THEME = stringPreferencesKey("theme")
         val ONBOARDING = booleanPreferencesKey("onboarding_complete")
+        val DEMO_RECORDS = stringSetPreferencesKey("demo_records")
     }
 
     val preferences: Flow<AppPreferences> = dataStore.data
@@ -49,7 +51,29 @@ class PreferencesRepository(context: Context) {
             )
         }
 
+    val demoRecordKeys: Flow<Set<String>> = dataStore.data
+        .catch { error ->
+            if (error is IOException) {
+                Log.e("PreferencesRepository", "Could not read demo records", error)
+                emit(emptyPreferences())
+            } else {
+                throw error
+            }
+        }
+        .map { prefs -> prefs[Keys.DEMO_RECORDS] ?: emptySet() }
+
     suspend fun snapshot(): AppPreferences = preferences.first()
+
+    suspend fun addDemoRecordKeys(keys: Set<String>) {
+        if (keys.isEmpty()) return
+        dataStore.edit { prefs ->
+            prefs[Keys.DEMO_RECORDS] = (prefs[Keys.DEMO_RECORDS] ?: emptySet()) + keys
+        }
+    }
+
+    suspend fun clearDemoRecordKeys() {
+        dataStore.edit { prefs -> prefs.remove(Keys.DEMO_RECORDS) }
+    }
 
     suspend fun completeOnboarding(languageTag: String) {
         dataStore.edit { prefs ->
@@ -72,6 +96,7 @@ class PreferencesRepository(context: Context) {
             data[Keys.LANGUAGE] = prefs.languageTag
             data[Keys.THEME] = prefs.themeKey
             data[Keys.ONBOARDING] = prefs.onboardingComplete
+            data.remove(Keys.DEMO_RECORDS)
         }
     }
 }
