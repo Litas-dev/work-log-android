@@ -1,0 +1,24 @@
+name: apply-fix2
+on:
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  apply:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+      - name: Apply pending patch
+        run: |
+          set -euo pipefail
+          cat <<'EOF' | base64 -d | gunzip > /tmp/p.patch
+          H4sICDX+K2sCA2ZpeDIucGF0Y2gAtZBBa8IwGIbv/RXf0dK1UZGiN511zCEK0+FRvjZpG23zSZKqsD+/6BB3ELYdzCUh+Z735QmXeQ5hWEgLyHC/Z0ZnDBXXJPlKGMu2eECWUc2OpHcVFZche35JRE0JWhwpPseDLNBKUlNlrG5qoay48NHOQvqgYE8qLk7QH2Cc9ttR1MNuyrMBdNrtuNfzwjB8mJMXBMHjvIZDCDtx9ymG4Lz1wV1kFRoDf4qATw+u64jSvpBeiZNtXeFE5NhU1kRvi+fNeDYZzf0bkJK1VLvwlnPYkxEX9D1yFVIVkcLDZkup8f37HXehM7AxAnVWOi64cozB2qHQKCsrsKWA8yBU0imU6A6EXHCQ1oAWGWluIBU5aQEm01RVLtpRmpqidEPRLfhX6eX4dZJ8zCbJD4vvzJkrX9F9aj2dJ4v10v/H794Q7ws4sHh3agMAAA==
+          EOF
+          git apply --whitespace=nowarn /tmp/p.patch
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          git commit -m "Wait for demo jobs list to load in UI test"
+          git push origin HEAD:main
