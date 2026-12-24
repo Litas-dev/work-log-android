@@ -297,8 +297,18 @@ class InvoicePdfGenerator(private val context: Context) {
         } else {
             PdfTextLayout.wrapText(description, DESC_WIDTH) { p.body.measureText(it) }
         }
-        val qtyText = row.quantity?.let { formatNumber(it, locale, 2) } ?: DASH
-        val rateText = row.unitRateMinor?.let { formatMoney(it, invoice.currency, locale) } ?: DASH
+        // Older expense rows were saved without quantity and rate. Show them as 1 x amount.
+        val isLegacyExpense = row.kind == "EXPENSES" && row.quantity == null && row.unitRateMinor == null
+        val qtyText = when {
+            row.quantity != null -> formatNumber(row.quantity, locale, 2)
+            isLegacyExpense -> formatNumber(1.0, locale, 2)
+            else -> DASH
+        }
+        val rateText = when {
+            row.unitRateMinor != null -> formatMoney(row.unitRateMinor, invoice.currency, locale)
+            isLegacyExpense -> formatMoney(row.totalMinor, invoice.currency, locale)
+            else -> DASH
+        }
         val amountText = formatMoney(row.totalMinor, invoice.currency, locale)
         val lineHeight = 12.4f
 

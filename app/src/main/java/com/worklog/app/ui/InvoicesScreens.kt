@@ -1042,8 +1042,10 @@ private fun InvoicePreviewCard(item: InvoiceItem) {
                                 color = extra.secondaryText,
                             )
                         }
-                        val qty = line.quantity
-                        val rate = line.unitRateMinor
+                        // Older expense rows were saved without quantity and rate. Show them as 1 x amount.
+                        val isLegacyExpense = line.kind == "EXPENSES" && line.quantity == null && line.unitRateMinor == null
+                        val qty = line.quantity ?: if (isLegacyExpense) 1.0 else null
+                        val rate = line.unitRateMinor ?: if (isLegacyExpense) line.totalMinor else null
                         if (qty != null && rate != null) {
                             Text(
                                 text = "${formatNumber(qty, invoiceLocale, 4)} × ${money(rate)}",

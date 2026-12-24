@@ -531,8 +531,8 @@ class WorkLogRepository(val database: WorkLogDatabase) {
                     invoiceId = invoiceId,
                     kind = "EXPENSES",
                     description = "",
-                    quantity = null,
-                    unitRateMinor = null,
+                    quantity = 1.0,
+                    unitRateMinor = job.additionalExpensesMinor,
                     totalMinor = job.additionalExpensesMinor,
                     sortOrder = 1,
                 )

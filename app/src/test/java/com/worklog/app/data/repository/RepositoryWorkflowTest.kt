@@ -458,6 +458,8 @@ class RepositoryWorkflowTest {
         assertEquals(4.0, items[0].quantity!!, 0.0)
         assertEquals(3000L, items[0].unitRateMinor)
         assertEquals(1000L, items[1].totalMinor)
+        assertEquals(1.0, items[1].quantity!!, 0.0)
+        assertEquals(1000L, items[1].unitRateMinor)
         assertEquals(13_000L, items.sumOf { it.totalMinor })
 
         // The pre-invoice payment is now attached to the invoice and reflected in its balance.
