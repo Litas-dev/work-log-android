@@ -54,7 +54,7 @@ jobs:
       - name: Check tag matches app versionName
         run: |
           VERSION="${GITHUB_REF_NAME#v}"
-          GRADLE_VERSION="$(grep -E '^[[:space:]]*versionName = ' app/build.gradle.kts | head -n 1 | sed -E 's/.*\"([^\"]+)\".*/\\1/')"
+          GRADLE_VERSION="$(grep -E '^[[:space:]]*versionName = ' app/build.gradle.kts | head -n 1 | sed -E 's/.*"([^"]+)".*/\1/')"
           echo "Tag version: $VERSION, app versionName: $GRADLE_VERSION"
           if [ "$VERSION" != "$GRADLE_VERSION" ]; then
             echo "::error::Tag ${GITHUB_REF_NAME} does not match versionName ${GRADLE_VERSION} in app/build.gradle.kts"
