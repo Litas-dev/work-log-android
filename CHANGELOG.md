@@ -44,18 +44,23 @@ Version code 3. Published by the tag-driven release workflow ([run 51370255033](
 
 ## v1.0.3 - 2026-12-24 (pre-release)
 
-Version code 4. Published by the tag-driven release workflow as a pre-release until the manual physical-device checklist in `TESTING.md` passes.
+Version code 4. Published by the tag-driven release workflow ([run 51565591213](https://github.com/Litas-dev/work-log-android/actions/runs/51565591213)) as a pre-release until the manual physical-device checklist in `TESTING.md` passes.
 
 - Release: https://github.com/Litas-dev/work-log-android/releases/tag/v1.0.3
+- APK: `work-log-1.0.3.apk` (11,252,900 bytes)
+- SHA-256: `8cadb3c4f180342f8ba1b0e6ddb47aa271c613654f332ab3642a616511d34c27`
+- Signing certificate SHA-256: `9f0c5cc56fbbf21bc1d3e32cb54bff88ff9d998dc7c1e6ff5f3040470682dabb`
 
 ### Added
 
+- Release workflow [run 51565591213](https://github.com/Litas-dev/work-log-android/actions/runs/51565591213) passed 66 unit tests and 10 instrumented tests (`OK (10 tests)`) and published the signed v1.0.3 pre-release.
 - Settings → Backup and restore → Google Drive backup: "Save to Google Drive" and "Restore from Google Drive" open Android's file picker, where the user selects Google Drive. This uses the existing backup format and validation. It does not add Google Sign-In, a Google Drive SDK or API keys; the Google Drive app must be installed and signed in.
 - CI verified green in run [51391078744](https://github.com/Litas-dev/work-log-android/actions/runs/51391078744) (commit `db9847882e14efb93dea43a20264f506b7da862e`): 66 JVM/Robolectric unit tests and 10 instrumented tests (`OK (10 tests)`), including the new demo data / bottom-navigation test and the live v1.0.2 update check.
 - Settings → Demo data: "Load demo data" adds two demo clients, two demo colleagues, three demo jobs (two completed with invoices and payments, one scheduled), and "Remove demo data" deletes only those tracked demo records, leaving real user data in place. Demo values used to fill empty business fields are cleared again when they are still unchanged.
 - Demo data unit tests and a new instrumented test for demo loading/removal and bottom-tab navigation.
-- Instrumented test suite under `app/src/androidTest` (9 tests) running on an Android 14 (API 34) emulator/device:
+- Instrumented test suite under `app/src/androidTest` (10 tests) running on an Android 14 (API 34) emulator/device:
   - full Compose UI business journey on the real database, including Lithuanian invoice creation, dashboard totals, app language switch and activity-restart persistence;
+  - demo data load/removal and bottom-tab navigation regression test;
   - native invoice and earnings-report PDF verification with PDFBox text extraction and `PdfRenderer` checks;
   - real SQLite close/reopen, backup/restore round trip with tamper rejection, and v1→v2 migration;
   - email/share/print intent and byte-level checks;

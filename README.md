@@ -7,7 +7,7 @@ Offline-first Android app for self-employed workers, independent contractors, tr
 
 Version 1.0.3 · Android 8.0+ (API 26) · English and Lithuanian
 
-> **Release status: pre-release, not acceptance-ready.** Automated tests cover the current source (66 JVM/Robolectric tests and 10 instrumented tests on an Android 14 emulator), but real-device acceptance checks are still pending. The current v1.0.3 pre-release adds Settings demo data (load and remove), the bottom-navigation fix, Google Drive backup shortcuts through Android's file picker, and English as the default language for new and demo invoices. It keeps the Byts2 Ltd credit from v1.0.2; v1.0.2 and older pre-releases are superseded. See [TESTING.md](TESTING.md) for the verified / partial / not-verified matrix and the required manual device checklist.
+> **Release status: pre-release, not acceptance-ready.** Automated tests pass on the current source in the v1.0.3 release workflow (66 JVM/Robolectric tests and 10 instrumented tests on an Android 14 emulator), but real-device acceptance checks are still pending. The current v1.0.3 pre-release adds Settings demo data (load and remove), the bottom-navigation fix, Google Drive backup shortcuts through Android's file picker, and English as the default language for new and demo invoices. It keeps the Byts2 Ltd credit from v1.0.2; v1.0.2 and older pre-releases are superseded. See [TESTING.md](TESTING.md) for the verified / partial / not-verified matrix and the required manual device checklist.
 
 ---
 
@@ -39,10 +39,11 @@ v1.0.3 pre-release facts (not the final accepted build):
 
 - Status: **pre-release** on GitHub Releases until the manual device checklist in [TESTING.md](TESTING.md) passes.
 - Adds Settings → Demo data (load and remove), the bottom-navigation fix, Google Drive backup shortcuts through Android's file picker, and English as the default for new and demo invoices (versionCode 4). Keeps the Byts2 Ltd credit from v1.0.2.
-- Release: https://github.com/Litas-dev/work-log-android/releases/tag/v1.0.3 (published by the tag-driven signed release workflow)
-- APK: `work-log-1.0.3.apk` (signed with APK Signature Scheme v2)
+- Release: https://github.com/Litas-dev/work-log-android/releases/tag/v1.0.3 (published 2026-12-24 by the tag-driven signed release workflow, [run 51565591213](https://github.com/Litas-dev/work-log-android/actions/runs/51565591213))
+- APK: `work-log-1.0.3.apk` (11,252,900 bytes, signed with APK Signature Scheme v2)
+- SHA-256: `8cadb3c4f180342f8ba1b0e6ddb47aa271c613654f332ab3642a616511d34c27`
+- Signing certificate SHA-256: `9f0c5cc56fbbf21bc1d3e32cb54bff88ff9d998dc7c1e6ff5f3040470682dabb`
 - Package: `com.worklog.app`
-- Release run, APK size, SHA-256 and signing certificate facts are added after the tag workflow finishes.
 
 ---
 
@@ -237,8 +238,8 @@ Never commit these values. The workflow uses the automatically provided `GITHUB_
 4. Tag and push:
 
 ```bash
-git tag -a v1.0.2 -m "Work Log v1.0.2"
-git push origin v1.0.2
+git tag -a v1.0.3 -m "Work Log v1.0.3"
+git push origin v1.0.3
 ```
 
 5. Watch the **Release signed APK** workflow. When it succeeds, the new APK is attached to the GitHub Release, and users' in-app update check finds it through the public GitHub Releases API.
