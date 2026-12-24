@@ -40,10 +40,11 @@ v1.0.4 pre-release facts (not the final accepted build):
 - Status: **pre-release** on GitHub Releases until the manual device checklist in [TESTING.md](TESTING.md) passes.
 - Includes all v1.0.3 changes: Settings → Demo data (load and remove), the bottom-navigation fix, Google Drive backup shortcuts through Android's file picker, English as the default for new and demo invoices, and the Byts2 Ltd credit.
 - Fixed: additional expenses on an invoice now show quantity 1 and the expense amount in the QTY / HRS and RATE columns instead of `-` (versionCode 5). Older saved invoices show the same values.
-- Release: https://github.com/Litas-dev/work-log-android/releases/tag/v1.0.4
-- APK: `work-log-1.0.4.apk`
-- Package: `com.worklog.app`
+- Release: https://github.com/Litas-dev/work-log-android/releases/tag/v1.0.4 (published 2026-12-24 by the tag-driven signed release workflow, [run 51570605913](https://github.com/Litas-dev/work-log-android/actions/runs/51570605913))
+- APK: `work-log-1.0.4.apk` (11,252,918 bytes, signed with APK Signature Scheme v2)
+- SHA-256: `b4bf4dafe9f15b5990dadc2aeeba8dfed7fd7e95f9f1049e529754f7c71d032d`
 - Signing certificate SHA-256: `9f0c5cc56fbbf21bc1d3e32cb54bff88ff9d998dc7c1e6ff5f3040470682dabb`
+- Package: `com.worklog.app`, versionCode 5
 
 ---
 

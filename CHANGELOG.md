@@ -4,11 +4,17 @@ All notable changes to Work Log are recorded here. Versions follow semantic vers
 
 ## v1.0.4 - 2026-12-24 (pre-release)
 
-Version code 5. Published by the tag-driven signed release workflow as a pre-release until the manual physical-device checklist in `TESTING.md` passes. Includes all changes from v1.0.3.
+Version code 5. Published by the tag-driven release workflow ([run 51570605913](https://github.com/Litas-dev/work-log-android/actions/runs/51570605913)) as a pre-release until the manual physical-device checklist in `TESTING.md` passes. Includes all changes from v1.0.3.
+
+- Release: https://github.com/Litas-dev/work-log-android/releases/tag/v1.0.4
+- APK: `work-log-1.0.4.apk` (11,252,918 bytes)
+- SHA-256: `b4bf4dafe9f15b5990dadc2aeeba8dfed7fd7e95f9f1049e529754f7c71d032d`
+- Signing certificate SHA-256: `9f0c5cc56fbbf21bc1d3e32cb54bff88ff9d998dc7c1e6ff5f3040470682dabb`
 
 ### Fixed
 
 - Additional expenses on an invoice now show quantity 1 and the expense amount in the QTY / HRS and RATE columns instead of `-`. Older saved invoices show the same values. The invoice total does not change.
+- Release workflow [run 51570605913](https://github.com/Litas-dev/work-log-android/actions/runs/51570605913) passed 66 unit tests and 10 instrumented tests (`OK (10 tests)`) and published the signed v1.0.4 pre-release.
 
 ## v1.0.1 - 2026-12-23 (pre-release)
 
