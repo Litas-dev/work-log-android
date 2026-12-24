@@ -5,17 +5,17 @@ Offline-first Android app for self-employed workers, independent contractors, tr
 **Repository:** https://github.com/Litas-dev/work-log-android  
 **Latest release:** https://github.com/Litas-dev/work-log-android/releases/latest
 
-Version 1.0.4 · Android 8.0+ (API 26) · English and Lithuanian
+Version 1.0.5 · Android 8.0+ (API 26) · English and Lithuanian
 
-> **Release status: pre-release, not acceptance-ready.** Automated tests pass on the current source in the v1.0.4 release workflow (66 JVM/Robolectric tests and 10 instrumented tests on an Android 14 emulator), but real-device acceptance checks are still pending. The current v1.0.4 pre-release includes all v1.0.3 changes and fixes the additional expenses invoice line: quantity 1 and the expense amount now appear in the QTY / HRS and RATE columns. It keeps the Byts2 Ltd credit from v1.0.2; v1.0.3 and older pre-releases are superseded. See [TESTING.md](TESTING.md) for the verified / partial / not-verified matrix and the required manual device checklist.
+> **Release status: pre-release, not acceptance-ready.** Automated tests pass in the v1.0.5 release workflow (66 JVM/Robolectric tests and 10 instrumented tests on an Android 14 emulator, [run 51580650356](https://github.com/Litas-dev/work-log-android/actions/runs/51580650356)), but real-device acceptance checks are still pending. The current v1.0.5 pre-release is a simple-mode UI update: a shorter dashboard, a shorter job form, fewer payment and invoice fields, simpler invoice filters, plain words, and advanced settings folded away. It includes all v1.0.4 changes (the additional expenses invoice fix and the Byts2 Ltd credit); v1.0.4 and older pre-releases are superseded. See [TESTING.md](TESTING.md) for the verified / partial / not-verified matrix and the required manual device checklist.
 
 ---
 
 ## Download and install (users)
 
-1. Open [Releases](https://github.com/Litas-dev/work-log-android/releases) on your Android phone. The current v1.0.4 item is a pre-release; do not treat it as the accepted production build.
-2. Download `work-log-1.0.4.apk` (testers/pre-release only).
-3. Optionally verify the file against the `SHA-256` value in the release notes or the `work-log-1.0.4.apk.sha256` asset.
+1. Open [Releases](https://github.com/Litas-dev/work-log-android/releases) on your Android phone. The current v1.0.5 item is a pre-release; do not treat it as the accepted production build.
+2. Download `work-log-1.0.5.apk` (testers/pre-release only).
+3. Optionally verify the file against the `SHA-256` value in the release notes or the `work-log-1.0.5.apk.sha256` asset.
 4. Open the downloaded APK. Android will ask you to allow installing apps from your browser or file manager the first time. Allow it for that app, then confirm the installation.
 5. Open **Work Log**, choose **English** or **Lietuvių**, and start adding clients and jobs.
 
@@ -35,31 +35,31 @@ Android may ask you to allow **Install unknown apps** for Work Log. This is Andr
 
 **Important:** every release is signed with the same private key. Keep using the same keystore for all future versions. A new key would make Android reject the update as a different app.
 
-v1.0.4 pre-release facts (not the final accepted build):
+v1.0.5 pre-release facts (not the final accepted build):
 
 - Status: **pre-release** on GitHub Releases until the manual device checklist in [TESTING.md](TESTING.md) passes.
-- Includes all v1.0.3 changes: Settings → Demo data (load and remove), the bottom-navigation fix, Google Drive backup shortcuts through Android's file picker, English as the default for new and demo invoices, and the Byts2 Ltd credit.
-- Fixed: additional expenses on an invoice now show quantity 1 and the expense amount in the QTY / HRS and RATE columns instead of `-` (versionCode 5). Older saved invoices show the same values.
-- Release: https://github.com/Litas-dev/work-log-android/releases/tag/v1.0.4 (published 2026-12-24 by the tag-driven signed release workflow, [run 51570605913](https://github.com/Litas-dev/work-log-android/actions/runs/51570605913))
-- APK: `work-log-1.0.4.apk` (11,252,918 bytes, signed with APK Signature Scheme v2)
-- SHA-256: `b4bf4dafe9f15b5990dadc2aeeba8dfed7fd7e95f9f1049e529754f7c71d032d`
+- Includes all v1.0.4 changes: additional expenses show quantity 1 and the expense amount in the QTY / HRS and RATE columns, Settings → Demo data, the bottom-navigation fix, Google Drive backup shortcuts, and the Byts2 Ltd credit.
+- Simple-mode changes (versionCode 6): three main dashboard figures with "Show more figures"; the job form hides the split until a colleague exists and defaults new jobs to Completed; "Add client" inside the job form; payment reference and notes under "More options"; invoice filters reduced to All / Unpaid / Paid; invoice language, payment instructions and notes under "More options"; new invoices start in the app language; Settings has an "Advanced settings" fold; plain words; one Delete button on job details.
+- Release: https://github.com/Litas-dev/work-log-android/releases/tag/v1.0.5 (published 2026-12-24 by the tag-driven signed release workflow, [run 51580650356](https://github.com/Litas-dev/work-log-android/actions/runs/51580650356))
+- APK: `work-log-1.0.5.apk` (11,255,676 bytes, signed with APK Signature Scheme v2)
+- SHA-256: `b358b923fe31c2ef4201991ca414d2999613a502e78683adb2eff9d30d939c0f`
 - Signing certificate SHA-256: `9f0c5cc56fbbf21bc1d3e32cb54bff88ff9d998dc7c1e6ff5f3040470682dabb`
-- Package: `com.worklog.app`, versionCode 5
+- Package: `com.worklog.app`, versionCode 6
 
 ---
 
 ## Features
 
-- **Dashboard** — completed jobs, job value, my earnings, colleagues' earnings, payments received, outstanding amount, unpaid invoice count and recent jobs/payments from the real database. Filter by today, this week, this month, this year, all time or a custom range. Tap figures to open the matching list.
-- **Jobs** — create, edit, duplicate, view and delete jobs; scheduled, in progress, completed and cancelled states; hours, hourly rate, expenses and optional notes; automatic total preview; multi-worker earnings split with live validation that percentages total exactly 100%; configurable inclusion of expenses in the split; optional duplication; block deletion when payments or invoices exist.
+- **Dashboard** — three main figures: outstanding amount, my earnings and unpaid invoice count. "Show more figures" opens completed jobs, job value, payments received and (only when colleagues exist) colleagues' earnings. Filter by today, this week, this month, this year, all time or a custom range. Tap figures to open the matching list.
+- **Jobs** — create, edit, duplicate, view and delete jobs; new jobs start as Completed (status can be changed to scheduled, in progress or cancelled); hours, hourly rate, expenses and optional notes; automatic total preview; "Add client" inside the job form; the earnings split appears only when colleagues exist, with live validation that percentages total exactly 100%; "Also split the expenses" shows with two or more workers; block deletion when payments or invoices exist.
 - **Clients** — full contact and billing details, optional default hourly rate, search, archive/restore, job history, invoices, completed job count, total value and outstanding balance. Clients with financial records cannot be deleted, only archived.
 - **Colleagues** — separate worker database with contact, default share and notes; archive/restore; earnings history, monthly earnings and completed job shares. Historical earnings are stored snapshots and never change when a colleague's name or default share is edited.
-- **Payments** — separate dated transaction per payment; bank transfer, cash, card or other; reference and notes; unpaid, partially paid, fully paid and overpaid states with credit shown; duplicate-payment warning; edit/delete with automatic recalculation.
+- **Payments** — separate dated transaction per payment; the invoice is picked automatically when the job has one; bank transfer, cash, card or other; reference and notes under "More options"; unpaid, partially paid, fully paid and overpaid states with credit shown; duplicate-payment warning; edit/delete with automatic recalculation.
 - **Earnings overview** — totals for generated value, my share and colleagues' share, broken down by worker, client, month and job; private to the app; CSV and PDF report export.
-- **Invoices** — built from actual completed jobs; new invoices default to English regardless of the app language, with an English or Lithuanian choice per invoice; automatic unique numbers (`INV-001` style) with configurable prefix and next number; full or partial/staged invoices with explicit confirmation; labour and expense line items; automatic payment history and remaining balance; draft, ready, sent, partially paid, paid and overdue states; snapshot of seller, client and job so later edits never change an issued invoice.
-- **PDF invoices** — native `android.graphics.pdf` A4 documents with selectable text, navy header, green balance highlight and consistent spacing; English or Lithuanian independently of the app language (new invoices start in English); save, share, print and reopen. Colleague names and earnings are **never** included.
+- **Invoices** — built from actual completed jobs; new invoices start in the app language, with an English or Lithuanian choice per invoice under "More options"; the list filters are All, Unpaid and Paid; automatic unique numbers (`INV-001` style) with configurable prefix and next number; full or partial/staged invoices with explicit confirmation; labour and expense line items; automatic payment history and remaining balance; draft, ready, sent, partially paid, paid and overdue states; snapshot of seller, client and job so later edits never change an issued invoice.
+- **PDF invoices** — native `android.graphics.pdf` A4 documents with selectable text, navy header, green balance highlight and consistent spacing; English or Lithuanian independently of the app language (new invoices start in the app language); save, share, print and reopen. Colleague names and earnings are **never** included.
 - **Email invoices** — generates the PDF and opens Android's email chooser pre-filled with recipient, subject, body and attachment. The invoice is not marked sent automatically; the user marks it sent manually.
-- **Settings** — business details, bank account, currency (GBP, NOK or EUR), payment terms, default rate, invoice prefix and next number, date format, payment method, expense-split preference, demo data (load and remove), automatic update checks, prerelease toggle, language and light/dark/system theme.
+- **Settings** — business details, bank account, currency (GBP, NOK or EUR), payment terms, default rate, demo data (load and remove), manage links (clients, colleagues, earnings, backup, updates), language and light/dark/system theme. Invoice prefix and next number, date format, payment method, expense-split default, automatic update checks and test-version toggle sit under "Advanced settings".
 - **Backup and restore** — versioned JSON backup with strict validation and transactional restore; CSV earnings report; PDF earnings report. Export and import use Android's Storage Access Framework. The **Google Drive backup** shortcuts open the same file picker; choose Google Drive there to save or restore. Google Drive must be installed and signed in on the device. Work Log does not sign in to Google or connect to Drive directly.
 - **GitHub updates** — WorkManager periodic check, optional check at app start, manual check, release notes, download size, progress and installation status.
 

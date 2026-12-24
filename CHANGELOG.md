@@ -4,7 +4,13 @@ All notable changes to Work Log are recorded here. Versions follow semantic vers
 
 ## v1.0.5 - 2026-12-24 (pre-release)
 
-Version code 6. Simple-mode UI update to make the app easier for ordinary users. Includes all v1.0.4 changes. Release facts are added here after the tag-driven release workflow completes.
+Version code 6. Simple-mode UI update to make the app easier for ordinary users. Published by the tag-driven release workflow ([run 51580650356](https://github.com/Litas-dev/work-log-android/actions/runs/51580650356)) as a pre-release until the manual physical-device checklist in `TESTING.md` passes. Includes all v1.0.4 changes.
+
+- Release: https://github.com/Litas-dev/work-log-android/releases/tag/v1.0.5
+- APK: `work-log-1.0.5.apk` (11,255,676 bytes)
+- SHA-256: `b358b923fe31c2ef4201991ca414d2999613a502e78683adb2eff9d30d939c0f`
+- Signing certificate SHA-256: `9f0c5cc56fbbf21bc1d3e32cb54bff88ff9d998dc7c1e6ff5f3040470682dabb`
+- Verified: release workflow [run 51580650356](https://github.com/Litas-dev/work-log-android/actions/runs/51580650356) passed the unit, Android 14 emulator (`OK (10 tests)`) and release jobs and published the signed v1.0.5 pre-release on 2026-12-24.
 
 ### Changed
 
