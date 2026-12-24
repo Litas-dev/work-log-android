@@ -173,7 +173,6 @@ class WorkLogUiEndToEndInstrumentedTest {
         waitForText(composeText(R.string.onboarding_title))
         clickText(composeText(R.string.language_english))
         waitForText(composeText(R.string.dashboard_title))
-        waitForText(composeText(R.string.dashboard_total_jobs))
 
         // 2. Settings: enter business details and save.
         bottomNav(composeText(R.string.nav_settings))
@@ -189,10 +188,13 @@ class WorkLogUiEndToEndInstrumentedTest {
         composeRule.waitUntil(15_000) { textCount(composeText(R.string.settings_saved)) > 0 }
         composeRule.waitForIdle()
 
-        // 3. Dashboard -> Clients -> add a client through the form.
+        // 3. Settings -> Clients -> add a client through the form.
         bottomNav(composeText(R.string.nav_dashboard))
-        waitForText(composeText(R.string.dashboard_total_jobs))
-        clickText(composeText(R.string.dashboard_clients))
+        waitForText(composeText(R.string.dashboard_title))
+        bottomNav(composeText(R.string.nav_settings))
+        waitForText(composeText(R.string.settings_title))
+        scrollListTo(composeText(R.string.clients_title))
+        clickText(composeText(R.string.clients_title))
         waitForText(composeText(R.string.clients_empty_title))
         clickButton(composeText(R.string.clients_add))
         waitForText(composeText(R.string.clients_add_title))
@@ -203,10 +205,11 @@ class WorkLogUiEndToEndInstrumentedTest {
         waitForText("Acme Studio")
         waitForText(composeText(R.string.clients_job_count, 0))
         back()
-        waitForText(composeText(R.string.dashboard_total_jobs))
+        waitForText(composeText(R.string.settings_title))
 
-        // 4. Dashboard -> Colleagues -> add a colleague with default 50% share.
-        clickText(composeText(R.string.dashboard_colleagues))
+        // 4. Settings -> Colleagues -> add a colleague with default 50% share.
+        scrollListTo(composeText(R.string.workers_title))
+        clickText(composeText(R.string.workers_title))
         waitForText(composeText(R.string.workers_empty_title))
         clickButton(composeText(R.string.workers_add))
         waitForText(composeText(R.string.workers_add_title))
@@ -216,7 +219,7 @@ class WorkLogUiEndToEndInstrumentedTest {
         waitForText("Ruth Cole")
         waitForText(composeText(R.string.workers_default_share, "50%"))
         back()
-        waitForText(composeText(R.string.dashboard_total_jobs))
+        waitForText(composeText(R.string.settings_title))
 
         // 5. Jobs -> New job: fill the form via real inputs and verify the live previews.
         bottomNav(composeText(R.string.nav_jobs))
@@ -246,10 +249,7 @@ class WorkLogUiEndToEndInstrumentedTest {
         waitForText(composeText(R.string.job_detail_title))
         waitForText("Deep clean, kitchen and stairs")
 
-        // 6. Complete the job from the detail screen.
-        scrollListTo(composeText(R.string.job_mark_completed))
-        clickButton(composeText(R.string.job_mark_completed))
-        waitForNoText(composeText(R.string.job_mark_completed))
+        // 6. New jobs are completed by default, so the payment summary is already shown.
         scrollListTo(composeText(R.string.job_payments_title))
         // Job value and the stored earnings snapshots are shown on the detail screen.
         composeRule.waitUntil(15_000) { textCount(total) >= 1 }
@@ -261,6 +261,7 @@ class WorkLogUiEndToEndInstrumentedTest {
         clickButton(composeText(R.string.payments_add))
         waitForText(composeText(R.string.payments_add_title))
         fillField(composeText(R.string.payments_amount_currency, "GBP"), "30")
+        clickButton(composeText(R.string.common_more_options))
         fillField(composeText(R.string.payments_reference), "PRE-1")
         clickButton(composeText(R.string.payments_save_new))
         waitForNoText(composeText(R.string.payments_add_title))
@@ -273,7 +274,8 @@ class WorkLogUiEndToEndInstrumentedTest {
         scrollListTo(composeText(R.string.invoice_create))
         clickButton(composeText(R.string.invoice_create))
         waitForText(composeText(R.string.invoice_builder_details_title))
-        // New invoices default to English regardless of the app language; switch it to Lithuanian for this journey.
+        // The invoice starts in the app language (English); switch it to Lithuanian for this journey.
+        clickButton(composeText(R.string.common_more_options))
         clickText(composeText(R.string.language_english))
         waitForText(composeText(R.string.language_lithuanian))
         clickText(composeText(R.string.language_lithuanian))
@@ -298,7 +300,9 @@ class WorkLogUiEndToEndInstrumentedTest {
         back() // job detail -> jobs list
         waitForText(composeText(R.string.jobs_title))
         bottomNav(composeText(R.string.nav_dashboard))
-        waitForText(composeText(R.string.dashboard_total_jobs))
+        waitForText(composeText(R.string.dashboard_title))
+        scrollListTo(composeText(R.string.dashboard_show_more))
+        clickButton(composeText(R.string.dashboard_show_more))
         for (value in listOf(total, half, paid, outstanding)) {
             scrollListTo(value)
             composeRule.waitUntil(15_000) { textCount(value) >= 1 }

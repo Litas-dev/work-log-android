@@ -109,7 +109,7 @@ import java.util.Locale
 
 private fun Throwable.invoiceErrorText(context: Context): String = context.getString(appErrorRes(this.toAppError()))
 
-private val invoiceFilterKeys = listOf("all", "unpaid", "paid", "draft", "ready", "sent", "partially_paid", "overdue")
+private val invoiceFilterKeys = listOf("all", "unpaid", "paid")
 
 @Composable
 private fun invoiceFilterLabel(key: String): String = when (key) {
@@ -388,6 +388,7 @@ private fun InvoiceBuilderContent(
     val scope = rememberCoroutineScope()
     val snackbar = remember { SnackbarHostState() }
     val dateFormat = DateFormatOption.fromName(settings.dateFormat)
+    val prefs by vm.preferences.collectAsStateWithLifecycle()
     val jobInvoices = invoices.filter { it.invoice.jobId == jobItem.job.id }
     val remaining = jobItem.unbilledMinor
     val job = jobItem.job
@@ -443,12 +444,13 @@ private fun InvoiceBuilderContent(
     val today = remember { todayEpochDay() }
     var invoiceDate by rememberSaveable(job.id) { mutableStateOf(today) }
     var dueDate by rememberSaveable(job.id) { mutableStateOf(today + settings.defaultPaymentTermsDays) }
-    // New invoices start in English regardless of the app language. The user can change this per invoice.
-    var languageTag by rememberSaveable(job.id) { mutableStateOf(AppLanguage.ENGLISH.tag) }
+    // New invoices start in the app language. The user can change this per invoice.
+    var languageTag by rememberSaveable(job.id) { mutableStateOf(prefs?.languageTag ?: AppLanguage.ENGLISH.tag) }
     var amountText by rememberSaveable(job.id) { mutableStateOf(moneyToInput(remaining)) }
     var notes by rememberSaveable(job.id) { mutableStateOf("") }
     var instructions by rememberSaveable(job.id) { mutableStateOf(settings.paymentInstructions) }
     var allowAdditional by rememberSaveable(job.id) { mutableStateOf(false) }
+    var showMore by rememberSaveable(job.id) { mutableStateOf(false) }
     var saving by remember { mutableStateOf(false) }
     var errorMessage by remember { mutableStateOf<String?>(null) }
 
@@ -578,17 +580,6 @@ private fun InvoiceBuilderContent(
                     dateFormat = dateFormat,
                 )
                 Spacer(Modifier.height(10.dp))
-                AppDropdown(
-                    label = stringResource(R.string.invoice_language),
-                    selectedText = stringResource(if (languageTag == "lt") R.string.language_lithuanian else R.string.language_english),
-                    options = listOf(
-                        AppLanguage.ENGLISH.tag to stringResource(R.string.language_english),
-                        AppLanguage.LITHUANIAN.tag to stringResource(R.string.language_lithuanian),
-                    ),
-                    onSelected = { languageTag = it },
-                    supportingText = stringResource(R.string.invoice_language_hint),
-                )
-                Spacer(Modifier.height(10.dp))
                 AppTextField(
                     value = amountText,
                     onValueChange = { amountText = it },
@@ -596,24 +587,43 @@ private fun InvoiceBuilderContent(
                     keyboardType = KeyboardType.Decimal,
                     supportingText = stringResource(R.string.invoice_builder_amount_hint, formatMoney(remaining, job.currency, locale)),
                 )
-                Spacer(Modifier.height(10.dp))
-                AppTextField(
-                    label = stringResource(R.string.invoice_builder_payment_instructions),
-                    value = instructions,
-                    onValueChange = { instructions = it },
-                    singleLine = false,
-                    minLines = 2,
-                    maxLines = 4,
+                Spacer(Modifier.height(6.dp))
+                SecondaryButton(
+                    text = stringResource(if (showMore) R.string.common_fewer_options else R.string.common_more_options),
+                    onClick = { showMore = !showMore },
+                    modifier = Modifier.fillMaxWidth(),
                 )
-                Spacer(Modifier.height(10.dp))
-                AppTextField(
-                    label = stringResource(R.string.invoice_notes),
-                    value = notes,
-                    onValueChange = { notes = it },
-                    singleLine = false,
-                    minLines = 2,
-                    maxLines = 4,
-                )
+                if (showMore) {
+                    Spacer(Modifier.height(4.dp))
+                    AppDropdown(
+                        label = stringResource(R.string.invoice_language),
+                        selectedText = stringResource(if (languageTag == "lt") R.string.language_lithuanian else R.string.language_english),
+                        options = listOf(
+                            AppLanguage.ENGLISH.tag to stringResource(R.string.language_english),
+                            AppLanguage.LITHUANIAN.tag to stringResource(R.string.language_lithuanian),
+                        ),
+                        onSelected = { languageTag = it },
+                        supportingText = stringResource(R.string.invoice_language_hint),
+                    )
+                    Spacer(Modifier.height(10.dp))
+                    AppTextField(
+                        label = stringResource(R.string.invoice_builder_payment_instructions),
+                        value = instructions,
+                        onValueChange = { instructions = it },
+                        singleLine = false,
+                        minLines = 2,
+                        maxLines = 4,
+                    )
+                    Spacer(Modifier.height(10.dp))
+                    AppTextField(
+                        label = stringResource(R.string.invoice_notes),
+                        value = notes,
+                        onValueChange = { notes = it },
+                        singleLine = false,
+                        minLines = 2,
+                        maxLines = 4,
+                    )
+                }
             }
 
             if (errorMessage != null) {

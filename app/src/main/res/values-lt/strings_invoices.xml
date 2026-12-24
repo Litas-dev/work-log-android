@@ -25,7 +25,7 @@
     <string name="invoice_builder_client">Klientas</string>
     <string name="invoice_builder_job_total">Darbo suma</string>
     <string name="invoice_builder_already_invoiced">Jau apmokestinta</string>
-    <string name="invoice_builder_unbilled">Likę apmokestinti</string>
+    <string name="invoice_builder_unbilled">Dar neapmokestinta</string>
     <string name="invoice_builder_payments">Jau gauti mokėjimai</string>
     <string name="invoice_builder_existing_warning">Šis darbas jau turi sąskaitų: %1$d. Nauja sąskaita bus papildoma dalinė sąskaita ir automatiškai nedubliuos darbo vertės.</string>
     <string name="invoice_builder_allow_additional">Išrašyti papildomą šio darbo sąskaitą</string>
@@ -33,7 +33,7 @@
     <string name="invoice_date">Sąskaitos data</string>
     <string name="invoice_due_date">Apmokėjimo terminas</string>
     <string name="invoice_language">Sąskaitos kalba</string>
-    <string name="invoice_language_hint">Naujos sąskaitos pradedamos anglų kalba nepriklausomai nuo programėlės kalbos. PDF ir el. laiškas naudoja čia pasirinktą kalbą.</string>
+    <string name="invoice_language_hint">PDF ir el. laiškas naudoja šią kalbą. Ji prasideda programėlės kalba. Galite pakeisti kiekvienai sąskaitai.</string>
     <string name="invoice_builder_amount_currency">Sąskaitos suma (%1$s)</string>
     <string name="invoice_builder_amount_hint">Galite apmokestinti dalį darbo. Daugiausia: %1$s</string>
     <string name="invoice_builder_payment_instructions">Mokėjimo instrukcijos</string>

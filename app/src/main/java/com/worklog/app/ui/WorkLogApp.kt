@@ -277,8 +277,6 @@ private fun MainScaffold(vm: WorkLogViewModel) {
                     onOpenInvoices = { filter, from, to -> navController.navigate(Routes.invoices(filter, from, to)) },
                     onOpenEarnings = { from, to -> navController.navigate(Routes.earnings(from, to)) },
                     onOpenJob = { navController.navigate(Routes.jobDetail(it)) },
-                    onOpenClients = { navController.navigate(Routes.CLIENTS) },
-                    onOpenWorkers = { navController.navigate(Routes.WORKERS) },
                 )
             }
 
@@ -303,9 +301,6 @@ private fun MainScaffold(vm: WorkLogViewModel) {
                     initialTo = to,
                     onOpenJob = { navController.navigate(Routes.jobDetail(it)) },
                     onNewJob = { navController.navigate(Routes.jobForm()) },
-                    onOpenClients = { navController.navigate(Routes.CLIENTS) },
-                    onOpenWorkers = { navController.navigate(Routes.WORKERS) },
-                    onOpenEarnings = { navController.navigate(Routes.earnings()) },
                 )
             }
 

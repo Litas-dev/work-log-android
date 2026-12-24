@@ -29,6 +29,8 @@
     <string name="common_no_job">No job</string>
     <string name="common_notes">Notes</string>
     <string name="common_total">Total</string>
+    <string name="common_more_options">More options</string>
+    <string name="common_fewer_options">Fewer options</string>
 
     <!-- Navigation -->
     <string name="nav_dashboard">Dashboard</string>
@@ -111,6 +113,8 @@
     <string name="dashboard_outstanding">Outstanding</string>
     <string name="dashboard_unpaid_invoices">Unpaid invoices</string>
     <string name="dashboard_unpaid_invoices_hint">Issued invoices with a remaining balance in this period</string>
+    <string name="dashboard_show_more">Show more figures</string>
+    <string name="dashboard_show_less">Show fewer figures</string>
     <string name="dashboard_recent_jobs">Recent jobs</string>
     <string name="dashboard_recent_payments">Recent payments</string>
 

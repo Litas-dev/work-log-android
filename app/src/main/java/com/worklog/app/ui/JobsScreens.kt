@@ -28,6 +28,7 @@ import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.List
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExtendedFloatingActionButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -65,6 +66,7 @@ import com.worklog.app.data.database.BusinessSettingsEntity
 import com.worklog.app.data.database.JobEntity
 import com.worklog.app.data.database.PaymentEntity
 import com.worklog.app.data.database.WorkerEntity
+import com.worklog.app.data.repository.ClientInput
 import com.worklog.app.data.repository.JobInput
 import com.worklog.app.data.repository.JobWorkerInput
 import com.worklog.app.domain.calculator.FinancialCalculator
@@ -126,9 +128,6 @@ fun JobsScreen(
     initialTo: Long?,
     onOpenJob: (Long) -> Unit,
     onNewJob: () -> Unit,
-    onOpenClients: () -> Unit,
-    onOpenWorkers: () -> Unit,
-    onOpenEarnings: () -> Unit,
 ) {
     val jobs by vm.jobs.collectAsStateWithLifecycle()
     val clients by vm.clients.collectAsStateWithLifecycle()
@@ -204,25 +203,6 @@ fun JobsScreen(
                     label = stringResource(R.string.jobs_search),
                     placeholder = stringResource(R.string.jobs_search_hint),
                 )
-            }
-            item {
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-                    SecondaryButton(
-                        text = stringResource(R.string.dashboard_clients),
-                        onClick = onOpenClients,
-                        modifier = Modifier.weight(1f),
-                    )
-                    SecondaryButton(
-                        text = stringResource(R.string.dashboard_colleagues),
-                        onClick = onOpenWorkers,
-                        modifier = Modifier.weight(1f),
-                    )
-                    SecondaryButton(
-                        text = stringResource(R.string.dashboard_earnings),
-                        onClick = onOpenEarnings,
-                        modifier = Modifier.weight(1f),
-                    )
-                }
             }
             item {
                 LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -381,7 +361,7 @@ fun JobDetailScreen(
                                 )
                                 Spacer(Modifier.height(4.dp))
                                 Text(
-                                    text = "${formatDate(job.jobDate, dateFormat, locale)} · ${stringResource(workedWithRes(job.workedWith))}",
+                                    text = formatDate(job.jobDate, dateFormat, locale),
                                     style = MaterialTheme.typography.bodyMedium,
                                     color = extra.secondaryText,
                                 )
@@ -640,24 +620,17 @@ fun JobDetailScreen(
                 }
 
                 item {
-                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
-                        SecondaryButton(
-                            text = stringResource(R.string.jobs_duplicate),
-                            onClick = {
-                                scope.launch {
-                                    vm.duplicateJob(job.id)
-                                        .onSuccess { newId -> onDuplicateCreated(newId) }
-                                        .onFailure { error -> snackbar.showSnackbar(error.errorText(context)) }
-                                }
-                            },
-                            modifier = Modifier.weight(1f),
-                        )
-                        DangerButton(
-                            text = stringResource(R.string.action_delete),
-                            onClick = { showDeleteConfirm = true },
-                            modifier = Modifier.weight(1f),
-                        )
-                    }
+                    SecondaryButton(
+                        text = stringResource(R.string.jobs_duplicate),
+                        onClick = {
+                            scope.launch {
+                                vm.duplicateJob(job.id)
+                                    .onSuccess { newId -> onDuplicateCreated(newId) }
+                                    .onFailure { error -> snackbar.showSnackbar(error.errorText(context)) }
+                            }
+                        },
+                        modifier = Modifier.fillMaxWidth(),
+                    )
                 }
             }
 
@@ -784,8 +757,10 @@ private fun JobFormContent(
     var clientId by rememberSaveable { mutableStateOf(initialClientId) }
     var address by rememberSaveable { mutableStateOf(existing?.job?.address ?: "") }
     var description by rememberSaveable { mutableStateOf(existing?.job?.description ?: "") }
-    var workedWith by rememberSaveable { mutableStateOf(existing?.job?.workedWith ?: WorkedWith.ALONE.name) }
-    var status by rememberSaveable { mutableStateOf(existing?.job?.status ?: JobStatus.SCHEDULED.name) }
+    var status by rememberSaveable { mutableStateOf(existing?.job?.status ?: JobStatus.COMPLETED.name) }
+    var showNewClientDialog by remember { mutableStateOf(false) }
+    var newClientName by remember { mutableStateOf("") }
+    var savingClient by remember { mutableStateOf(false) }
     var hoursText by rememberSaveable { mutableStateOf(existing?.job?.hours?.let { decimalToInput(it) } ?: "") }
     var rateText by rememberSaveable { mutableStateOf(initialRateText) }
     var expensesText by rememberSaveable { mutableStateOf(existing?.job?.additionalExpensesMinor?.let { if (it > 0) moneyToInput(it) else "" } ?: "") }
@@ -794,6 +769,8 @@ private fun JobFormContent(
     var rows by rememberSaveable(stateSaver = WorkerRowsSaver) { mutableStateOf(initialRows) }
     var rowsSeeded by rememberSaveable { mutableStateOf(initialRows.isNotEmpty() || existing != null) }
     var saving by remember { mutableStateOf(false) }
+    val hasColleagues = workers.any { !it.isOwner }
+    val showSplitSection = hasColleagues || rows.size > 1
 
     LaunchedEffect(workers) {
         if (!rowsSeeded && workers.isNotEmpty()) {
@@ -897,7 +874,7 @@ private fun JobFormContent(
             clientId = clientId,
             address = address,
             description = description,
-            workedWith = WorkedWith.valueOf(workedWith),
+            workedWith = if (rows.size > 1) WorkedWith.WITH_COLLEAGUE else WorkedWith.ALONE,
             hours = hoursValue!!,
             hourlyRateMinor = rateMinor!!,
             additionalExpensesMinor = expensesMinor!!,
@@ -993,7 +970,10 @@ private fun JobFormContent(
                         )
                     }
                 }
-                Spacer(Modifier.height(10.dp))
+                TextButton(onClick = { newClientName = ""; showNewClientDialog = true }) {
+                    Text(stringResource(R.string.clients_add))
+                }
+                Spacer(Modifier.height(2.dp))
                 AppTextField(label = stringResource(R.string.jobs_address), value = address, onValueChange = { address = it })
                 Spacer(Modifier.height(10.dp))
                 AppTextField(
@@ -1003,13 +983,6 @@ private fun JobFormContent(
                     singleLine = false,
                     minLines = 2,
                     maxLines = 4,
-                )
-                Spacer(Modifier.height(10.dp))
-                AppDropdown(
-                    label = stringResource(R.string.jobs_worked_with),
-                    selectedText = stringResource(workedWithRes(workedWith)),
-                    options = WorkedWith.entries.map { it to stringResource(workedWithRes(it)) },
-                    onSelected = { workedWith = it.name },
                 )
                 Spacer(Modifier.height(10.dp))
                 AppDropdown(
@@ -1080,18 +1053,21 @@ private fun JobFormContent(
                 }
             }
 
+            if (showSplitSection) {
             SectionCard {
                 Text(stringResource(R.string.job_section_split), style = MaterialTheme.typography.titleMedium)
                 Spacer(Modifier.height(6.dp))
-                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
-                    Text(
-                        text = stringResource(R.string.jobs_include_expenses_in_split),
-                        style = MaterialTheme.typography.bodyMedium,
-                        modifier = Modifier.weight(1f),
-                    )
-                    Switch(checked = includeExpenses, onCheckedChange = { includeExpenses = it })
+                if (rows.size > 1) {
+                    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
+                        Text(
+                            text = stringResource(R.string.jobs_include_expenses_in_split),
+                            style = MaterialTheme.typography.bodyMedium,
+                            modifier = Modifier.weight(1f),
+                        )
+                        Switch(checked = includeExpenses, onCheckedChange = { includeExpenses = it })
+                    }
+                    Spacer(Modifier.height(6.dp))
                 }
-                Spacer(Modifier.height(6.dp))
 
                 rows.forEachIndexed { index, row ->
                     key(index) {
@@ -1205,6 +1181,7 @@ private fun JobFormContent(
                     modifier = Modifier.fillMaxWidth(),
                 )
             }
+            }
 
             SectionCard {
                 AppTextField(
@@ -1224,5 +1201,46 @@ private fun JobFormContent(
             )
             SecondaryButton(text = stringResource(R.string.action_cancel), onClick = onBack, enabled = !saving)
         }
+    }
+
+    if (showNewClientDialog) {
+        AlertDialog(
+            onDismissRequest = { if (!savingClient) showNewClientDialog = false },
+            title = { Text(stringResource(R.string.clients_add_title)) },
+            text = {
+                AppTextField(
+                    label = stringResource(R.string.clients_name) + " *",
+                    value = newClientName,
+                    onValueChange = { newClientName = it },
+                )
+            },
+            confirmButton = {
+                TextButton(
+                    enabled = !savingClient && newClientName.isNotBlank(),
+                    onClick = {
+                        savingClient = true
+                        scope.launch {
+                            vm.saveClient(ClientInput(name = newClientName.trim()), null)
+                                .onSuccess { id ->
+                                    onMain {
+                                        savingClient = false
+                                        showNewClientDialog = false
+                                        clientId = id
+                                    }
+                                }
+                                .onFailure { error ->
+                                    onMain { savingClient = false }
+                                    snackbar.showSnackbar(error.errorText(context))
+                                }
+                        }
+                    },
+                ) { Text(stringResource(R.string.clients_save)) }
+            },
+            dismissButton = {
+                TextButton(enabled = !savingClient, onClick = { showNewClientDialog = false }) {
+                    Text(stringResource(R.string.action_cancel))
+                }
+            },
+        )
     }
 }

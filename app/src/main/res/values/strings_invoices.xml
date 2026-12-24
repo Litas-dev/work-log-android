@@ -25,7 +25,7 @@
     <string name="invoice_builder_client">Client</string>
     <string name="invoice_builder_job_total">Job total</string>
     <string name="invoice_builder_already_invoiced">Already invoiced</string>
-    <string name="invoice_builder_unbilled">Unbilled remaining</string>
+    <string name="invoice_builder_unbilled">Still to invoice</string>
     <string name="invoice_builder_payments">Payments already received</string>
     <string name="invoice_builder_existing_warning">This job already has %1$d invoice(s). A new invoice will be an additional staged invoice and will not duplicate the job value automatically.</string>
     <string name="invoice_builder_allow_additional">Issue an additional invoice for this job</string>
@@ -33,7 +33,7 @@
     <string name="invoice_date">Invoice date</string>
     <string name="invoice_due_date">Due date</string>
     <string name="invoice_language">Invoice language</string>
-    <string name="invoice_language_hint">New invoices start in English regardless of the app language. The PDF and email use the language selected here.</string>
+    <string name="invoice_language_hint">The PDF and email use this language. It starts with your app language. You can change it for each invoice.</string>
     <string name="invoice_builder_amount_currency">Amount to invoice (%1$s)</string>
     <string name="invoice_builder_amount_hint">You can invoice part of the job. Maximum: %1$s</string>
     <string name="invoice_builder_payment_instructions">Payment instructions</string>

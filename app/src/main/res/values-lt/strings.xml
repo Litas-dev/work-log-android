@@ -29,6 +29,8 @@
     <string name="common_no_job">Darbas nerastas</string>
     <string name="common_notes">Pastabos</string>
     <string name="common_total">Iš viso</string>
+    <string name="common_more_options">Daugiau parinkčių</string>
+    <string name="common_fewer_options">Mažiau parinkčių</string>
 
     <!-- Navigation -->
     <string name="nav_dashboard">Suvestinė</string>
@@ -111,6 +113,8 @@
     <string name="dashboard_outstanding">Nesumokėta suma</string>
     <string name="dashboard_unpaid_invoices">Neapmokėtos sąskaitos</string>
     <string name="dashboard_unpaid_invoices_hint">Išrašytos sąskaitos su likusiu balansu šiuo laikotarpiu</string>
+    <string name="dashboard_show_more">Rodyti daugiau skaičių</string>
+    <string name="dashboard_show_less">Rodyti mažiau skaičių</string>
     <string name="dashboard_recent_jobs">Naujausi darbai</string>
     <string name="dashboard_recent_payments">Naujausi mokėjimai</string>
 

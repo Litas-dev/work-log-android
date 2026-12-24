@@ -19,7 +19,9 @@
     <string name="settings_payment_instructions">Numatytosios mokėjimo instrukcijos</string>
     <string name="settings_payment_instructions_hint">Rodomos naujose sąskaitose. Kiekvienai sąskaitai galite jas pakeisti.</string>
     <string name="settings_save_business">Išsaugoti įmonės informaciją</string>
-    <string name="settings_defaults_title">Programėlės numatytieji nustatymai</string>
+    <string name="settings_defaults_title">Nuostatos</string>
+    <string name="settings_advanced_toggle">Išplėstiniai nustatymai</string>
+    <string name="settings_advanced_hint">Sąskaitų numeriai, datos formatas, atnaujinimai ir kitos parinktys, kurių daugumai žmonių nereikia keisti.</string>
     <string name="settings_default_rate_hint">Naudojamas naujiems darbams, kai klientas neturi numatytojo įkainio</string>
     <string name="settings_invoice_prefix">Sąskaitos prefiksas</string>
     <string name="settings_invoice_prefix_hint">Raidės, skaičiai, - arba _; iki 12 simbolių</string>
@@ -31,8 +33,8 @@
     <string name="settings_include_expenses_hint">Numatyta naujiems darbams. Kiekvienas darbas išlaiko nustatymą, su kuriuo buvo įrašytas.</string>
     <string name="settings_auto_updates">Tikrinti atnaujinimus automatiškai</string>
     <string name="settings_auto_updates_hint">Tikrina „GitHub“ leidimus paleidus programėlę ir kartą per dieną fone.</string>
-    <string name="settings_prereleases">Įtraukti bandomuosius atnaujinimus</string>
-    <string name="settings_prereleases_hint">Pagal numatymą išjungta. Bandomieji atnaujinimai niekada neįdiegiami automatiškai.</string>
+    <string name="settings_prereleases">Įtraukti bandomąsias versijas (pre-release)</string>
+    <string name="settings_prereleases_hint">Pagal numatymą išjungta. Bandomosios versijos niekada neįdiegiamos automatiškai.</string>
     <string name="settings_save_defaults">Išsaugoti numatytuosius nustatymus</string>
     <string name="settings_demo_title">Demonstraciniai duomenys</string>
     <string name="settings_demo_desc">Užpildykite programėlę pavyzdiniais klientais, kolegomis, darbais, mokėjimais ir sąskaitomis. Demonstraciniai įrašai pažymimi, kad vėliau galėtumėte juos pašalinti nepažeisdami savo tikrų duomenų.</string>

@@ -2,6 +2,21 @@
 
 All notable changes to Work Log are recorded here. Versions follow semantic versioning and GitHub release tags use the `vX.Y.Z` format.
 
+## v1.0.5 - 2026-12-24 (pre-release)
+
+Version code 6. Simple-mode UI update to make the app easier for ordinary users. Includes all v1.0.4 changes. Release facts are added here after the tag-driven release workflow completes.
+
+### Changed
+
+- Dashboard now shows three main figures: Outstanding, My earnings and Unpaid invoices. Completed jobs, job value, payments received and colleagues' earnings sit behind "Show more figures". Colleagues' earnings appear only when colleagues exist.
+- Removed the repeated Clients, Colleagues and Earnings buttons from Dashboard and Jobs. They remain in Settings → Manage.
+- New jobs are Completed by default. The job form hides the earnings split until a colleague exists. Removed the separate "Worked with" field. Added a "Add client" shortcut inside the job form. The expense-split switch shows only when two or more workers share the job.
+- Payments: payment reference and notes are now under "More options".
+- Invoices: the list filter has three choices: All, Unpaid, Paid. The invoice builder puts language, payment instructions and notes under "More options". New invoices start in the app language instead of always English.
+- Settings: the defaults card is now "Preferences", with an "Advanced settings" fold for invoice numbering, date format, updates and other options.
+- Job details: one Delete button (top bar) instead of two. Duplicate job is a full-width button.
+- Plain words in English and Lithuanian for split amounts, invoice balance, share totals and test versions.
+
 ## v1.0.4 - 2026-12-24 (pre-release)
 
 Version code 5. Published by the tag-driven release workflow ([run 51570605913](https://github.com/Litas-dev/work-log-android/actions/runs/51570605913)) as a pre-release until the manual physical-device checklist in `TESTING.md` passes. Includes all changes from v1.0.3.

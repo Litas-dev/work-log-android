@@ -131,6 +131,7 @@ fun SettingsScreen(
     var includeExpenses by rememberSaveable { mutableStateOf(true) }
     var autoCheckUpdates by rememberSaveable { mutableStateOf(true) }
     var includePrereleases by rememberSaveable { mutableStateOf(false) }
+    var showAdvanced by rememberSaveable { mutableStateOf(false) }
     var savingBusiness by remember { mutableStateOf(false) }
     var savingApp by remember { mutableStateOf(false) }
     var loadingDemo by remember { mutableStateOf(false) }
@@ -399,66 +400,80 @@ fun SettingsScreen(
             item { SectionHeading(text = stringResource(R.string.settings_defaults_title)) }
             item {
                 SectionCard {
-                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
-                        AppTextField(
-                            label = stringResource(R.string.jobs_hourly_rate_currency, currency),
-                            value = defaultRateText,
-                            onValueChange = { defaultRateText = it },
-                            keyboardType = KeyboardType.Decimal,
-                            supportingText = stringResource(R.string.settings_default_rate_hint),
-                            modifier = Modifier.weight(1f),
+                    AppTextField(
+                        label = stringResource(R.string.jobs_hourly_rate_currency, currency),
+                        value = defaultRateText,
+                        onValueChange = { defaultRateText = it },
+                        keyboardType = KeyboardType.Decimal,
+                        supportingText = stringResource(R.string.settings_default_rate_hint),
+                    )
+                    Spacer(Modifier.height(10.dp))
+                    SecondaryButton(
+                        text = stringResource(if (showAdvanced) R.string.common_fewer_options else R.string.settings_advanced_toggle),
+                        onClick = { showAdvanced = !showAdvanced },
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                    if (showAdvanced) {
+                        Spacer(Modifier.height(6.dp))
+                        Text(
+                            text = stringResource(R.string.settings_advanced_hint),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = extra.secondaryText,
                         )
-                        AppTextField(
-                            label = stringResource(R.string.settings_invoice_prefix),
-                            value = invoicePrefix,
-                            onValueChange = { invoicePrefix = it },
-                            supportingText = stringResource(R.string.settings_invoice_prefix_hint),
-                            modifier = Modifier.weight(1f),
+                        Spacer(Modifier.height(10.dp))
+                        Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
+                            AppTextField(
+                                label = stringResource(R.string.settings_invoice_prefix),
+                                value = invoicePrefix,
+                                onValueChange = { invoicePrefix = it },
+                                supportingText = stringResource(R.string.settings_invoice_prefix_hint),
+                                modifier = Modifier.weight(1f),
+                            )
+                            AppTextField(
+                                label = stringResource(R.string.settings_next_invoice_number),
+                                value = nextNumberText,
+                                onValueChange = { nextNumberText = it },
+                                keyboardType = KeyboardType.Number,
+                                supportingText = stringResource(R.string.settings_next_invoice_number_hint, invoicePrefix, nextNumberText.trim().toIntOrNull()?.toString()?.padStart(3, '0') ?: "?"),
+                                modifier = Modifier.weight(1f),
+                            )
+                        }
+                        Spacer(Modifier.height(10.dp))
+                        AppDropdown(
+                            label = stringResource(R.string.settings_date_format),
+                            selectedText = dateFormatLabel(dateFormatName),
+                            options = DateFormatOption.entries.map { it.name to dateFormatLabel(it.name) },
+                            onSelected = { dateFormatName = it },
+                        )
+                        Spacer(Modifier.height(10.dp))
+                        AppDropdown(
+                            label = stringResource(R.string.settings_default_payment_method),
+                            selectedText = stringResource(paymentMethodRes(defaultMethodName)),
+                            options = PaymentMethod.entries.map { it.name to stringResource(paymentMethodRes(it)) },
+                            onSelected = { defaultMethodName = it },
+                        )
+                        Spacer(Modifier.height(12.dp))
+                        SwitchRow(
+                            title = stringResource(R.string.settings_include_expenses),
+                            subtitle = stringResource(R.string.settings_include_expenses_hint),
+                            checked = includeExpenses,
+                            onCheckedChange = { includeExpenses = it },
+                        )
+                        ThinDivider()
+                        SwitchRow(
+                            title = stringResource(R.string.settings_auto_updates),
+                            subtitle = stringResource(R.string.settings_auto_updates_hint),
+                            checked = autoCheckUpdates,
+                            onCheckedChange = { autoCheckUpdates = it },
+                        )
+                        ThinDivider()
+                        SwitchRow(
+                            title = stringResource(R.string.settings_prereleases),
+                            subtitle = stringResource(R.string.settings_prereleases_hint),
+                            checked = includePrereleases,
+                            onCheckedChange = { includePrereleases = it },
                         )
                     }
-                    Spacer(Modifier.height(10.dp))
-                    AppTextField(
-                        label = stringResource(R.string.settings_next_invoice_number),
-                        value = nextNumberText,
-                        onValueChange = { nextNumberText = it },
-                        keyboardType = KeyboardType.Number,
-                        supportingText = stringResource(R.string.settings_next_invoice_number_hint, invoicePrefix, nextNumberText.trim().toIntOrNull()?.toString()?.padStart(3, '0') ?: "?"),
-                    )
-                    Spacer(Modifier.height(10.dp))
-                    AppDropdown(
-                        label = stringResource(R.string.settings_date_format),
-                        selectedText = dateFormatLabel(dateFormatName),
-                        options = DateFormatOption.entries.map { it.name to dateFormatLabel(it.name) },
-                        onSelected = { dateFormatName = it },
-                    )
-                    Spacer(Modifier.height(10.dp))
-                    AppDropdown(
-                        label = stringResource(R.string.settings_default_payment_method),
-                        selectedText = stringResource(paymentMethodRes(defaultMethodName)),
-                        options = PaymentMethod.entries.map { it.name to stringResource(paymentMethodRes(it)) },
-                        onSelected = { defaultMethodName = it },
-                    )
-                    Spacer(Modifier.height(12.dp))
-                    SwitchRow(
-                        title = stringResource(R.string.settings_include_expenses),
-                        subtitle = stringResource(R.string.settings_include_expenses_hint),
-                        checked = includeExpenses,
-                        onCheckedChange = { includeExpenses = it },
-                    )
-                    ThinDivider()
-                    SwitchRow(
-                        title = stringResource(R.string.settings_auto_updates),
-                        subtitle = stringResource(R.string.settings_auto_updates_hint),
-                        checked = autoCheckUpdates,
-                        onCheckedChange = { autoCheckUpdates = it },
-                    )
-                    ThinDivider()
-                    SwitchRow(
-                        title = stringResource(R.string.settings_prereleases),
-                        subtitle = stringResource(R.string.settings_prereleases_hint),
-                        checked = includePrereleases,
-                        onCheckedChange = { includePrereleases = it },
-                    )
                     Spacer(Modifier.height(12.dp))
                     PrimaryButton(
                         text = stringResource(R.string.settings_save_defaults),

@@ -269,6 +269,7 @@ fun PaymentEditorDialog(
     var reference by rememberSaveable { mutableStateOf(existing?.reference ?: "") }
     var notes by rememberSaveable { mutableStateOf(existing?.notes ?: "") }
     var invoiceId by rememberSaveable { mutableStateOf(initialInvoiceId) }
+    var showMore by rememberSaveable { mutableStateOf(existing?.let { it.reference.isNotBlank() || it.notes.isNotBlank() } ?: false) }
     var saving by remember { mutableStateOf(false) }
     var errorMessage by remember { mutableStateOf<String?>(null) }
     var showDuplicateConfirm by remember { mutableStateOf(false) }
@@ -395,19 +396,26 @@ fun PaymentEditorDialog(
                         enabled = selectedJobInvoices.isNotEmpty(),
                         supportingText = if (selectedJobInvoices.isEmpty()) stringResource(R.string.payments_invoice_none_hint) else null,
                     )
-                    AppTextField(
-                        label = stringResource(R.string.payments_reference),
-                        value = reference,
-                        onValueChange = { reference = it },
+                    SecondaryButton(
+                        text = stringResource(if (showMore) R.string.common_fewer_options else R.string.common_more_options),
+                        onClick = { showMore = !showMore },
+                        modifier = Modifier.fillMaxWidth(),
                     )
-                    AppTextField(
-                        label = stringResource(R.string.common_notes),
-                        value = notes,
-                        onValueChange = { notes = it },
-                        singleLine = false,
-                        minLines = 2,
-                        maxLines = 4,
-                    )
+                    if (showMore) {
+                        AppTextField(
+                            label = stringResource(R.string.payments_reference),
+                            value = reference,
+                            onValueChange = { reference = it },
+                        )
+                        AppTextField(
+                            label = stringResource(R.string.common_notes),
+                            value = notes,
+                            onValueChange = { notes = it },
+                            singleLine = false,
+                            minLines = 2,
+                            maxLines = 4,
+                        )
+                    }
                     if (selectedJob != null) {
                         ThinDivider()
                         KeyValueRow(

@@ -16,6 +16,9 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalConfiguration
@@ -60,12 +63,13 @@ fun DashboardScreen(
     onOpenInvoices: (filter: String?, from: Long?, to: Long?) -> Unit,
     onOpenEarnings: (from: Long?, to: Long?) -> Unit,
     onOpenJob: (Long) -> Unit,
-    onOpenClients: () -> Unit,
-    onOpenWorkers: () -> Unit,
 ) {
     val data by vm.dashboard.collectAsStateWithLifecycle()
     val filter by vm.dashboardFilter.collectAsStateWithLifecycle()
     val settings by vm.settings.collectAsStateWithLifecycle()
+    val workers by vm.workers.collectAsStateWithLifecycle()
+    val hasColleagues = workers.any { !it.isOwner }
+    var showMore by rememberSaveable { mutableStateOf(false) }
     val extra = LocalWorkLogColors.current
     val locale = LocalConfiguration.current.locales[0]
     val dateFormat = DateFormatOption.fromName(settings.dateFormat)
@@ -99,67 +103,7 @@ fun DashboardScreen(
             }
 
             item {
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-                    SecondaryButton(
-                        text = stringResource(R.string.dashboard_clients),
-                        onClick = onOpenClients,
-                        modifier = Modifier.weight(1f),
-                    )
-                    SecondaryButton(
-                        text = stringResource(R.string.dashboard_colleagues),
-                        onClick = onOpenWorkers,
-                        modifier = Modifier.weight(1f),
-                    )
-                    SecondaryButton(
-                        text = stringResource(R.string.dashboard_earnings),
-                        onClick = { onOpenEarnings(null, null) },
-                        modifier = Modifier.weight(1f),
-                    )
-                }
-            }
-
-            item {
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
-                    MetricCard(
-                        title = stringResource(R.string.dashboard_total_jobs),
-                        value = data.jobsCount.toString(),
-                        modifier = Modifier.weight(1f),
-                        onClick = { onOpenJobs("completed", null, data.range.startDay, data.range.endDay) },
-                    )
-                    MetricCard(
-                        title = stringResource(R.string.dashboard_total_value),
-                        value = formatMoney(data.totalJobValueMinor, data.currency, locale),
-                        modifier = Modifier.weight(1f),
-                        onClick = { onOpenJobs("completed", null, data.range.startDay, data.range.endDay) },
-                    )
-                }
-            }
-            item {
-                Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
-                    MetricCard(
-                        title = stringResource(R.string.dashboard_my_earnings),
-                        value = formatMoney(data.myEarningsMinor, data.currency, locale),
-                        modifier = Modifier.weight(1f),
-                        containerColor = extra.successContainer,
-                        valueColor = extra.onSuccessContainer,
-                        onClick = { onOpenEarnings(data.range.startDay, data.range.endDay) },
-                    )
-                    MetricCard(
-                        title = stringResource(R.string.dashboard_colleagues_earnings),
-                        value = formatMoney(data.colleagueEarningsMinor, data.currency, locale),
-                        modifier = Modifier.weight(1f),
-                        onClick = { onOpenEarnings(data.range.startDay, data.range.endDay) },
-                    )
-                }
-            }
-            item {
-                Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
-                    MetricCard(
-                        title = stringResource(R.string.dashboard_payments_received),
-                        value = formatMoney(data.receivedMinor, data.currency, locale),
-                        modifier = Modifier.weight(1f),
-                        onClick = { onOpenPayments(null, data.range.startDay, data.range.endDay) },
-                    )
                     MetricCard(
                         title = stringResource(R.string.dashboard_outstanding),
                         value = formatMoney(data.outstandingMinor, data.currency, locale),
@@ -167,6 +111,14 @@ fun DashboardScreen(
                         containerColor = if (data.outstandingMinor > 0) extra.warningContainer else extra.card,
                         valueColor = if (data.outstandingMinor > 0) extra.onWarningContainer else MaterialTheme.colorScheme.onSurface,
                         onClick = { onOpenJobs("completed", null, data.range.startDay, data.range.endDay) },
+                    )
+                    MetricCard(
+                        title = stringResource(R.string.dashboard_my_earnings),
+                        value = formatMoney(data.myEarningsMinor, data.currency, locale),
+                        modifier = Modifier.weight(1f),
+                        containerColor = extra.successContainer,
+                        valueColor = extra.onSuccessContainer,
+                        onClick = { onOpenEarnings(data.range.startDay, data.range.endDay) },
                     )
                 }
             }
@@ -179,6 +131,49 @@ fun DashboardScreen(
                     containerColor = if (data.unpaidInvoicesCount > 0) extra.accentSoft else extra.card,
                     onClick = { onOpenInvoices("unpaid", data.range.startDay, data.range.endDay) },
                 )
+            }
+            item {
+                SecondaryButton(
+                    text = stringResource(if (showMore) R.string.dashboard_show_less else R.string.dashboard_show_more),
+                    onClick = { showMore = !showMore },
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            }
+            if (showMore) {
+                item {
+                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
+                        MetricCard(
+                            title = stringResource(R.string.dashboard_total_jobs),
+                            value = data.jobsCount.toString(),
+                            modifier = Modifier.weight(1f),
+                            onClick = { onOpenJobs("completed", null, data.range.startDay, data.range.endDay) },
+                        )
+                        MetricCard(
+                            title = stringResource(R.string.dashboard_total_value),
+                            value = formatMoney(data.totalJobValueMinor, data.currency, locale),
+                            modifier = Modifier.weight(1f),
+                            onClick = { onOpenJobs("completed", null, data.range.startDay, data.range.endDay) },
+                        )
+                    }
+                }
+                item {
+                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
+                        MetricCard(
+                            title = stringResource(R.string.dashboard_payments_received),
+                            value = formatMoney(data.receivedMinor, data.currency, locale),
+                            modifier = Modifier.weight(1f),
+                            onClick = { onOpenPayments(null, data.range.startDay, data.range.endDay) },
+                        )
+                        if (hasColleagues) {
+                            MetricCard(
+                                title = stringResource(R.string.dashboard_colleagues_earnings),
+                                value = formatMoney(data.colleagueEarningsMinor, data.currency, locale),
+                                modifier = Modifier.weight(1f),
+                                onClick = { onOpenEarnings(data.range.startDay, data.range.endDay) },
+                            )
+                        }
+                    }
+                }
             }
 
             item {
