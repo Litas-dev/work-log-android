@@ -142,8 +142,10 @@ jobs:
           - Signed release APK for Android 8.0+ (API 26 or newer).
           - Complete English and Lithuanian interface.
           - Jobs, clients, colleagues, earnings splits, partial payments and outstanding balances.
-          - Native A4 PDF invoices in English or Lithuanian, with email, share, print and save.
-          - Versioned JSON backup and restore plus CSV/PDF earnings reports.
+          - Native A4 PDF invoices in English or Lithuanian, with email, share, print and save. New invoices default to English; Lithuanian remains available per invoice.
+          - Versioned JSON backup and restore, including Google Drive save/restore shortcuts through Android's file picker, plus CSV/PDF earnings reports.
+          - Settings → Demo data: load sample records, then remove them again without deleting real records.
+          - Bottom navigation reliably opens the selected tab after longer job or invoice flows.
           - In-app GitHub update checker with SHA-256, package, version and signing-certificate checks.
 
           ## Download and installation
