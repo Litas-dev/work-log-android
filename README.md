@@ -5,17 +5,17 @@ Offline-first Android app for self-employed workers, independent contractors, tr
 **Repository:** https://github.com/Litas-dev/work-log-android  
 **Latest release:** https://github.com/Litas-dev/work-log-android/releases/latest
 
-Version 1.0.3 · Android 8.0+ (API 26) · English and Lithuanian
+Version 1.0.4 · Android 8.0+ (API 26) · English and Lithuanian
 
-> **Release status: pre-release, not acceptance-ready.** Automated tests pass on the current source in the v1.0.3 release workflow (66 JVM/Robolectric tests and 10 instrumented tests on an Android 14 emulator), but real-device acceptance checks are still pending. The current v1.0.3 pre-release adds Settings demo data (load and remove), the bottom-navigation fix, Google Drive backup shortcuts through Android's file picker, and English as the default language for new and demo invoices. It keeps the Byts2 Ltd credit from v1.0.2; v1.0.2 and older pre-releases are superseded. See [TESTING.md](TESTING.md) for the verified / partial / not-verified matrix and the required manual device checklist.
+> **Release status: pre-release, not acceptance-ready.** Automated tests pass on the current source in the v1.0.4 release workflow (66 JVM/Robolectric tests and 10 instrumented tests on an Android 14 emulator), but real-device acceptance checks are still pending. The current v1.0.4 pre-release includes all v1.0.3 changes and fixes the additional expenses invoice line: quantity 1 and the expense amount now appear in the QTY / HRS and RATE columns. It keeps the Byts2 Ltd credit from v1.0.2; v1.0.3 and older pre-releases are superseded. See [TESTING.md](TESTING.md) for the verified / partial / not-verified matrix and the required manual device checklist.
 
 ---
 
 ## Download and install (users)
 
-1. Open [Releases](https://github.com/Litas-dev/work-log-android/releases) on your Android phone. The current v1.0.3 item is a pre-release; do not treat it as the accepted production build.
-2. Download `work-log-1.0.3.apk` (testers/pre-release only).
-3. Optionally verify the file against the `SHA-256` value in the release notes or the `work-log-1.0.3.apk.sha256` asset.
+1. Open [Releases](https://github.com/Litas-dev/work-log-android/releases) on your Android phone. The current v1.0.4 item is a pre-release; do not treat it as the accepted production build.
+2. Download `work-log-1.0.4.apk` (testers/pre-release only).
+3. Optionally verify the file against the `SHA-256` value in the release notes or the `work-log-1.0.4.apk.sha256` asset.
 4. Open the downloaded APK. Android will ask you to allow installing apps from your browser or file manager the first time. Allow it for that app, then confirm the installation.
 5. Open **Work Log**, choose **English** or **Lietuvių**, and start adding clients and jobs.
 
@@ -35,15 +35,15 @@ Android may ask you to allow **Install unknown apps** for Work Log. This is Andr
 
 **Important:** every release is signed with the same private key. Keep using the same keystore for all future versions. A new key would make Android reject the update as a different app.
 
-v1.0.3 pre-release facts (not the final accepted build):
+v1.0.4 pre-release facts (not the final accepted build):
 
 - Status: **pre-release** on GitHub Releases until the manual device checklist in [TESTING.md](TESTING.md) passes.
-- Adds Settings → Demo data (load and remove), the bottom-navigation fix, Google Drive backup shortcuts through Android's file picker, and English as the default for new and demo invoices (versionCode 4). Keeps the Byts2 Ltd credit from v1.0.2.
-- Release: https://github.com/Litas-dev/work-log-android/releases/tag/v1.0.3 (published 2026-12-24 by the tag-driven signed release workflow, [run 51565591213](https://github.com/Litas-dev/work-log-android/actions/runs/51565591213))
-- APK: `work-log-1.0.3.apk` (11,252,900 bytes, signed with APK Signature Scheme v2)
-- SHA-256: `8cadb3c4f180342f8ba1b0e6ddb47aa271c613654f332ab3642a616511d34c27`
-- Signing certificate SHA-256: `9f0c5cc56fbbf21bc1d3e32cb54bff88ff9d998dc7c1e6ff5f3040470682dabb`
+- Includes all v1.0.3 changes: Settings → Demo data (load and remove), the bottom-navigation fix, Google Drive backup shortcuts through Android's file picker, English as the default for new and demo invoices, and the Byts2 Ltd credit.
+- Fixed: additional expenses on an invoice now show quantity 1 and the expense amount in the QTY / HRS and RATE columns instead of `-` (versionCode 5). Older saved invoices show the same values.
+- Release: https://github.com/Litas-dev/work-log-android/releases/tag/v1.0.4
+- APK: `work-log-1.0.4.apk`
 - Package: `com.worklog.app`
+- Signing certificate SHA-256: `9f0c5cc56fbbf21bc1d3e32cb54bff88ff9d998dc7c1e6ff5f3040470682dabb`
 
 ---
 
@@ -238,8 +238,8 @@ Never commit these values. The workflow uses the automatically provided `GITHUB_
 4. Tag and push:
 
 ```bash
-git tag -a v1.0.3 -m "Work Log v1.0.3"
-git push origin v1.0.3
+git tag -a v1.0.4 -m "Work Log v1.0.4"
+git push origin v1.0.4
 ```
 
 5. Watch the **Release signed APK** workflow. When it succeeds, the new APK is attached to the GitHub Release, and users' in-app update check finds it through the public GitHub Releases API.

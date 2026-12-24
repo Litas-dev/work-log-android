@@ -2,6 +2,14 @@
 
 All notable changes to Work Log are recorded here. Versions follow semantic versioning and GitHub release tags use the `vX.Y.Z` format.
 
+## v1.0.4 - 2026-12-24 (pre-release)
+
+Version code 5. Published by the tag-driven signed release workflow as a pre-release until the manual physical-device checklist in `TESTING.md` passes. Includes all changes from v1.0.3.
+
+### Fixed
+
+- Additional expenses on an invoice now show quantity 1 and the expense amount in the QTY / HRS and RATE columns instead of `-`. Older saved invoices show the same values. The invoice total does not change.
+
 ## v1.0.1 - 2026-12-23 (pre-release)
 
 Version code 2. Published by the tag-driven release workflow ([run 51361610648](https://github.com/Litas-dev/work-log-android/actions/runs/51361610648)) as a pre-release until the manual physical-device checklist in `TESTING.md` passes.
