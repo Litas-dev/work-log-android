@@ -273,7 +273,7 @@ class WorkLogUiEndToEndInstrumentedTest {
         scrollListTo(composeText(R.string.invoice_create))
         clickButton(composeText(R.string.invoice_create))
         waitForText(composeText(R.string.invoice_builder_details_title))
-        // Invoice language dropdown currently shows English; switch it to Lithuanian.
+        // New invoices default to English regardless of the app language; switch it to Lithuanian for this journey.
         clickText(composeText(R.string.language_english))
         waitForText(composeText(R.string.language_lithuanian))
         clickText(composeText(R.string.language_lithuanian))

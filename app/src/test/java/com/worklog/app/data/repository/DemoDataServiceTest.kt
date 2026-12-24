@@ -60,7 +60,7 @@ class DemoDataServiceTest {
         )
 
         val service = DemoDataService(repo)
-        val loaded = service.load("lt")
+        val loaded = service.load()
 
         assertEquals(2, loaded.clients)
         assertEquals(2, loaded.workers)
@@ -80,7 +80,8 @@ class DemoDataServiceTest {
         val demoCafe = repo.dao.getAllClients().first { it.name == DemoDataDefaults.CLIENT_CAFE }
         val demoInvoices = repo.dao.getAllInvoices().filter { it.clientId == demoCafe.id }
         assertEquals(1, demoInvoices.size)
-        assertEquals("lt", demoInvoices.single().language)
+        assertEquals("en", demoInvoices.single().language)
+        assertEquals(setOf("en"), repo.dao.getAllInvoices().map { it.language }.toSet())
         assertEquals("SENT", demoInvoices.single().baseStatus)
 
         val removal = repo.removeDemoData(loaded.keys)
@@ -109,7 +110,7 @@ class DemoDataServiceTest {
         assertEquals("GBP", settings.currency)
 
         // Loading again works after removal and leaves real data in place.
-        val second = service.load("en")
+        val second = service.load()
         assertFalse(second.keys.isEmpty())
         assertEquals(2, second.clients)
         assertEquals(1, repo.dao.getAllJobs().count { it.id == realJob })
@@ -130,7 +131,7 @@ class DemoDataServiceTest {
             ),
         )
         val service = DemoDataService(repo)
-        val loaded = service.load("en")
+        val loaded = service.load()
         val cafe = repo.dao.getAllClients().first { it.name == DemoDataDefaults.CLIENT_CAFE }
 
         // The user adds a real job to a demo client after loading demo data.

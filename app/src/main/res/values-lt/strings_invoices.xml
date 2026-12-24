@@ -33,7 +33,7 @@
     <string name="invoice_date">Sąskaitos data</string>
     <string name="invoice_due_date">Apmokėjimo terminas</string>
     <string name="invoice_language">Sąskaitos kalba</string>
-    <string name="invoice_language_hint">PDF ir el. laiškas naudoja šią kalbą nepriklausomai nuo programėlės kalbos.</string>
+    <string name="invoice_language_hint">Naujos sąskaitos pradedamos anglų kalba nepriklausomai nuo programėlės kalbos. PDF ir el. laiškas naudoja čia pasirinktą kalbą.</string>
     <string name="invoice_builder_amount_currency">Sąskaitos suma (%1$s)</string>
     <string name="invoice_builder_amount_hint">Galite apmokestinti dalį darbo. Daugiausia: %1$s</string>
     <string name="invoice_builder_payment_instructions">Mokėjimo instrukcijos</string>

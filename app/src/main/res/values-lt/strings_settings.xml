@@ -75,6 +75,10 @@
     <string name="backup_restore_done">Kopija atkurta: klientų – %1$d, darbų – %2$d, sąskaitų – %3$d.</string>
     <string name="backup_working">Vykdoma…</string>
     <string name="backup_format_note">Kopijos formatas: „Work Log“ JSON, 1 formato versija. Failas nešifruojamas, todėl saugokite jį patikimai.</string>
+    <string name="backup_drive_title">„Google Drive“ atsarginė kopija</string>
+    <string name="backup_drive_desc">Išsaugokite atsarginę kopiją „Google Drive“ arba atkurkite ją iš ten. Atsidarys „Android“ failų pasirinkiklis; pasirinkite „Google Drive“. Jei „Google Drive“ nematote, įdiekite „Google Drive“ programėlę arba prisijunkite prie jos. „Work Log“ neprisijungia prie „Google“ paskyros ir nemato jūsų slaptažodžio.</string>
+    <string name="backup_drive_save_button">Išsaugoti į „Google Drive“</string>
+    <string name="backup_drive_restore_button">Atkurti iš „Google Drive“</string>
 
     <!-- GitHub updates -->
     <string name="update_title">Programėlės atnaujinimai</string>

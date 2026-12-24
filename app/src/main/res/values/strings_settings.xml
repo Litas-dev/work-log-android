@@ -75,6 +75,10 @@
     <string name="backup_restore_done">Backup restored: %1$d clients, %2$d jobs, %3$d invoices.</string>
     <string name="backup_working">Working…</string>
     <string name="backup_format_note">Backup format: Work Log JSON, format version 1. The file is not encrypted, so store it securely.</string>
+    <string name="backup_drive_title">Google Drive backup</string>
+    <string name="backup_drive_desc">Save a backup to Google Drive or restore one from Google Drive. The Android file picker opens; choose Google Drive. If Google Drive is not shown, install or sign in to the Google Drive app. Work Log does not sign in to Google or see your Google password.</string>
+    <string name="backup_drive_save_button">Save to Google Drive</string>
+    <string name="backup_drive_restore_button">Restore from Google Drive</string>
 
     <!-- GitHub updates -->
     <string name="update_title">Application updates</string>

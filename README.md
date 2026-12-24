@@ -5,17 +5,17 @@ Offline-first Android app for self-employed workers, independent contractors, tr
 **Repository:** https://github.com/Litas-dev/work-log-android  
 **Latest release:** https://github.com/Litas-dev/work-log-android/releases/latest
 
-Version 1.0.2 · Android 8.0+ (API 26) · English and Lithuanian
+Version 1.0.3 · Android 8.0+ (API 26) · English and Lithuanian
 
-> **Release status: pre-release, not acceptance-ready.** Automated tests pass on the current source (66 JVM/Robolectric tests and 10 instrumented tests on an Android 14 emulator), but real-device acceptance checks are still pending. The current v1.0.2 pre-release adds the Byts2 Ltd credit in the About section; v1.0.1 and v1.0.0 were superseded. See [TESTING.md](TESTING.md) for the verified / partial / not-verified matrix and the required manual device checklist.
+> **Release status: pre-release, not acceptance-ready.** Automated tests cover the current source (66 JVM/Robolectric tests and 10 instrumented tests on an Android 14 emulator), but real-device acceptance checks are still pending. The current v1.0.3 pre-release adds Settings demo data (load and remove), the bottom-navigation fix, Google Drive backup shortcuts through Android's file picker, and English as the default language for new and demo invoices. It keeps the Byts2 Ltd credit from v1.0.2; v1.0.2 and older pre-releases are superseded. See [TESTING.md](TESTING.md) for the verified / partial / not-verified matrix and the required manual device checklist.
 
 ---
 
 ## Download and install (users)
 
-1. Open [Releases](https://github.com/Litas-dev/work-log-android/releases) on your Android phone. The current v1.0.2 item is a pre-release; do not treat it as the accepted production build.
-2. Download `work-log-1.0.2.apk` (testers/pre-release only).
-3. Optionally verify the file against the `SHA-256` value in the release notes or the `work-log-1.0.2.apk.sha256` asset.
+1. Open [Releases](https://github.com/Litas-dev/work-log-android/releases) on your Android phone. The current v1.0.3 item is a pre-release; do not treat it as the accepted production build.
+2. Download `work-log-1.0.3.apk` (testers/pre-release only).
+3. Optionally verify the file against the `SHA-256` value in the release notes or the `work-log-1.0.3.apk.sha256` asset.
 4. Open the downloaded APK. Android will ask you to allow installing apps from your browser or file manager the first time. Allow it for that app, then confirm the installation.
 5. Open **Work Log**, choose **English** or **Lietuvių**, and start adding clients and jobs.
 
@@ -35,15 +35,14 @@ Android may ask you to allow **Install unknown apps** for Work Log. This is Andr
 
 **Important:** every release is signed with the same private key. Keep using the same keystore for all future versions. A new key would make Android reject the update as a different app.
 
-v1.0.2 pre-release facts (not the final accepted build):
+v1.0.3 pre-release facts (not the final accepted build):
 
 - Status: **pre-release** on GitHub Releases until the manual device checklist in [TESTING.md](TESTING.md) passes.
-- Adds "Built and maintained by Byts2 Ltd" in Settings → About (English and Lithuanian) and keeps all v1.0.1 fixes (versionCode 3).
-- Release: https://github.com/Litas-dev/work-log-android/releases/tag/v1.0.2 (published by the tag-driven signed release workflow)
-- APK: `work-log-1.0.2.apk` (11,211,704 bytes, signed with APK Signature Scheme v2)
-- SHA-256: `982e5f074357fd76567b795a6d97ca7531ecff62a47b0258ad8ad008d85cfb04`
-- Signing certificate SHA-256: `9f0c5cc56fbbf21bc1d3e32cb54bff88ff9d998dc7c1e6ff5f3040470682dabb`
+- Adds Settings → Demo data (load and remove), the bottom-navigation fix, Google Drive backup shortcuts through Android's file picker, and English as the default for new and demo invoices (versionCode 4). Keeps the Byts2 Ltd credit from v1.0.2.
+- Release: https://github.com/Litas-dev/work-log-android/releases/tag/v1.0.3 (published by the tag-driven signed release workflow)
+- APK: `work-log-1.0.3.apk` (signed with APK Signature Scheme v2)
 - Package: `com.worklog.app`
+- Release run, APK size, SHA-256 and signing certificate facts are added after the tag workflow finishes.
 
 ---
 
@@ -55,17 +54,18 @@ v1.0.2 pre-release facts (not the final accepted build):
 - **Colleagues** — separate worker database with contact, default share and notes; archive/restore; earnings history, monthly earnings and completed job shares. Historical earnings are stored snapshots and never change when a colleague's name or default share is edited.
 - **Payments** — separate dated transaction per payment; bank transfer, cash, card or other; reference and notes; unpaid, partially paid, fully paid and overpaid states with credit shown; duplicate-payment warning; edit/delete with automatic recalculation.
 - **Earnings overview** — totals for generated value, my share and colleagues' share, broken down by worker, client, month and job; private to the app; CSV and PDF report export.
-- **Invoices** — built from actual completed jobs; automatic unique numbers (`INV-001` style) with configurable prefix and next number; full or partial/staged invoices with explicit confirmation; labour and expense line items; automatic payment history and remaining balance; draft, ready, sent, partially paid, paid and overdue states; snapshot of seller, client and job so later edits never change an issued invoice.
-- **PDF invoices** — native `android.graphics.pdf` A4 documents with selectable text, navy header, green balance highlight and consistent spacing; English or Lithuanian independently of the app language; save, share, print and reopen. Colleague names and earnings are **never** included.
+- **Invoices** — built from actual completed jobs; new invoices default to English regardless of the app language, with an English or Lithuanian choice per invoice; automatic unique numbers (`INV-001` style) with configurable prefix and next number; full or partial/staged invoices with explicit confirmation; labour and expense line items; automatic payment history and remaining balance; draft, ready, sent, partially paid, paid and overdue states; snapshot of seller, client and job so later edits never change an issued invoice.
+- **PDF invoices** — native `android.graphics.pdf` A4 documents with selectable text, navy header, green balance highlight and consistent spacing; English or Lithuanian independently of the app language (new invoices start in English); save, share, print and reopen. Colleague names and earnings are **never** included.
 - **Email invoices** — generates the PDF and opens Android's email chooser pre-filled with recipient, subject, body and attachment. The invoice is not marked sent automatically; the user marks it sent manually.
 - **Settings** — business details, bank account, currency (GBP, NOK or EUR), payment terms, default rate, invoice prefix and next number, date format, payment method, expense-split preference, demo data (load and remove), automatic update checks, prerelease toggle, language and light/dark/system theme.
-- **Backup and restore** — versioned JSON backup with strict validation and transactional restore; CSV earnings report; PDF earnings report. Export and import use Android's Storage Access Framework.
+- **Backup and restore** — versioned JSON backup with strict validation and transactional restore; CSV earnings report; PDF earnings report. Export and import use Android's Storage Access Framework. The **Google Drive backup** shortcuts open the same file picker; choose Google Drive there to save or restore. Google Drive must be installed and signed in on the device. Work Log does not sign in to Google or connect to Drive directly.
 - **GitHub updates** — WorkManager periodic check, optional check at app start, manual check, release notes, download size, progress and installation status.
 
 ### Privacy and money rules
 
 - All data is stored locally in a Room database. No account, cloud sync, analytics, ads or third-party SDKs.
-- Android cloud backup is disabled for the app (`allowBackup=false`) so financial data is not copied to Google backups without the user's action. Use the built-in backup export instead.
+- Android cloud backup is disabled for the app (`allowBackup=false`) so financial data is not copied to Google backups without the user's action. Use the built-in backup export, including Google Drive through Android's file picker.
+- Work Log has no account and does not use Google Sign-In or a Google Drive SDK. A Drive backup is copied only when the user chooses Google Drive in the system file picker.
 - Money is stored as integer minor units plus its currency code; hours and percentages use `BigDecimal`. No floating-point money arithmetic is used.
 - The app never converts between currencies. Each job, payment and invoice stores its own currency. Currency can be changed only before the first job, invoice or payment exists; after that it is locked with an explanation.
 - Colleague earnings are private internal data and are excluded from invoice entities, PDFs and email templates.
@@ -317,7 +317,7 @@ Top-level structure:
 - All tables are exported with their original IDs, timestamps, currency snapshots, invoice snapshots and links.
 - Restore checks the format version, schema version, required fields, counts, enums, money/percentage ranges, worker percentages totaling 100, recomputed job totals/earnings, share allocations, invoice totals/items/payment links and foreign keys.
 - If any check fails, nothing is changed. If all checks pass, the current tables and preferences are replaced inside one Room transaction, and the backup's IDs are reused.
-- Backups are **not encrypted**. Store them securely. The file picker is used for export/restore via the Storage Access Framework.
+- Backups are **not encrypted**. Store them securely. The file picker is used for export/restore via the Storage Access Framework. Google Drive is one of the locations the picker can offer when the Google Drive app is installed and signed in.
 
 ---
 

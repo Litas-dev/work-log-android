@@ -265,8 +265,7 @@ class WorkLogViewModel(application: Application) : AndroidViewModel(application)
     suspend fun deleteInvoice(invoiceId: Long): Result<Unit> = result { repo.deleteInvoice(invoiceId) }
 
     suspend fun loadDemoData(): Result<DemoDataLoadResult> = result {
-        val languageTag = preferences.value?.languageTag ?: AppLanguage.ENGLISH.tag
-        val loaded = demoDataService.load(languageTag)
+        val loaded = demoDataService.load()
         prefsRepo.addDemoRecordKeys(loaded.keys)
         loaded
     }

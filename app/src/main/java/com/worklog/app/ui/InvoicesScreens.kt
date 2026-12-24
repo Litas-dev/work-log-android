@@ -382,7 +382,6 @@ private fun InvoiceBuilderContent(
 ) {
     val invoices by vm.invoices.collectAsStateWithLifecycle()
     val settings by vm.settings.collectAsStateWithLifecycle()
-    val preferences by vm.preferences.collectAsStateWithLifecycle()
     val extra = LocalWorkLogColors.current
     val locale = LocalConfiguration.current.locales[0]
     val context = LocalContext.current
@@ -444,7 +443,8 @@ private fun InvoiceBuilderContent(
     val today = remember { todayEpochDay() }
     var invoiceDate by rememberSaveable(job.id) { mutableStateOf(today) }
     var dueDate by rememberSaveable(job.id) { mutableStateOf(today + settings.defaultPaymentTermsDays) }
-    var languageTag by rememberSaveable(job.id) { mutableStateOf(preferences?.languageTag ?: AppLanguage.ENGLISH.tag) }
+    // New invoices start in English regardless of the app language. The user can change this per invoice.
+    var languageTag by rememberSaveable(job.id) { mutableStateOf(AppLanguage.ENGLISH.tag) }
     var amountText by rememberSaveable(job.id) { mutableStateOf(moneyToInput(remaining)) }
     var notes by rememberSaveable(job.id) { mutableStateOf("") }
     var instructions by rememberSaveable(job.id) { mutableStateOf(settings.paymentInstructions) }

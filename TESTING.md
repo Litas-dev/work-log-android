@@ -1,25 +1,24 @@
 # Testing and release status
 
-## Current status: v1.0.2 is a pre-release and NOT acceptance-ready
+## Current status: v1.0.3 is a pre-release and NOT acceptance-ready
 
-The [v1.0.2 GitHub Release](https://github.com/Litas-dev/work-log-android/releases/tag/v1.0.2) is marked **pre-release** and replaces the superseded v1.0.1 and v1.0.0 pre-releases. It adds the Byts2 Ltd credit in Settings → About (English and Lithuanian) and keeps the v1.0.1 fixes, versionCode 3. Real-device acceptance checks are still pending, so 1.0.2 is also not yet the accepted production build.
+The v1.0.3 GitHub Release is marked **pre-release** and replaces the superseded v1.0.2, v1.0.1 and v1.0.0 pre-releases. It adds Settings → Demo data (load and remove), the bottom-navigation fix, Google Drive backup shortcuts through Android's file picker, English as the default language for new and demo invoices, and the Byts2 Ltd credit in Settings → About (versionCode 4). Real-device acceptance checks are still pending, so 1.0.3 is not yet the accepted production build.
 
-Verified v1.0.2 release asset: `work-log-1.0.2.apk`, 11,211,704 bytes, SHA-256 `982e5f074357fd76567b795a6d97ca7531ecff62a47b0258ad8ad008d85cfb04` (matches the `.sha256` asset and release digest), package `com.worklog.app`, versionCode `3`, versionName `1.0.2`, signing certificate SHA-256 `9f0c5cc56fbbf21bc1d3e32cb54bff88ff9d998dc7c1e6ff5f3040470682dabb`. The release was built and published by the tag-driven workflow ([run 51370255033](https://github.com/Litas-dev/work-log-android/actions/runs/51370255033), attempt 2).
+The v1.0.3 release run and APK facts are added after the tag workflow finishes.
 
 What has actually been verified on the current source:
 
-- **66 JVM/Robolectric unit tests: pass** (`:app:testDebugUnitTest`), including demo data load/remove tests.
-- **10 instrumented tests: pass on an Android 14 (API 34, `google_apis`, x86_64) emulator**, including a full Compose UI journey, demo data load/removal plus bottom-tab navigation regression test, real SQLite close/reopen, v1→v2 migration, native PDF rendering/text extraction, backup/restore, email/share/print intents, and a live GitHub Release check + APK download/verification.
-- **Signed release build: compiles and is signed with the expected Work Log certificate** (`9f0c5cc56fbbf21bc1d3e32cb54bff88ff9d998dc7c1e6ff5f3040470682dabb`).
-- **GitHub Actions CI: green** — run [51391078744](https://github.com/Litas-dev/work-log-android/actions/runs/51391078744) on commit `db9847882e14efb93dea43a20264f506b7da862e` (after the demo data and navigation fix) passed both jobs: 66 JVM/Robolectric unit tests (0 failures/errors/skipped, including resource parity) and 10 instrumented tests (`OK (10 tests)`) on the API 34 emulator. Both job artifacts were downloaded and inspected to confirm the counts. The live GitHub update test checked the published v1.0.2 pre-release, downloaded its real APK, verified its checksum, package, versionName and signing certificate, and rejected the debug package.
+- **66 JVM/Robolectric unit tests: pass locally** (`:app:testDebugUnitTest`), including demo data load/remove tests with English demo invoices and resource parity.
+- **10 instrumented tests: the v1.0.3 release workflow runs them on an Android 14 (API 34, `google_apis`, x86_64) emulator before publishing.** The last green run on the earlier source was [51391078744](https://github.com/Litas-dev/work-log-android/actions/runs/51391078744) (`OK (10 tests)`).
+- **Signed release build: the v1.0.3 tag workflow builds, verifies and publishes it after the unit and emulator tests pass.**
 
-What has **not** been verified, and therefore blocks declaring 1.0.2 ready:
+What has **not** been verified, and therefore blocks declaring 1.0.3 ready:
 
 - Real physical Android device testing (only an API 34 emulator was used).
 - Real email app chooser and actual delivery (only intent resolution and attachment bytes were verified).
 - System print dialog and printed output (only `PrintDocumentAdapter` output bytes were verified).
 - Android package installer confirmation screen and a full in-app update from an installed older release to a newer release (only installer intent resolution, FileProvider readability and APK verification were verified).
-- Storage Access Framework document picker flows for backup export/restore, PDF saving and CSV/PDF report export (the underlying services/exports are tested; the system picker UI is not automated).
+- Storage Access Framework document picker flows for backup export/restore, PDF saving and CSV/PDF report export, including choosing Google Drive in the picker (the underlying services/exports are tested; the system picker UI and Google Drive account are not automated).
 - Visual/accessibility review on real devices: small screens, landscape, large font sizes, long Lithuanian labels and dark theme.
 
 ## Automated tests
@@ -96,7 +95,8 @@ Legend: **Tested** = verified by an automated test at the stated level; **Partia
 | --- | --- | --- | --- |
 | Money arithmetic, splits, payment/invoice status rules | Yes | **Tested** (JVM unit tests) | No device dependency |
 | Room schema, DAO workflows, v1→v2 migration, SQLite persistence | Yes | **Tested** (JVM Robolectric + instrumented on emulator) | Not tested on physical device |
-| Backup/restore validation and transactional replace | Yes | **Tested** (JVM + instrumented round trip/tamper/version rejection) | SAF picker UI flow not verified |
+| Backup/restore validation and transactional replace | Yes | **Tested** (JVM + instrumented round trip/tamper/version rejection) | SAF picker UI flow and Google Drive save/restore not verified |
+| Save to / restore from Google Drive (via Android file picker) | Yes | **Partial** (same backup service and SAF launchers are tested; Drive picker flow not automated) | Real Google Drive account and cross-device restore not verified |
 | Jobs, clients, colleagues, earnings, payments UI | Yes | **Tested** (Compose E2E journey on API 34 emulator) | Not tested on physical device; layout/accessibility not reviewed |
 | Invoice creation, numbering, snapshots, statuses, privacy | Yes | **Tested** (JVM + UI E2E + PDF privacy assertions) | Not tested on physical device |
 | Native A4 PDF invoice, EN/LT text, selectable text, multi-page, diacritics | Yes | **Tested** (PDFBox text extraction + `PdfRenderer` on emulator) | Not visually reviewed on physical device or paper |
@@ -112,9 +112,9 @@ Legend: **Tested** = verified by an automated test at the stated level; **Partia
 | Release signing, checksum, tag-driven release workflow | Yes | **Tested** (tag `v1.0.2` run [51370255033](https://github.com/Litas-dev/work-log-android/actions/runs/51370255033) passed unit + emulator tests, built and signed the APK, verified signature, uploaded APK + SHA-256; downloaded asset SHA-256, package, versionCode 3/versionName 1.0.2 and certificate verified) | Signed release not installed/tested on a physical device yet |
 | Tag-driven releases gated by emulator tests | Yes | **Tested** (v1.0.2 release job ran only after the Unit and emulator tests reusable workflow passed) | No physical-device update-install test yet |
 
-## Manual device checklist (required before promoting 1.0.2)
+## Manual device checklist (required before promoting 1.0.3)
 
-These items still need a real Android phone (ideally API 26/29/34+) and are the reason 1.0.2 remains a pre-release.
+These items still need a real Android phone (ideally API 26/29/34+) and are the reason 1.0.3 remains a pre-release.
 
 ### Install and offline use
 
@@ -126,7 +126,7 @@ These items still need a real Android phone (ideally API 26/29/34+) and are the 
 
 1. Complete onboarding in English, switch to Lietuvių in Settings; confirm every tab, dialog, validation message, empty state and button updates without clipped text.
 2. Check long Lithuanian labels on a small phone, in landscape and with large font sizes.
-3. Create an invoice in English while the app is Lithuanian, and one in Lithuanian while the app is English; confirm PDF text and email subject/body follow the invoice language.
+3. With the app in Lithuanian, start a new invoice and confirm the invoice language defaults to English. Create an invoice in English while the app is Lithuanian, and one in Lithuanian while the app is English; confirm PDF text and email subject/body follow the invoice language.
 4. Confirm Lithuanian characters (ą, č, ę, ė, į, š, ų, ū, ž) render in UI, PDF and email. (PDF and email strings are already verified on the emulator.)
 
 ### Jobs, clients, colleagues, payments
@@ -151,9 +151,10 @@ These items still need a real Android phone (ideally API 26/29/34+) and are the 
 ### Backup and restore
 
 1. Export a backup to a chosen folder using the system file picker.
-2. Change or add records, restore the backup; confirm the warning appears first and data returns exactly.
-3. Try opening a non-backup or truncated file; confirm it is rejected without changing data.
-4. Export CSV and PDF earnings reports through the system picker and open them in external apps.
+2. Tap **Save to Google Drive**, choose Google Drive in the Android file picker, and confirm the backup file appears in Drive.
+3. Change or add records, then tap **Restore from Google Drive**, choose that file and confirm the warning appears first and data returns exactly. Repeat on a second device signed in to the same Google account.
+4. Try opening a non-backup or truncated file; confirm it is rejected without changing data.
+5. Export CSV and PDF earnings reports through the system picker and open them in external apps.
 
 ### GitHub updates
 

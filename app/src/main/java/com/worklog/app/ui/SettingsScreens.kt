@@ -695,6 +695,29 @@ fun BackupScreen(
         ) {
             InfoBanner(text = stringResource(R.string.backup_intro))
             SectionCard {
+                Text(stringResource(R.string.backup_drive_title), style = MaterialTheme.typography.titleMedium)
+                Spacer(Modifier.height(6.dp))
+                Text(
+                    text = stringResource(R.string.backup_drive_desc),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = extra.secondaryText,
+                )
+                Spacer(Modifier.height(12.dp))
+                PrimaryButton(
+                    text = stringResource(R.string.backup_drive_save_button),
+                    onClick = { exportLauncher.launch(vm.backupFileName()) },
+                    enabled = !busy,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                Spacer(Modifier.height(8.dp))
+                SecondaryButton(
+                    text = stringResource(R.string.backup_drive_restore_button),
+                    onClick = { showRestoreConfirm = true },
+                    enabled = !busy,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            }
+            SectionCard {
                 Text(stringResource(R.string.backup_export_title), style = MaterialTheme.typography.titleMedium)
                 Spacer(Modifier.height(6.dp))
                 Text(

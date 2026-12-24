@@ -50,7 +50,7 @@ data class DemoDataRemoval(
  */
 class DemoDataService(private val repo: WorkLogRepository) {
 
-    suspend fun load(languageTag: String): DemoDataLoadResult {
+    suspend fun load(): DemoDataLoadResult {
         repo.initialize()
         val keys = mutableSetOf<String>()
 
@@ -135,7 +135,6 @@ class DemoDataService(private val repo: WorkLogRepository) {
         keys += "client:$officeId"
 
         val today = LocalDate.now().toEpochDay()
-        val language = AppLanguage.fromTag(languageTag)
 
         // Completed job with a colleague split: 6 h x 28.00 + 12.00 expenses = 180.00.
         val cleanJobId = repo.saveJob(
@@ -175,7 +174,7 @@ class DemoDataService(private val repo: WorkLogRepository) {
                 jobId = cleanJobId,
                 invoiceDate = today - 2,
                 dueDate = today + settings.defaultPaymentTermsDays.coerceAtLeast(1),
-                language = language,
+                language = AppLanguage.ENGLISH,
                 billingAmountMinor = 18_000,
                 notes = "Demo invoice – thank you for your business.",
                 paymentInstructions = "Demo: bank transfer, reference your invoice number.",
@@ -208,7 +207,7 @@ class DemoDataService(private val repo: WorkLogRepository) {
                 jobId = windowsJobId,
                 invoiceDate = today - 5,
                 dueDate = today + settings.defaultPaymentTermsDays.coerceAtLeast(1),
-                language = language,
+                language = AppLanguage.ENGLISH,
                 billingAmountMinor = 9000,
                 notes = "Demo invoice – paid in full.",
                 paymentInstructions = "Demo: bank transfer, reference your invoice number.",
