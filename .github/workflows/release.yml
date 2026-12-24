@@ -54,7 +54,7 @@ jobs:
       - name: Check tag matches app versionName
         run: |
           VERSION="${GITHUB_REF_NAME#v}"
-          GRADLE_VERSION="$(grep -E '^[[:space:]]*versionName = ' app/build.gradle.kts | head -n 1 | sed -E 's/.*"([^"]+)".*/\1/')"
+          GRADLE_VERSION="$(grep -E '^[[:space:]]*versionName = ' app/build.gradle.kts | head -n 1 | sed -E 's/.*\"([^\"]+)\".*/\\1/')"
           echo "Tag version: $VERSION, app versionName: $GRADLE_VERSION"
           if [ "$VERSION" != "$GRADLE_VERSION" ]; then
             echo "::error::Tag ${GITHUB_REF_NAME} does not match versionName ${GRADLE_VERSION} in app/build.gradle.kts"
@@ -143,6 +143,7 @@ jobs:
           - Complete English and Lithuanian interface.
           - Jobs, clients, colleagues, earnings splits, partial payments and outstanding balances.
           - Native A4 PDF invoices in English or Lithuanian, with email, share, print and save. New invoices default to English; Lithuanian remains available per invoice.
+          - Additional expenses invoice lines now show quantity 1 and the expense amount in the QTY / HRS and RATE columns.
           - Versioned JSON backup and restore, including Google Drive save/restore shortcuts through Android's file picker, plus CSV/PDF earnings reports.
           - Settings → Demo data: load sample records, then remove them again without deleting real records.
           - Bottom navigation reliably opens the selected tab after longer job or invoice flows.
