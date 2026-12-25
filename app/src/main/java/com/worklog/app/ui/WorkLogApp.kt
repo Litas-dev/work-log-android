@@ -158,7 +158,7 @@ private fun OnboardingScreen(onSelect: (String) -> Unit) {
                 Icon(
                     painter = painterResource(R.drawable.ic_work),
                     contentDescription = null,
-                    tint = extra.accent,
+                    tint = extra.heroAccent,
                     modifier = Modifier.padding(20.dp).size(40.dp),
                 )
             }
@@ -588,13 +588,13 @@ private fun AppBottomBar(currentRoute: String?, onNavigate: (String) -> Unit) {
                         maxLines = 1,
                         softWrap = false,
                         overflow = TextOverflow.Ellipsis,
-                        style = MaterialTheme.typography.labelSmall.copy(fontSize = 12.sp, fontWeight = FontWeight.Medium),
+                        style = MaterialTheme.typography.labelSmall.copy(fontSize = 12.sp, fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium),
                     )
                 },
                 colors = NavigationBarItemDefaults.colors(
-                    selectedIconColor = extra.onAccent,
+                    selectedIconColor = extra.onBrandSoft,
                     selectedTextColor = MaterialTheme.colorScheme.onSurface,
-                    indicatorColor = extra.accent,
+                    indicatorColor = extra.brandSoft,
                     unselectedIconColor = extra.secondaryText,
                     unselectedTextColor = extra.secondaryText,
                 ),
