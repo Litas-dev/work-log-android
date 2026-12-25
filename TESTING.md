@@ -1,10 +1,16 @@
 # Testing and release status
 
-## Current status: v1.1.0 is a pre-release and NOT acceptance-ready
+## Current status: v1.1.1 is a pre-release and NOT acceptance-ready
 
 The v1.0.5 GitHub Release is marked **pre-release** and replaces the superseded v1.0.4, v1.0.3, v1.0.2, v1.0.1 and v1.0.0 pre-releases. It is a simple-mode UI update: a shorter dashboard, a shorter job form (new jobs default to Completed; the split shows only when colleagues exist; Add client inside the form), fewer payment and invoice fields under "More options", invoice filters All / Unpaid / Paid, new invoices start in the app language, advanced settings folded away, plain words, and one Delete button on job details. It includes all v1.0.4 changes (the additional expenses invoice fix and the Byts2 Ltd credit) (versionCode 6). Real-device acceptance checks are still pending, so 1.0.5 is not yet the accepted production build.
 
 Verified v1.0.5 release asset: `work-log-1.0.5.apk`, 11,255,676 bytes, SHA-256 `b358b923fe31c2ef4201991ca414d2999613a502e78683adb2eff9d30d939c0f` (matches the `.sha256` asset and release digest), package `com.worklog.app`, versionCode `6`, versionName `1.0.5`, signing certificate SHA-256 `9f0c5cc56fbbf21bc1d3e32cb54bff88ff9d998dc7c1e6ff5f3040470682dabb`. The release was built and published by the tag-driven workflow ([run 51580650356](https://github.com/Litas-dev/work-log-android/actions/runs/51580650356)) on 2026-12-24; the downloaded APK was checked with `apksigner` and `aapt`.
+
+### v1.1.1 (look only)
+
+v1.1.1 changes colours, shadows, number style, the Home header and the app icon. It does not change data or logic. The same automated checks must pass before the tag is published. Light and dark mode were checked on the emulator by eye.
+
+Verified v1.1.0 release asset: `work-log-1.1.0.apk`, 11,455,931 bytes, SHA-256 `d8f193de93878c75adc44bdd38493001416cbb2d1c0f9a1f5fbac8243f62b8a0`, package `com.worklog.app`, versionCode `7`, signing certificate SHA-256 `9f0c5cc56fbbf21bc1d3e32cb54bff88ff9d998dc7c1e6ff5f3040470682dabb`. An update from 1.0.5 to 1.1.0 on the emulator kept all demo data.
 
 ### v1.1.0 source checks
 
