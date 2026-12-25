@@ -143,7 +143,12 @@ jobs:
           - Complete English and Lithuanian interface.
           - Jobs, clients, colleagues, earnings splits, partial payments and outstanding balances.
           - Native A4 PDF invoices in English or Lithuanian, with email, share, print and save. New invoices start in the app language; the language can be changed per invoice.
-          - Simpler screens for everyday use: a short dashboard, a shorter job form, fewer payment and invoice fields, and advanced settings folded away.
+          - New, clearer look with larger text and buttons.
+          - The Home screen shows how much clients owe you and what to do next: late payments, invoices to send, unpaid jobs.
+          - Faster job entry: Today and Yesterday buttons, one-tap hours, the usual rate, and earlier jobs for the same client. The total and Save button stay in view.
+          - Payments start with the amount that is left to pay. The job list can show only unpaid jobs.
+          - Optional reminders for invoices that are late or due soon.
+          - Optional team work: share jobs and hours with colleagues. This needs your own team server; see the README.
           - Additional expenses invoice lines now show quantity 1 and the expense amount in the QTY / HRS and RATE columns.
           - Versioned JSON backup and restore, including Google Drive save/restore shortcuts through Android's file picker, plus CSV/PDF earnings reports.
           - Settings → Demo data: load sample records, then remove them again without deleting real records.

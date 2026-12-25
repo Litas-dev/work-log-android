@@ -2,6 +2,35 @@
 
 All notable changes to Work Log are recorded here. Versions follow semantic versioning and GitHub release tags use the `vX.Y.Z` format.
 
+## v1.1.0 - 2026-12-25 (pre-release)
+
+Version code 7. Easier for ordinary users, with a new look. Existing data stays: the database upgrades itself from version 2 to 3. Published by the tag-driven release workflow as a pre-release until the manual physical-device checklist in `TESTING.md` passes.
+
+### Added
+
+- Home: a "What to do next" list. It shows late invoices first, then invoices to send, unpaid jobs, jobs that need to be finished, and missing business details. A tap opens the right record.
+- Home: one large figure for everything clients still owe, for all dates. An "Add job" button on Home.
+- Job form: Today and Yesterday buttons, one-tap hours, and "Same as before" suggestions from earlier jobs for the same client. The rate comes from the client, then the client's latest job, then the default rate. A single client is chosen automatically.
+- Jobs: a "Not paid" filter.
+- Optional reminders for invoices that are late or due within three days.
+- Optional team work with a self-hosted server (see README).
+
+### Changed
+
+- New look: light top bars with large titles, larger text and buttons, clearer icons, client initials on job cards.
+- Job form: the total and Save button stay in view above the keyboard. Address, status and notes are under "More options".
+- Job details: "Add payment" and "Create invoice" are at the top. The split shows only for shared jobs.
+- Payments start with the amount that is left to pay.
+- Invoices: "Email invoice" is the main button when an invoice is ready.
+- Settings: Clients, Colleagues, Earnings, Team, Backup and Updates are at the top.
+
+### Fixed
+
+- "Add my first job" now opens the job form, not the job list.
+- The rate of a client was ignored when a default rate was set.
+- Status bar icons were hard to see on the dark top bar.
+- Team sync: an edit made during a sync could be replaced by a colleague's change. Leaving a team during a refresh could bring the old session back.
+
 ## v1.0.5 - 2026-12-24 (pre-release)
 
 Version code 6. Simple-mode UI update to make the app easier for ordinary users. Published by the tag-driven release workflow ([run 51580650356](https://github.com/Litas-dev/work-log-android/actions/runs/51580650356)) as a pre-release until the manual physical-device checklist in `TESTING.md` passes. Includes all v1.0.4 changes.

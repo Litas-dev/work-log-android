@@ -58,6 +58,9 @@ jobs:
             done
           done
 
+      - name: Run team server tests
+        run: node --test server/test/server.test.mjs
+
       - name: Run unit tests
         run: |
           set +e
@@ -142,6 +145,7 @@ jobs:
           emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim -camera-back none -camera-front none -dns-server 8.8.8.8
           # The action runs each non-comment line as its own shell command.
           script: |
+            nohup node server/src/server.mjs --host 127.0.0.1 --port 8787 --data "$RUNNER_TEMP/team-state.json" > team-server.log 2>&1 &
             ./gradlew --no-daemon :app:installDebug :app:installDebugAndroidTest
             adb shell appops set com.worklog.app.debug REQUEST_INSTALL_PACKAGES allow
             adb shell am instrument -w -r com.worklog.app.debug.test/androidx.test.runner.AndroidJUnitRunner > instrumented-tests.log 2>&1 || true
