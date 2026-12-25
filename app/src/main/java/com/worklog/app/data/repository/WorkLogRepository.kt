@@ -32,6 +32,14 @@ import kotlinx.coroutines.flow.map
 import java.math.BigDecimal
 import java.time.LocalDate
 
+data class InvoicePaymentReminder(
+    val invoice: InvoiceEntity,
+    val balanceMinor: Long,
+    val daysUntilDue: Long,
+)
+
+private const val REMINDER_DAYS_BEFORE = 3
+
 /**
  * Single offline source of truth. All multi-row financial operations run in Room transactions
  * so a failure can never leave a job, invoice and payment in a half-written state.
@@ -599,6 +607,29 @@ class WorkLogRepository(val database: WorkLogDatabase) {
                 todayEpochDay = LocalDate.now().toEpochDay(),
             ),
         )
+    }
+
+    /**
+     * Unpaid, issued invoices that are overdue or due within [daysBefore] days.
+     * Drafts and fully paid invoices are skipped.
+     */
+    suspend fun invoicesNeedingPaymentReminder(
+        todayEpochDay: Long,
+        daysBefore: Int = REMINDER_DAYS_BEFORE,
+    ): List<InvoicePaymentReminder> {
+        val invoices = dao.getAllInvoices()
+        val paidByInvoice = dao.getAllPayments()
+            .filter { it.invoiceId != null }
+            .groupBy { it.invoiceId!! }
+            .mapValues { (_, rows) -> rows.sumOf { it.amountMinor } }
+        return invoices.mapNotNull { invoice ->
+            if (invoice.baseStatus == InvoiceBaseStatus.DRAFT.name) return@mapNotNull null
+            val balance = (invoice.totalMinor - (paidByInvoice[invoice.id] ?: 0L)).coerceAtLeast(0L)
+            if (balance <= 0L) return@mapNotNull null
+            val daysUntilDue = invoice.dueDate - todayEpochDay
+            if (daysUntilDue > daysBefore) return@mapNotNull null
+            InvoicePaymentReminder(invoice = invoice, balanceMinor = balance, daysUntilDue = daysUntilDue)
+        }.sortedWith(compareBy<InvoicePaymentReminder> { it.daysUntilDue }.thenBy { it.invoice.id })
     }
 
     // ---------------------------------------------------------------------
