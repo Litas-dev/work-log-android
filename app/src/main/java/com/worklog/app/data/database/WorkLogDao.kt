@@ -247,4 +247,47 @@ interface WorkLogDao {
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun restorePayments(items: List<PaymentEntity>)
+
+    // ---- Shared team data (kept separate from private records) ----
+    @Query("SELECT * FROM team_jobs WHERE teamId = :teamId AND deleted = 0 ORDER BY workDate DESC, updatedAt DESC")
+    fun observeTeamJobs(teamId: String): Flow<List<TeamJobEntity>>
+
+    @Query("SELECT * FROM team_work_entries WHERE teamId = :teamId AND deleted = 0 ORDER BY workDate DESC, updatedAt DESC")
+    fun observeTeamEntries(teamId: String): Flow<List<TeamWorkEntryEntity>>
+
+    @Query("SELECT * FROM team_jobs WHERE teamId = :teamId")
+    suspend fun getAllTeamJobs(teamId: String): List<TeamJobEntity>
+
+    @Query("SELECT * FROM team_work_entries WHERE teamId = :teamId")
+    suspend fun getAllTeamEntries(teamId: String): List<TeamWorkEntryEntity>
+
+    @Query("SELECT * FROM team_jobs WHERE teamId = :teamId AND dirty = 1")
+    suspend fun getDirtyTeamJobs(teamId: String): List<TeamJobEntity>
+
+    @Query("SELECT * FROM team_work_entries WHERE teamId = :teamId AND dirty = 1")
+    suspend fun getDirtyTeamEntries(teamId: String): List<TeamWorkEntryEntity>
+
+    @Query("SELECT * FROM team_jobs WHERE id = :id AND teamId = :teamId")
+    suspend fun getTeamJob(id: String, teamId: String): TeamJobEntity?
+
+    @Query("SELECT * FROM team_work_entries WHERE id = :id AND teamId = :teamId")
+    suspend fun getTeamEntry(id: String, teamId: String): TeamWorkEntryEntity?
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertTeamJobs(rows: List<TeamJobEntity>)
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertTeamEntries(rows: List<TeamWorkEntryEntity>)
+
+    @Query("DELETE FROM team_jobs WHERE teamId = :teamId")
+    suspend fun clearTeamJobs(teamId: String)
+
+    @Query("DELETE FROM team_work_entries WHERE teamId = :teamId")
+    suspend fun clearTeamEntries(teamId: String)
+
+    @Query("DELETE FROM team_jobs")
+    suspend fun clearAllTeamJobs()
+
+    @Query("DELETE FROM team_work_entries")
+    suspend fun clearAllTeamEntries()
 }

@@ -22,6 +22,7 @@ import com.worklog.app.data.database.PaymentEntity
 import com.worklog.app.domain.model.DateFormatOption
 import com.worklog.app.domain.model.JobItem
 import com.worklog.app.domain.model.JobStatus
+import com.worklog.app.domain.model.PaymentStatus
 import com.worklog.app.domain.model.asJobStatus
 import com.worklog.app.localisation.formatDate
 import com.worklog.app.localisation.formatMoney
@@ -40,7 +41,9 @@ fun JobSummaryCard(
     val extra = LocalWorkLogColors.current
     val job = item.job
     SectionCard(modifier = modifier, onClick = onClick) {
-        Row(verticalAlignment = Alignment.Top, modifier = Modifier.fillMaxWidth()) {
+        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
+            InitialAvatar(item.client?.name.orEmpty())
+            Spacer(Modifier.width(12.dp))
             Column(modifier = Modifier.weight(1f)) {
                 Text(
                     text = item.client?.name ?: stringResource(R.string.common_no_client),
@@ -57,8 +60,11 @@ fun JobSummaryCard(
                     overflow = TextOverflow.Ellipsis,
                 )
             }
-            Spacer(Modifier.width(8.dp))
-            JobStatusBadge(job.status.asJobStatus())
+            // Finished is the normal case, so only show a status that differs from it.
+            if (job.status != JobStatus.COMPLETED.name) {
+                Spacer(Modifier.width(8.dp))
+                JobStatusBadge(job.status.asJobStatus())
+            }
         }
         Spacer(Modifier.height(10.dp))
         Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
@@ -68,6 +74,17 @@ fun JobSummaryCard(
                 fontWeight = FontWeight.Bold,
                 modifier = Modifier.weight(1f),
             )
+            if (item.paymentSummary.status == PaymentStatus.PARTIALLY_PAID && job.status == JobStatus.COMPLETED.name) {
+                Text(
+                    text = stringResource(
+                        R.string.jobs_left_to_pay,
+                        formatMoney(item.paymentSummary.outstandingMinor, job.currency, locale),
+                    ),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = extra.secondaryText,
+                    modifier = Modifier.padding(end = 8.dp),
+                )
+            }
             if (job.status == JobStatus.COMPLETED.name) {
                 PaymentStatusBadge(item.paymentSummary.status)
             }

@@ -1,21 +1,21 @@
 # Work Log
 
-Offline-first Android app for self-employed workers, independent contractors, tradespeople and small teams. Record completed jobs, split earnings with colleagues, track partial and full payments, issue professional PDF invoices, and receive signed updates directly from GitHub Releases — with no Google Play account, no registration, no ads and no tracking.
+Offline-first Android app for self-employed workers, independent contractors, tradespeople and small teams. Record completed jobs, split earnings with colleagues, track partial and full payments, issue professional PDF invoices, and receive signed updates directly from GitHub Releases — with no Google Play account, no ads and no tracking. Team sharing is optional and uses your own small server.
 
 **Repository:** https://github.com/Litas-dev/work-log-android  
 **Latest release:** https://github.com/Litas-dev/work-log-android/releases/latest
 
-Version 1.0.5 · Android 8.0+ (API 26) · English and Lithuanian
+Version 1.1.0 · Android 8.0+ (API 26) · English and Lithuanian
 
-> **Release status: pre-release, not acceptance-ready.** Automated tests pass in the v1.0.5 release workflow (66 JVM/Robolectric tests and 10 instrumented tests on an Android 14 emulator, [run 51580650356](https://github.com/Litas-dev/work-log-android/actions/runs/51580650356)), but real-device acceptance checks are still pending. The current v1.0.5 pre-release is a simple-mode UI update: a shorter dashboard, a shorter job form, fewer payment and invoice fields, simpler invoice filters, plain words, and advanced settings folded away. It includes all v1.0.4 changes (the additional expenses invoice fix and the Byts2 Ltd credit); v1.0.4 and older pre-releases are superseded. See [TESTING.md](TESTING.md) for the verified / partial / not-verified matrix and the required manual device checklist.
+> **Release status: pre-release, not acceptance-ready.** v1.1.0 is the current pre-release: an easier Home screen with next steps, faster job entry, a new look and optional team work. The release workflow runs all automated tests before it publishes the signed APK, but real-device acceptance checks are still pending. See [TESTING.md](TESTING.md) and [CHANGELOG.md](CHANGELOG.md).
 
 ---
 
 ## Download and install (users)
 
-1. Open [Releases](https://github.com/Litas-dev/work-log-android/releases) on your Android phone. The current v1.0.5 item is a pre-release; do not treat it as the accepted production build.
-2. Download `work-log-1.0.5.apk` (testers/pre-release only).
-3. Optionally verify the file against the `SHA-256` value in the release notes or the `work-log-1.0.5.apk.sha256` asset.
+1. Open [Releases](https://github.com/Litas-dev/work-log-android/releases) on your Android phone. The current v1.1.0 item is a pre-release; do not treat it as the accepted production build.
+2. Download `work-log-1.1.0.apk` (testers/pre-release only).
+3. Optionally verify the file against the `SHA-256` value in the release notes or the `work-log-1.1.0.apk.sha256` asset.
 4. Open the downloaded APK. Android will ask you to allow installing apps from your browser or file manager the first time. Allow it for that app, then confirm the installation.
 5. Open **Work Log**, choose **English** or **Lietuvių**, and start adding clients and jobs.
 
@@ -35,7 +35,7 @@ Android may ask you to allow **Install unknown apps** for Work Log. This is Andr
 
 **Important:** every release is signed with the same private key. Keep using the same keystore for all future versions. A new key would make Android reject the update as a different app.
 
-v1.0.5 pre-release facts (not the final accepted build):
+Earlier v1.0.5 pre-release facts:
 
 - Status: **pre-release** on GitHub Releases until the manual device checklist in [TESTING.md](TESTING.md) passes.
 - Includes all v1.0.4 changes: additional expenses show quantity 1 and the expense amount in the QTY / HRS and RATE columns, Settings → Demo data, the bottom-navigation fix, Google Drive backup shortcuts, and the Byts2 Ltd credit.
@@ -50,10 +50,11 @@ v1.0.5 pre-release facts (not the final accepted build):
 
 ## Features
 
-- **Dashboard** — three main figures: outstanding amount, my earnings and unpaid invoice count. "Show more figures" opens completed jobs, job value, payments received and (only when colleagues exist) colleagues' earnings. Filter by today, this week, this month, this year, all time or a custom range. Tap figures to open the matching list.
-- **Jobs** — create, edit, duplicate, view and delete jobs; new jobs start as Completed (status can be changed to scheduled, in progress or cancelled); hours, hourly rate, expenses and optional notes; automatic total preview; "Add client" inside the job form; the earnings split appears only when colleagues exist, with live validation that percentages total exactly 100%; "Also split the expenses" shows with two or more workers; block deletion when payments or invoices exist.
+- **Home** — the amount clients still owe you, and "What to do next": late invoices, invoices to send, unpaid jobs, jobs to finish and missing business details. Your figures show earnings, payments received and unpaid invoices for today, this week, this month, this year or a custom range. Tap anything to open it.
+- **Jobs** — quick entry with Today/Yesterday, one-tap hours, the usual rate and suggestions from earlier jobs for the same client; a "Not paid" filter; create, edit, duplicate, view and delete jobs; new jobs start as Completed (status can be changed to scheduled, in progress or cancelled); hours, hourly rate, expenses and optional notes; automatic total preview; "Add client" inside the job form; the earnings split appears only when colleagues exist, with live validation that percentages total exactly 100%; "Also split the expenses" shows with two or more workers; block deletion when payments or invoices exist.
 - **Clients** — full contact and billing details, optional default hourly rate, search, archive/restore, job history, invoices, completed job count, total value and outstanding balance. Clients with financial records cannot be deleted, only archived.
 - **Colleagues** — separate worker database with contact, default share and notes; archive/restore; earnings history, monthly earnings and completed job shares. Historical earnings are stored snapshots and never change when a colleague's name or default share is edited.
+- **Team work (optional)** — create a team or join one with an invite code. Members share jobs and each member adds their own hours and expenses. The job card shows the combined hours and expenses and who added each entry. Shared data is separate from private jobs, payments and invoices. The server keeps each team apart and tokens are revoked when a member is removed. Changes save offline and sync in the background, when the Team screen is open, and on **Sync now**.
 - **Payments** — separate dated transaction per payment; the invoice is picked automatically when the job has one; bank transfer, cash, card or other; reference and notes under "More options"; unpaid, partially paid, fully paid and overpaid states with credit shown; duplicate-payment warning; edit/delete with automatic recalculation.
 - **Earnings overview** — totals for generated value, my share and colleagues' share, broken down by worker, client, month and job; private to the app; CSV and PDF report export.
 - **Invoices** — built from actual completed jobs; new invoices start in the app language, with an English or Lithuanian choice per invoice under "More options"; the list filters are All, Unpaid and Paid; automatic unique numbers (`INV-001` style) with configurable prefix and next number; full or partial/staged invoices with explicit confirmation; labour and expense line items; automatic payment history and remaining balance; draft, ready, sent, partially paid, paid and overdue states; snapshot of seller, client and job so later edits never change an issued invoice.
@@ -65,7 +66,7 @@ v1.0.5 pre-release facts (not the final accepted build):
 
 ### Privacy and money rules
 
-- All data is stored locally in a Room database. No account, cloud sync, analytics, ads or third-party SDKs.
+- Private data is stored locally in a Room database. No analytics, ads or third-party SDKs. Shared team jobs and work entries sync only after you create or join a team, and only to the team server address you enter. Team data is not part of the JSON backup.
 - Android cloud backup is disabled for the app (`allowBackup=false`) so financial data is not copied to Google backups without the user's action. Use the built-in backup export, including Google Drive through Android's file picker.
 - Work Log has no account and does not use Google Sign-In or a Google Drive SDK. A Drive backup is copied only when the user chooses Google Drive in the system file picker.
 - Money is stored as integer minor units plus its currency code; hours and percentages use `BigDecimal`. No floating-point money arithmetic is used.
@@ -79,14 +80,14 @@ v1.0.5 pre-release facts (not the final accepted build):
 - **Language:** Kotlin 2.2.21
 - **UI:** Jetpack Compose, Material 3, custom navy/green theme, Compose BOM 2025.12.01, Navigation Compose
 - **Architecture:** MVVM with a single app-scoped `WorkLogViewModel`, Repository pattern, clean separation of domain/data/UI
-- **Database:** Room 2.8.3 (schema v2, exported schema, `MIGRATION_1_2`, seed callback, foreign keys, transactions)
+- **Database:** Room 2.8.3 (schema v3, exported schema, `MIGRATION_1_2`, `MIGRATION_2_3`, seed callback, foreign keys, transactions). v3 adds phone-local shared team tables.
 - **Async:** Kotlin Coroutines and Flow
 - **Preferences:** DataStore Preferences
 - **Background work:** WorkManager 2.11.0
 - **PDF:** Native `android.graphics.pdf.PdfDocument` (no third-party PDF library)
 - **JSON:** kotlinx.serialization
 - **Build:** AGP 8.13.2, Gradle 8.13, JDK 17, compileSdk/targetSdk 36, minSdk 26
-- **Tests:** JUnit 4, Robolectric 4.16.1, Room testing, coroutines-test; AndroidX Test + Compose UI Test + PDFBox-Android for instrumented emulator tests
+- **Tests:** JUnit 4, Robolectric 4.16.1, Room testing, coroutines-test; Node.js built-in test runner for the team server; AndroidX Test + Compose UI Test + PDFBox-Android for instrumented emulator tests
 
 ### Project layout
 
@@ -98,6 +99,7 @@ app/src/main/java/com/worklog/app/
 ├── data/
 │   ├── database/                Room entities, DAO, database, migration/seeding
 │   └── repository/              Repository, inputs, DataStore preferences
+├── team/                        Team API client, offline-first repository, WorkManager sync
 ├── domain/
 │   ├── calculator/              FinancialCalculator (all money maths)
 │   ├── model/                   Models, error codes, enums, reporting
@@ -130,6 +132,26 @@ app/src/androidTest/             Instrumented tests (PDF, DB/backup, intents/pri
 - Deleting a job with payments/invoices is blocked. Deleting a client or colleague with financial history is blocked and the UI offers archiving instead.
 - Only completed jobs can receive payments or invoices. Only draft invoices can be deleted.
 - Backup restore validates the whole file, percentages, earnings, foreign keys, invoice totals/items and payment links before clearing and replacing data in a single transaction.
+
+---
+
+## Team work server
+
+The team feature uses a small self-hosted Node.js server with no third-party packages. It stores shared jobs and work entries per team, checks a per-member token on every request, and never trusts a team ID from the app.
+
+```bash
+node server/src/server.mjs --host 0.0.0.0 --port 8787 --data server/data/state.json
+node --test server/test/server.test.mjs
+```
+
+- For the Android emulator, use `http://10.0.2.2:8787` in a debug build.
+- For real phones, host the server behind HTTPS and use its HTTPS address. Release builds accept only HTTPS. Debug builds accept plain HTTP only for `localhost`, `127.0.0.1` and `10.0.2.2`.
+- Set `TEAM_SERVER_URL=https://teams.example.com` when building to prefill the address, or type it in the Team screen.
+- See [server/README.md](server/README.md) for hosting notes and the access rules.
+
+What is shared: team jobs (title, description, address, date, currency) and work entries (member, date, hours, expense, note). Private clients, payments, invoices, business details, settings and backups stay on the phone. Any team member can create a shared job; only the job author or the team owner can edit or delete it. Only the entry author or the team owner can edit or delete an entry. A colleague can see all shared jobs in the team. Newest edit time wins on the same record; separate entries are never merged.
+
+The server data file holds all team records, so back it up. The server has no password reset or email login by design: a member's phone holds a private token, and joining needs the current invite code.
 
 ---
 

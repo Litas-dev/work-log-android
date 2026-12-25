@@ -1,6 +1,8 @@
 package com.worklog.app
 
 import android.app.Application
+import com.worklog.app.notifications.InvoiceReminderScheduler
+import com.worklog.app.team.TeamSyncScheduler
 import com.worklog.app.update.UpdateScheduler
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -21,6 +23,9 @@ class WorkLogApplication : Application() {
                 container.repository.initialize()
                 val settings = container.repository.getSettingsOrDefault()
                 UpdateScheduler.apply(this@WorkLogApplication, settings.autoCheckUpdates)
+                val prefs = container.preferences.snapshot()
+                InvoiceReminderScheduler.apply(this@WorkLogApplication, prefs.invoiceReminders)
+                TeamSyncScheduler.apply(this@WorkLogApplication, container.teamRepository.hasSession())
             }
         }
     }

@@ -24,3 +24,6 @@ release/
 *.idsig
 *.log
 .DS_Store
+
+# Team server local data
+server/data/

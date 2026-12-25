@@ -116,6 +116,7 @@ class DemoDataAndNavigationInstrumentedTest {
     private fun clickButton(text: String) {
         val node = composeRule.onAllNodes(hasText(text) and hasClickAction()).onFirst()
         node.performScrollTo()
+        composeRule.waitForIdle()
         node.performClick()
         composeRule.waitForIdle()
     }
@@ -149,6 +150,7 @@ class DemoDataAndNavigationInstrumentedTest {
         bottomNav(composeText(R.string.nav_settings))
         waitForText(settingsTitle)
         scrollListTo(composeText(R.string.settings_demo_title))
+        scrollListTo(composeText(R.string.settings_demo_load))
         waitForText(composeText(R.string.settings_demo_status_none))
         clickButton(composeText(R.string.settings_demo_load))
         waitForText(composeText(R.string.settings_demo_loaded))

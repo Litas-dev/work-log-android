@@ -9,6 +9,7 @@ import com.worklog.app.data.database.InvoiceItemEntity
 import com.worklog.app.data.database.JobEntity
 import com.worklog.app.data.database.JobWorkerEntity
 import com.worklog.app.data.database.PaymentEntity
+import com.worklog.app.data.database.WORKLOG_DATABASE_VERSION
 import com.worklog.app.data.database.WorkLogDatabase
 import com.worklog.app.data.database.WorkerEntity
 import com.worklog.app.data.repository.AppPreferences
@@ -56,7 +57,7 @@ class BackupService(
         throw AppException(error, cause, detail)
 
     private val currentDbVersion: Int
-        get() = WorkLogDatabase::class.java.getAnnotation(Database::class.java)?.version ?: 2
+        get() = WORKLOG_DATABASE_VERSION
 
     // ---------------------------------------------------------------------
     // Export

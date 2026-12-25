@@ -20,7 +20,6 @@
     <string name="payments_method">Payment method</string>
     <string name="payments_invoice">Apply to invoice</string>
     <string name="payments_invoice_none">Job payment (no invoice)</string>
-    <string name="payments_invoice_none_hint">This job has no invoices yet. The payment stays linked to the job.</string>
     <string name="payments_reference">Payment reference</string>
     <string name="payments_job_value">Job value</string>
     <string name="payments_already_received">Already received</string>

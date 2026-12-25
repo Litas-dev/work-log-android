@@ -1,10 +1,12 @@
 package com.worklog.app.ui
 
 import android.app.Application
+import android.content.Intent
 import android.net.Uri
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.worklog.app.BuildConfig
+import com.worklog.app.MainActivity
 import com.worklog.app.WorkLogApplication
 import com.worklog.app.backup.CsvExporter
 import com.worklog.app.backup.RestoredBackup
@@ -35,17 +37,29 @@ import com.worklog.app.domain.model.JobStatus
 import com.worklog.app.domain.model.PeriodPreset
 import com.worklog.app.domain.model.toAppError
 import com.worklog.app.domain.usecase.BuildEarningsReportUseCase
+import com.worklog.app.domain.usecase.NextStep
+import com.worklog.app.domain.usecase.NextSteps
+import com.worklog.app.notifications.InvoiceReminderScheduler
+import com.worklog.app.team.TeamError
+import com.worklog.app.team.TeamException
+import com.worklog.app.team.TeamJobItem
+import com.worklog.app.team.TeamMemberDto
+import com.worklog.app.team.TeamSession
+import com.worklog.app.team.TeamSyncScheduler
 import com.worklog.app.update.CachedUpdate
 import com.worklog.app.update.ReleaseInfo
 import com.worklog.app.update.ReleaseSelector
 import com.worklog.app.update.UpdateScheduler
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
@@ -60,6 +74,7 @@ data class PaymentWithJob(val payment: PaymentEntity, val job: JobItem?)
 
 data class DashboardData(
     val range: DateRange,
+    val loaded: Boolean = false,
     val currency: String,
     val jobsCount: Int = 0,
     val totalJobValueMinor: Long = 0,
@@ -68,6 +83,10 @@ data class DashboardData(
     val receivedMinor: Long = 0,
     val outstandingMinor: Long = 0,
     val unpaidInvoicesCount: Int = 0,
+    /** Everything clients still owe, for all dates. */
+    val totalOwedMinor: Long = 0,
+    val unpaidJobsCount: Int = 0,
+    val nextSteps: List<NextStep> = emptyList(),
     val recentJobs: List<JobItem> = emptyList(),
     val recentPayments: List<PaymentWithJob> = emptyList(),
 )
@@ -91,6 +110,7 @@ class WorkLogViewModel(application: Application) : AndroidViewModel(application)
     private val container = app.container
     private val repo = container.repository
     private val prefsRepo = container.preferences
+    private val teamRepo = container.teamRepository
     private val demoDataService = DemoDataService(repo)
 
     private val _initialized = MutableStateFlow(false)
@@ -103,6 +123,64 @@ class WorkLogViewModel(application: Application) : AndroidViewModel(application)
         .map { it.isNotEmpty() }
         .stateIn(viewModelScope, SharingStarted.Eagerly, false)
 
+    private val _openBusinessDetailsRequest = MutableStateFlow(false)
+    /** Settings scrolls to the business details once when this is true. */
+    val openBusinessDetailsRequest: StateFlow<Boolean> = _openBusinessDetailsRequest
+
+    fun requestBusinessDetails() {
+        _openBusinessDetailsRequest.value = true
+    }
+
+    fun consumeBusinessDetailsRequest() {
+        _openBusinessDetailsRequest.value = false
+    }
+
+    private val _openInvoicesRequest = MutableStateFlow(false)
+    val openInvoicesRequest: StateFlow<Boolean> = _openInvoicesRequest
+
+    // ---------------------------------------------------------------------
+    // Team sharing state (separate from private jobs, payments and invoices)
+    // ---------------------------------------------------------------------
+
+    val teamSession: StateFlow<TeamSession?> = teamRepo.session
+        .stateIn(viewModelScope, SharingStarted.Eagerly, null)
+
+    val teamServerUrl: StateFlow<String> = teamRepo.serverUrl
+        .stateIn(viewModelScope, SharingStarted.Eagerly, "")
+
+    private val _teamMembers = MutableStateFlow<List<TeamMemberDto>>(emptyList())
+    val teamMembers: StateFlow<List<TeamMemberDto>> = _teamMembers
+
+    private val _teamSyncing = MutableStateFlow(false)
+    val teamSyncing: StateFlow<Boolean> = _teamSyncing
+
+    private val _teamSyncError = MutableStateFlow<TeamError?>(null)
+    val teamSyncError: StateFlow<TeamError?> = _teamSyncError
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    val teamJobs: StateFlow<List<TeamJobItem>> = teamRepo.session
+        .flatMapLatest { session ->
+            if (session == null) {
+                flowOf(emptyList())
+            } else {
+                combine(teamRepo.observeJobs(session.teamId), teamRepo.observeEntries(session.teamId)) { jobs, entries ->
+                    val entriesByJob = entries.groupBy { it.jobId }
+                    jobs.map { job ->
+                        TeamJobItem(
+                            job = job,
+                            entries = entriesByJob[job.id].orEmpty().sortedWith(
+                                compareByDescending<com.worklog.app.data.database.TeamWorkEntryEntity> { it.workDate }
+                                    .thenByDescending { it.updatedAt },
+                            ),
+                        )
+                    }.sortedWith(
+                        compareByDescending<TeamJobItem> { it.job.workDate }.thenByDescending { it.job.updatedAt },
+                    )
+                }
+            }
+        }
+        .stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
+
     val settings: StateFlow<BusinessSettingsEntity> = repo.observeSettings()
         .stateIn(viewModelScope, SharingStarted.Eagerly, BusinessSettingsEntity())
 
@@ -112,7 +190,12 @@ class WorkLogViewModel(application: Application) : AndroidViewModel(application)
     val workers: StateFlow<List<WorkerEntity>> = repo.observeWorkers()
         .stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
 
-    val jobs: StateFlow<List<JobItem>> = repo.observeJobItems()
+    /** Null until the database has answered, so Home does not show "No jobs yet" while it loads. */
+    private val loadedJobs: StateFlow<List<JobItem>?> = repo.observeJobItems()
+        .stateIn(viewModelScope, SharingStarted.Eagerly, null)
+
+    val jobs: StateFlow<List<JobItem>> = loadedJobs
+        .map { it.orEmpty() }
         .stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
 
     val payments: StateFlow<List<PaymentEntity>> = repo.observePayments()
@@ -124,8 +207,8 @@ class WorkLogViewModel(application: Application) : AndroidViewModel(application)
     val dashboardFilter = MutableStateFlow(DateRangeFilter(PeriodPreset.THIS_MONTH))
 
     val dashboard: StateFlow<DashboardData> =
-        combine(jobs, payments, invoices, dashboardFilter, settings) { jobItems, paymentRows, invoiceRows, filter, appSettings ->
-            buildDashboard(jobItems, paymentRows, invoiceRows, filter, appSettings.currency)
+        combine(loadedJobs, payments, invoices, dashboardFilter, settings) { jobItems, paymentRows, invoiceRows, filter, appSettings ->
+            buildDashboard(jobItems.orEmpty(), paymentRows, invoiceRows, filter, appSettings).copy(loaded = jobItems != null)
         }.stateIn(
             viewModelScope,
             SharingStarted.Eagerly,
@@ -175,8 +258,12 @@ class WorkLogViewModel(application: Application) : AndroidViewModel(application)
         paymentRows: List<PaymentEntity>,
         invoiceRows: List<InvoiceItem>,
         filter: DateRangeFilter,
-        currency: String,
+        appSettings: BusinessSettingsEntity,
     ): DashboardData {
+        val currency = appSettings.currency
+        val unpaidJobs = jobItems.filter {
+            it.job.status == JobStatus.COMPLETED.name && it.job.currency == currency && it.paymentSummary.outstandingMinor > 0
+        }
         val range = filter.resolve()
         val completedInRange = jobItems.filter { it.job.status == JobStatus.COMPLETED.name && it.job.jobDate in range }
         val jobsById = jobItems.associateBy { it.job.id }
@@ -202,6 +289,9 @@ class WorkLogViewModel(application: Application) : AndroidViewModel(application)
             receivedMinor = received,
             outstandingMinor = completedInRange.sumOf { it.paymentSummary.outstandingMinor },
             unpaidInvoicesCount = unpaidInvoices,
+            totalOwedMinor = unpaidJobs.sumOf { it.paymentSummary.outstandingMinor },
+            unpaidJobsCount = unpaidJobs.size,
+            nextSteps = NextSteps.build(jobItems, invoiceRows, appSettings.businessName, LocalDate.now().toEpochDay()),
             recentJobs = jobItems.sortedWith(compareByDescending<JobItem> { it.job.jobDate }.thenByDescending { it.job.id }).take(5),
             recentPayments = recentPayments,
         )
@@ -221,6 +311,124 @@ class WorkLogViewModel(application: Application) : AndroidViewModel(application)
 
     fun setTheme(themeKey: String) {
         viewModelScope.launch { prefsRepo.setTheme(themeKey) }
+    }
+
+    fun setInvoiceReminders(enabled: Boolean) {
+        viewModelScope.launch {
+            prefsRepo.setInvoiceReminders(enabled)
+            InvoiceReminderScheduler.apply(app, enabled)
+            if (enabled) InvoiceReminderScheduler.runOneTimeCheck(app)
+        }
+    }
+
+    /** Opens the Invoices tab when the user taps an invoice reminder notification. */
+    fun handleNotificationIntent(intent: Intent?) {
+        if (intent?.getBooleanExtra(MainActivity.EXTRA_OPEN_INVOICES, false) == true) {
+            intent.removeExtra(MainActivity.EXTRA_OPEN_INVOICES)
+            _openInvoicesRequest.value = true
+        }
+    }
+
+    fun consumeOpenInvoicesRequest() {
+        _openInvoicesRequest.value = false
+    }
+
+    // ---------------------------------------------------------------------
+    // Team sharing actions
+    // ---------------------------------------------------------------------
+
+    private suspend fun <T> teamResult(block: suspend () -> T): Result<T> = try {
+        Result.success(block())
+    } catch (error: CancellationException) {
+        throw error
+    } catch (error: TeamException) {
+        Result.failure(error)
+    } catch (error: Exception) {
+        Result.failure(TeamException(TeamError.NETWORK, error))
+    }
+
+    private suspend fun syncTeamInternal(silent: Boolean = false) {
+        if (!silent) _teamSyncing.value = true
+        try {
+            val result = teamRepo.sync()
+            _teamMembers.value = result.members
+            _teamSyncError.value = null
+        } catch (error: TeamException) {
+            _teamSyncError.value = error.error
+            if (error.error == TeamError.UNAUTHORIZED) _teamMembers.value = emptyList()
+        } finally {
+            if (!silent) _teamSyncing.value = false
+        }
+    }
+
+    suspend fun syncTeam(silent: Boolean = false) {
+        if (teamRepo.hasSession()) syncTeamInternal(silent)
+    }
+
+    suspend fun createTeam(rawUrl: String, teamName: String, ownerName: String): Result<TeamSession> = teamResult {
+        val session = teamRepo.createTeam(rawUrl, teamName, ownerName)
+        TeamSyncScheduler.apply(app, true)
+        _teamMembers.value = listOf(TeamMemberDto(session.memberId, session.memberName, session.role))
+        _teamSyncError.value = null
+        session
+    }
+
+    suspend fun joinTeam(rawUrl: String, inviteCode: String, memberName: String): Result<TeamSession> = teamResult {
+        val session = teamRepo.joinTeam(rawUrl, inviteCode, memberName)
+        TeamSyncScheduler.apply(app, true)
+        _teamMembers.value = listOf(TeamMemberDto(session.memberId, session.memberName, session.role))
+        _teamSyncError.value = null
+        session
+    }
+
+    suspend fun leaveTeam(): Result<Unit> = teamResult {
+        teamRepo.leaveTeam()
+        TeamSyncScheduler.apply(app, false)
+        _teamMembers.value = emptyList()
+        _teamSyncError.value = null
+    }
+
+    suspend fun rotateTeamInvite(): Result<String> = teamResult { teamRepo.rotateInvite() }
+
+    suspend fun removeTeamMember(memberId: String): Result<Unit> = teamResult {
+        teamRepo.removeMember(memberId)
+        syncTeamInternal()
+    }
+
+    suspend fun saveTeamJob(
+        jobId: String?,
+        title: String,
+        description: String,
+        address: String,
+        workDate: Long,
+        currency: String,
+    ): Result<String> = teamResult {
+        val id = teamRepo.saveJob(jobId, title, description, address, workDate, currency)
+        viewModelScope.launch { syncTeamInternal() }
+        id
+    }
+
+    suspend fun deleteTeamJob(jobId: String): Result<Unit> = teamResult {
+        teamRepo.deleteJob(jobId)
+        viewModelScope.launch { syncTeamInternal() }
+    }
+
+    suspend fun saveTeamEntry(
+        entryId: String?,
+        jobId: String,
+        workDate: Long,
+        minutes: Int,
+        expenseMinor: Long,
+        note: String,
+    ): Result<String> = teamResult {
+        val id = teamRepo.saveEntry(entryId, jobId, workDate, minutes, expenseMinor, note)
+        viewModelScope.launch { syncTeamInternal() }
+        id
+    }
+
+    suspend fun deleteTeamEntry(entryId: String): Result<Unit> = teamResult {
+        teamRepo.deleteEntry(entryId)
+        viewModelScope.launch { syncTeamInternal() }
     }
 
     // ---------------------------------------------------------------------

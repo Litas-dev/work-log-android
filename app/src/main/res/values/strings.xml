@@ -33,7 +33,7 @@
     <string name="common_fewer_options">Fewer options</string>
 
     <!-- Navigation -->
-    <string name="nav_dashboard">Dashboard</string>
+    <string name="nav_dashboard">Home</string>
     <string name="nav_jobs">Jobs</string>
     <string name="nav_payments">Payments</string>
     <string name="nav_invoices">Invoices</string>
@@ -99,9 +99,9 @@
     <string name="email_body">Hello,\n\nPlease find attached the invoice %1$s for the completed work.\n\nThank you for your business.\n\nKind regards,\n%2$s</string>
 
     <!-- Dashboard -->
-    <string name="dashboard_title">Dashboard</string>
-    <string name="dashboard_get_started">Start by adding a client and recording your first completed job. Your figures will update automatically.</string>
-    <string name="dashboard_add_first_job">Go to jobs</string>
+    <string name="dashboard_title">Home</string>
+    <string name="dashboard_get_started">Write down one finished job. The app then works out the total, tracks the payment and makes the invoice.</string>
+    <string name="dashboard_add_first_job">Add my first job</string>
     <string name="dashboard_clients">Clients</string>
     <string name="dashboard_colleagues">Colleagues</string>
     <string name="dashboard_earnings">Earnings</string>
@@ -110,9 +110,9 @@
     <string name="dashboard_my_earnings">My earnings</string>
     <string name="dashboard_colleagues_earnings">Colleagues’ earnings</string>
     <string name="dashboard_payments_received">Payments received</string>
-    <string name="dashboard_outstanding">Outstanding</string>
+    <string name="dashboard_outstanding">Clients still owe you</string>
     <string name="dashboard_unpaid_invoices">Unpaid invoices</string>
-    <string name="dashboard_unpaid_invoices_hint">Issued invoices with a remaining balance in this period</string>
+    <string name="dashboard_unpaid_invoices_hint">Invoices from this period that are not fully paid</string>
     <string name="dashboard_show_more">Show more figures</string>
     <string name="dashboard_show_less">Show fewer figures</string>
     <string name="dashboard_recent_jobs">Recent jobs</string>
@@ -179,4 +179,22 @@
     <string name="error_install_permission_required">Android needs permission to install apps from Work Log. Allow it in the next screen, then return here.</string>
     <string name="error_installer_unavailable">The Android package installer could not be opened.</string>
     <string name="error_unknown">Something went wrong. Try again.</string>
+
+    <string name="dashboard_nothing_owed">Everyone has paid. Well done!</string>
+    <string name="dashboard_unpaid_jobs">Jobs not fully paid: %1$d</string>
+    <string name="dashboard_todo">What to do next</string>
+    <string name="dashboard_todo_show_all">Show all (%1$d)</string>
+    <string name="dashboard_figures">Your figures</string>
+    <string name="dashboard_add_business">Add my business details</string>
+    <string name="step_overdue">%1$s is late with payment</string>
+    <string name="step_overdue_detail">%1$s · %2$s · was due %3$s</string>
+    <string name="step_send">Send the invoice to %1$s</string>
+    <string name="step_send_detail">%1$s · %2$s</string>
+    <string name="step_unpaid">%1$s owes you %2$s</string>
+    <string name="step_unpaid_detail">%1$s · add the payment or make an invoice</string>
+    <string name="step_finish">Is this job finished?</string>
+    <string name="step_finish_detail">%1$s · %2$s</string>
+    <string name="step_business">Add your business name</string>
+    <string name="step_business_detail">You need it to make invoices</string>
+    <string name="period_yesterday">Yesterday</string>
 </resources>

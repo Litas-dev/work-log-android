@@ -1,0 +1,724 @@
+package com.worklog.app.ui
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.consumeWindowInsets
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.ime
+import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.union
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.List
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.listSaver
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.worklog.app.R
+import com.worklog.app.data.database.WorkerEntity
+import com.worklog.app.data.repository.ClientInput
+import com.worklog.app.data.repository.JobInput
+import com.worklog.app.data.repository.JobWorkerInput
+import com.worklog.app.domain.calculator.FinancialCalculator
+import com.worklog.app.domain.calculator.PercentageError
+import com.worklog.app.domain.model.AppError
+import com.worklog.app.domain.model.DateFormatOption
+import com.worklog.app.domain.model.JobItem
+import com.worklog.app.domain.model.JobStatus
+import com.worklog.app.domain.model.WorkedWith
+import com.worklog.app.domain.usecase.JobSuggestions
+import com.worklog.app.localisation.decimalToInput
+import com.worklog.app.localisation.formatMoney
+import com.worklog.app.localisation.formatNumber
+import com.worklog.app.localisation.moneyToInput
+import com.worklog.app.localisation.parseHours
+import com.worklog.app.localisation.parseMoneyToMinor
+import com.worklog.app.localisation.parsePercentage
+import com.worklog.app.localisation.todayEpochDay
+import com.worklog.app.ui.components.AppDateField
+import com.worklog.app.ui.components.AppDropdown
+import com.worklog.app.ui.components.AppTextField
+import com.worklog.app.ui.components.AppTopBar
+import com.worklog.app.ui.components.BannerTone
+import com.worklog.app.ui.components.ChoiceChip
+import com.worklog.app.ui.components.EmptyState
+import com.worklog.app.ui.components.InfoBanner
+import com.worklog.app.ui.components.PrimaryButton
+import com.worklog.app.ui.components.SecondaryButton
+import com.worklog.app.ui.components.SectionCard
+import com.worklog.app.ui.theme.LocalWorkLogColors
+import java.math.BigDecimal
+import kotlinx.coroutines.launch
+
+// ---------------------------------------------------------------------------
+// Job form
+// ---------------------------------------------------------------------------
+
+data class WorkerRow(val workerId: Long?, val percentageText: String)
+
+private val WorkerRowsSaver = listSaver<List<WorkerRow>, String>(
+    save = { rows -> rows.map { "${it.workerId ?: -1L}|${it.percentageText}" } },
+    restore = { saved ->
+        saved.map { encoded ->
+            val split = encoded.split("|", limit = 2)
+            val id = split.getOrNull(0)?.toLongOrNull()?.takeIf { it > 0L }
+            WorkerRow(workerId = id, percentageText = split.getOrElse(1) { "" })
+        }
+    },
+)
+
+@Composable
+fun JobFormScreen(
+    vm: WorkLogViewModel,
+    jobId: Long?,
+    presetClientId: Long?,
+    onBack: () -> Unit,
+    onSaved: (Long) -> Unit,
+) {
+    val jobs by vm.jobs.collectAsStateWithLifecycle()
+    val extra = LocalWorkLogColors.current
+    val existing = if (jobId != null) jobs.firstOrNull { it.job.id == jobId } else null
+    if (jobId != null && existing == null) {
+        Scaffold(
+            modifier = Modifier.fillMaxSize(),
+            containerColor = extra.background,
+            topBar = { AppTopBar(title = stringResource(R.string.jobs_edit_title), onBack = onBack) },
+        ) { padding ->
+            Column(Modifier.fillMaxSize().padding(padding)) {
+                EmptyState(
+                    icon = Icons.Default.List,
+                    title = stringResource(R.string.job_not_found_title),
+                    message = stringResource(R.string.job_not_found_message),
+                    actionLabel = stringResource(R.string.action_back),
+                    onAction = onBack,
+                )
+            }
+        }
+    } else {
+        JobFormContent(vm, existing, presetClientId, onBack, onSaved)
+    }
+}
+
+private val quickHours = listOf("1", "2", "4", "8")
+
+/** Stays above the keyboard, so the total and the Save button are always in view. */
+@Composable
+private fun JobSaveBar(total: String?, formula: String?, saving: Boolean, onSave: () -> Unit) {
+    val extra = LocalWorkLogColors.current
+    Surface(color = extra.card, shadowElevation = 8.dp) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            modifier = Modifier
+                .fillMaxWidth()
+                .windowInsetsPadding(WindowInsets.navigationBars.union(WindowInsets.ime))
+                .padding(horizontal = 16.dp, vertical = 10.dp),
+        ) {
+            Column(Modifier.weight(1f)) {
+                if (total != null) {
+                    Text(total, style = MaterialTheme.typography.headlineSmall)
+                    Text(formula.orEmpty(), style = MaterialTheme.typography.bodySmall, color = extra.secondaryText)
+                } else {
+                    Text(
+                        text = stringResource(R.string.jobs_total_preview_invalid),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = extra.secondaryText,
+                    )
+                }
+            }
+            Spacer(Modifier.width(12.dp))
+            PrimaryButton(text = stringResource(R.string.jobs_save), onClick = onSave, loading = saving)
+        }
+    }
+}
+
+@Composable
+private fun JobFormContent(
+    vm: WorkLogViewModel,
+    existing: JobItem?,
+    presetClientId: Long?,
+    onBack: () -> Unit,
+    onSaved: (Long) -> Unit,
+) {
+    val clients by vm.clients.collectAsStateWithLifecycle()
+    val workers by vm.workers.collectAsStateWithLifecycle()
+    val jobs by vm.jobs.collectAsStateWithLifecycle()
+    val settings by vm.settings.collectAsStateWithLifecycle()
+    val extra = LocalWorkLogColors.current
+    val locale = LocalConfiguration.current.locales[0]
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val snackbar = remember { SnackbarHostState() }
+    val dateFormat = DateFormatOption.fromName(settings.dateFormat)
+    val currency = existing?.job?.currency ?: settings.currency
+
+    val initialClientId = existing?.job?.clientId ?: presetClientId?.takeIf { preset -> clients.any { it.id == preset } }
+        // With only one client there is nothing to choose.
+        ?: clients.filterNot { it.archived }.singleOrNull()?.id
+    fun suggestedRateText(id: Long?): String = JobSuggestions
+        .rateFor(jobs, id, clients.firstOrNull { it.id == id }?.defaultHourlyRateMinor, settings.defaultHourlyRateMinor)
+        ?.let { moneyToInput(it) } ?: ""
+    val initialRateText = if (existing != null) moneyToInput(existing.job.hourlyRateMinor) else suggestedRateText(initialClientId)
+    val owner = workers.firstOrNull { it.isOwner }
+    val initialRows: List<WorkerRow> = when {
+        existing != null -> existing.workers.map { WorkerRow(it.workerId, decimalToInput(it.percentage)) }
+        owner != null -> listOf(WorkerRow(owner.id, "100"))
+        else -> emptyList()
+    }
+
+    var jobDate by rememberSaveable { mutableStateOf(existing?.job?.jobDate ?: todayEpochDay()) }
+    var clientId by rememberSaveable { mutableStateOf(initialClientId) }
+    var address by rememberSaveable { mutableStateOf(existing?.job?.address ?: clients.firstOrNull { it.id == initialClientId }?.billingAddress ?: "") }
+    var description by rememberSaveable { mutableStateOf(existing?.job?.description ?: "") }
+    var status by rememberSaveable { mutableStateOf(existing?.job?.status ?: JobStatus.COMPLETED.name) }
+    var showNewClientDialog by remember { mutableStateOf(false) }
+    var newClientName by remember { mutableStateOf("") }
+    var savingClient by remember { mutableStateOf(false) }
+    var hoursText by rememberSaveable { mutableStateOf(existing?.job?.hours?.let { decimalToInput(it) } ?: "") }
+    var rateText by rememberSaveable { mutableStateOf(initialRateText) }
+    var expensesText by rememberSaveable { mutableStateOf(existing?.job?.additionalExpensesMinor?.let { if (it > 0) moneyToInput(it) else "" } ?: "") }
+    var notes by rememberSaveable { mutableStateOf(existing?.job?.notes ?: "") }
+    var includeExpenses by rememberSaveable { mutableStateOf(existing?.job?.includeExpensesInSplit ?: settings.includeExpensesInSplit) }
+    var rows by rememberSaveable(stateSaver = WorkerRowsSaver) { mutableStateOf(initialRows) }
+    var rowsSeeded by rememberSaveable { mutableStateOf(initialRows.isNotEmpty() || existing != null) }
+    // The app fills these in for the user until they type their own value.
+    var rateTyped by rememberSaveable { mutableStateOf(existing != null) }
+    var addressTyped by rememberSaveable { mutableStateOf(existing != null) }
+    var showMore by rememberSaveable { mutableStateOf(existing != null) }
+    var saving by remember { mutableStateOf(false) }
+    val hasColleagues = workers.any { !it.isOwner }
+    val showSplitSection = hasColleagues || rows.size > 1
+
+    LaunchedEffect(workers) {
+        if (!rowsSeeded && workers.isNotEmpty()) {
+            val ownerWorker = workers.firstOrNull { it.isOwner }
+            rows = ownerWorker?.let { listOf(WorkerRow(it.id, "100")) } ?: emptyList()
+            rowsSeeded = true
+        }
+    }
+
+    val selectedClient = clients.firstOrNull { it.id == clientId }
+    val suggestions = remember(jobs, clientId) { JobSuggestions.forClient(jobs, clientId) }
+    fun chooseClient(id: Long) {
+        clientId = id
+        if (!rateTyped) rateText = suggestedRateText(id)
+        if (!addressTyped) address = clients.firstOrNull { it.id == id }?.billingAddress ?: ""
+    }
+    val ownerFallback = stringResource(R.string.worker_me)
+    val archivedSuffix = stringResource(R.string.worker_archived_suffix)
+    val ownerName = settings.ownerName.ifBlank { ownerFallback }
+    fun workerLabel(worker: WorkerEntity): String {
+        val base = if (worker.isOwner) ownerName else worker.name
+        return if (worker.archived) "$base $archivedSuffix" else base
+    }
+
+    val clientOptions = clients
+        .filter { !it.archived || it.id == clientId }
+        .map { client ->
+            val label = if (client.archived) "${client.name} $archivedSuffix" else client.name
+            client.id to label
+        }
+    val selectedClientText = selectedClient?.let { client ->
+        if (client.archived) "${client.name} $archivedSuffix" else client.name
+    } ?: stringResource(R.string.jobs_select_client)
+
+    // Live financial preview (pure calculator, never stored until Save).
+    val hoursValue: BigDecimal? = parseHours(hoursText)
+    val rateMinor: Long? = if (rateText.isBlank()) 0L else parseMoneyToMinor(rateText)
+    val expensesMinor: Long? = if (expensesText.isBlank()) 0L else parseMoneyToMinor(expensesText)
+    val totalPreview: Long? = if (hoursValue != null && rateMinor != null && expensesMinor != null) {
+        runCatching { FinancialCalculator.calculateJobTotalMinor(hoursValue, rateMinor, expensesMinor) }.getOrNull()
+    } else {
+        null
+    }
+    val splitBasePreview: Long? = if (totalPreview != null && expensesMinor != null) {
+        FinancialCalculator.splitBaseMinor(totalPreview, expensesMinor, includeExpenses)
+    } else {
+        null
+    }
+    val percentages: List<BigDecimal?> = rows.map { parsePercentage(it.percentageText) }
+    val percentageError: PercentageError = if (percentages.any { it == null }) {
+        if (percentages.all { it == null }) PercentageError.EMPTY else PercentageError.NEGATIVE
+    } else {
+        FinancialCalculator.validatePercentages(percentages.filterNotNull())
+    }
+    val validPercentages: List<BigDecimal>? = if (percentageError == PercentageError.NONE) percentages.filterNotNull() else null
+    val previewShares: List<Long>? = if (validPercentages != null && splitBasePreview != null) {
+        FinancialCalculator.allocateEarnings(splitBasePreview, validPercentages)
+    } else {
+        null
+    }
+    val percentageSum: BigDecimal = percentages.filterNotNull().fold(BigDecimal.ZERO, BigDecimal::add)
+
+    fun addWorkerRow() {
+        val used = rows.mapNotNull { it.workerId }.toSet()
+        val candidate = workers.filter { !it.isOwner }.firstOrNull { it.id !in used }
+        if (candidate == null) {
+            scope.launch { snackbar.showSnackbar(context.getString(R.string.jobs_no_more_workers)) }
+            return
+        }
+        val newPct = candidate.defaultPercentage?.let { decimalToInput(it) } ?: "0"
+        val updated = rows.toMutableList()
+        if (updated.size == 1) {
+            val firstPct = parsePercentage(updated[0].percentageText)
+            if (firstPct != null && firstPct.compareTo(BigDecimal("100")) == 0) {
+                updated[0] = updated[0].copy(percentageText = "50")
+                updated += WorkerRow(candidate.id, "50")
+                rows = updated
+                return
+            }
+        }
+        updated += WorkerRow(candidate.id, newPct)
+        rows = updated
+    }
+
+    fun validateAndSave() {
+        val error: AppError? = when {
+            clientId == null || selectedClient == null -> AppError.CLIENT_REQUIRED
+            description.isBlank() -> AppError.DESCRIPTION_REQUIRED
+            hoursValue == null -> AppError.INVALID_HOURS
+            rateMinor == null || rateMinor < 0 -> AppError.INVALID_RATE
+            expensesMinor == null || expensesMinor < 0 -> AppError.INVALID_EXPENSES
+            totalPreview == null || totalPreview <= 0L -> AppError.JOB_TOTAL_ZERO
+            rows.isEmpty() -> AppError.NO_WORKERS
+            rows.any { it.workerId == null } -> AppError.WORKER_NOT_SELECTED
+            rows.mapNotNull { it.workerId }.distinct().size != rows.size -> AppError.DUPLICATE_WORKER
+            percentages.any { it == null } -> AppError.INVALID_PERCENTAGE
+            percentageError == PercentageError.NOT_100 -> AppError.PERCENTAGES_NOT_100
+            percentageError != PercentageError.NONE -> AppError.INVALID_PERCENTAGE
+            else -> null
+        }
+        if (error != null) {
+            scope.launch { snackbar.showSnackbar(context.getString(appErrorRes(error))) }
+            return
+        }
+        val input = JobInput(
+            jobDate = jobDate,
+            clientId = clientId,
+            address = address,
+            description = description,
+            workedWith = if (rows.size > 1) WorkedWith.WITH_COLLEAGUE else WorkedWith.ALONE,
+            hours = hoursValue!!,
+            hourlyRateMinor = rateMinor!!,
+            additionalExpensesMinor = expensesMinor!!,
+            notes = notes,
+            status = JobStatus.valueOf(status),
+            includeExpensesInSplit = includeExpenses,
+            workers = rows.map { JobWorkerInput(workerId = it.workerId!!, percentage = parsePercentage(it.percentageText)!!) },
+        )
+        saving = true
+        scope.launch {
+            vm.saveJob(input, existing?.job?.id)
+                .onSuccess { id ->
+                    onMain {
+                        saving = false
+                        onSaved(id)
+                    }
+                }
+                .onFailure { failure ->
+                    onMain { saving = false }
+                    snackbar.showSnackbar(failure.errorText(context))
+                }
+        }
+    }
+
+    Scaffold(
+        modifier = Modifier.fillMaxSize(),
+        containerColor = extra.background,
+        topBar = {
+            AppTopBar(
+                title = stringResource(if (existing == null) R.string.jobs_new_title else R.string.jobs_edit_title),
+                onBack = onBack,
+            )
+        },
+        bottomBar = {
+            JobSaveBar(
+                total = totalPreview?.let { formatMoney(it, currency, locale) },
+                formula = totalPreview?.let {
+                    stringResource(
+                        R.string.jobs_formula_preview,
+                        formatNumber(hoursValue?.toDouble() ?: 0.0, locale, 4),
+                        formatMoney(rateMinor ?: 0L, currency, locale),
+                        formatMoney(expensesMinor ?: 0L, currency, locale),
+                    )
+                },
+                saving = saving,
+                onSave = { validateAndSave() },
+            )
+        },
+        snackbarHost = { SnackbarHost(snackbar) },
+    ) { padding ->
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(padding)
+                .consumeWindowInsets(padding)
+                .verticalScroll(rememberScrollState())
+                .padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 28.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            if (existing != null && existing.invoiceCount > 0) {
+                InfoBanner(text = stringResource(R.string.job_snapshot_warning))
+            }
+
+            SectionCard {
+                Text(stringResource(R.string.job_section_info), style = MaterialTheme.typography.titleMedium)
+                Spacer(Modifier.height(10.dp))
+                if (clients.any { !it.archived }) {
+                    AppDropdown(
+                        label = stringResource(R.string.jobs_client),
+                        selectedText = selectedClientText,
+                        options = clientOptions,
+                        onSelected = { chooseClient(it) },
+                    )
+                    TextButton(onClick = { newClientName = ""; showNewClientDialog = true }) {
+                        Text(stringResource(R.string.clients_add))
+                    }
+                } else {
+                    SecondaryButton(
+                        text = stringResource(R.string.clients_add),
+                        onClick = { newClientName = ""; showNewClientDialog = true },
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                    Spacer(Modifier.height(10.dp))
+                }
+                AppTextField(
+                    label = stringResource(R.string.jobs_description),
+                    value = description,
+                    onValueChange = { description = it },
+                    singleLine = false,
+                    minLines = 2,
+                    maxLines = 4,
+                )
+                if (existing == null && description.isBlank() && suggestions.isNotEmpty()) {
+                    Spacer(Modifier.height(8.dp))
+                    Text(
+                        text = stringResource(R.string.jobs_same_as_before),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = extra.secondaryText,
+                    )
+                    LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        items(suggestions) { suggestion ->
+                            ChoiceChip(
+                                label = suggestion.description.replace('\n', ' '),
+                                selected = false,
+                                onClick = {
+                                    description = suggestion.description
+                                    if (!rateTyped && suggestion.hourlyRateMinor > 0) rateText = moneyToInput(suggestion.hourlyRateMinor)
+                                    if (!addressTyped && suggestion.address.isNotBlank()) address = suggestion.address
+                                },
+                                modifier = Modifier.widthIn(max = 260.dp),
+                            )
+                        }
+                    }
+                }
+                Spacer(Modifier.height(10.dp))
+                AppDateField(
+                    label = stringResource(R.string.jobs_date),
+                    epochDay = jobDate,
+                    onDateSelected = { jobDate = it },
+                    dateFormat = dateFormat,
+                )
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    val today = todayEpochDay()
+                    ChoiceChip(
+                        label = stringResource(R.string.period_today),
+                        selected = jobDate == today,
+                        onClick = { jobDate = today },
+                    )
+                    ChoiceChip(
+                        label = stringResource(R.string.period_yesterday),
+                        selected = jobDate == today - 1,
+                        onClick = { jobDate = today - 1 },
+                    )
+                }
+            }
+
+            SectionCard {
+                Text(stringResource(R.string.job_section_financials), style = MaterialTheme.typography.titleMedium)
+                Spacer(Modifier.height(10.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
+                    AppTextField(
+                        value = hoursText,
+                        onValueChange = { hoursText = it },
+                        label = stringResource(R.string.jobs_hours),
+                        keyboardType = KeyboardType.Decimal,
+                        modifier = Modifier.weight(1f),
+                    )
+                    AppTextField(
+                        value = rateText,
+                        onValueChange = {
+                            rateText = it
+                            rateTyped = true
+                        },
+                        label = stringResource(R.string.jobs_hourly_rate_currency, currency),
+                        keyboardType = KeyboardType.Decimal,
+                        modifier = Modifier.weight(1f),
+                    )
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    quickHours.forEach { hours ->
+                        ChoiceChip(
+                            label = stringResource(R.string.jobs_hours_quick, hours),
+                            selected = hoursText == hours,
+                            onClick = { hoursText = hours },
+                        )
+                    }
+                }
+                Spacer(Modifier.height(10.dp))
+                AppTextField(
+                    value = expensesText,
+                    onValueChange = { expensesText = it },
+                    label = stringResource(R.string.jobs_additional_expenses_currency, currency),
+                    keyboardType = KeyboardType.Decimal,
+                )
+            }
+
+            if (showSplitSection) {
+            SectionCard {
+                Text(stringResource(R.string.job_section_split), style = MaterialTheme.typography.titleMedium)
+                Spacer(Modifier.height(6.dp))
+                if (rows.size > 1) {
+                    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
+                        Text(
+                            text = stringResource(R.string.jobs_include_expenses_in_split),
+                            style = MaterialTheme.typography.bodyMedium,
+                            modifier = Modifier.weight(1f),
+                        )
+                        Switch(checked = includeExpenses, onCheckedChange = { includeExpenses = it })
+                    }
+                    Spacer(Modifier.height(6.dp))
+                }
+
+                rows.forEachIndexed { index, row ->
+                    key(index) {
+                        val selectedWorker = workers.firstOrNull { it.id == row.workerId }
+                        val usedElsewhere = rows.mapIndexedNotNull { otherIndex, other -> if (otherIndex != index) other.workerId else null }.toSet()
+                        val rowOptions = workers
+                            .filter { it.id !in usedElsewhere && (!it.archived || it.id == row.workerId) }
+                            .map { it.id to workerLabel(it) }
+                        val parsedPct = parsePercentage(row.percentageText)
+                        val shareMinor = previewShares?.getOrNull(index)
+                            ?: if (parsedPct != null && splitBasePreview != null) FinancialCalculator.singleShareMinor(splitBasePreview, parsedPct) else null
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(vertical = 5.dp)
+                                .border(1.dp, extra.cardBorder, RoundedCornerShape(12.dp))
+                                .padding(10.dp),
+                        ) {
+                            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
+                                AppDropdown(
+                                    label = stringResource(R.string.jobs_worker),
+                                    selectedText = selectedWorker?.let { workerLabel(it) } ?: stringResource(R.string.jobs_select_worker),
+                                    options = rowOptions,
+                                    onSelected = { workerId ->
+                                        val chosen = workers.firstOrNull { it.id == workerId }
+                                        val updated = rows.toMutableList()
+                                        var pctText = updated[index].percentageText
+                                        val currentPct = parsePercentage(pctText)
+                                        if (rows.size == 1) {
+                                            pctText = "100"
+                                        } else if (chosen?.defaultPercentage != null && (currentPct == null || currentPct.compareTo(BigDecimal.ZERO) == 0)) {
+                                            pctText = decimalToInput(chosen.defaultPercentage)
+                                        }
+                                        updated[index] = updated[index].copy(workerId = workerId, percentageText = pctText)
+                                        rows = updated
+                                    },
+                                    modifier = Modifier.weight(1f),
+                                )
+                                IconButton(
+                                    onClick = {
+                                        rows = rows.filterIndexed { i, _ -> i != index }
+                                    },
+                                    enabled = rows.size > 1,
+                                ) {
+                                    Icon(
+                                        Icons.Default.Delete,
+                                        contentDescription = stringResource(R.string.action_remove),
+                                        tint = if (rows.size > 1) MaterialTheme.colorScheme.onSurface else extra.secondaryText.copy(alpha = 0.4f),
+                                    )
+                                }
+                            }
+                            Spacer(Modifier.height(6.dp))
+                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
+                                AppTextField(
+                                    value = row.percentageText,
+                                    onValueChange = { newText ->
+                                        val updated = rows.toMutableList()
+                                        updated[index] = updated[index].copy(percentageText = newText)
+                                        rows = updated
+                                    },
+                                    label = stringResource(R.string.jobs_percentage_label),
+                                    keyboardType = KeyboardType.Decimal,
+                                    isError = parsedPct == null && row.percentageText.isNotBlank(),
+                                    modifier = Modifier.weight(1f),
+                                )
+                                Column(modifier = Modifier.weight(1.3f)) {
+                                    Text(
+                                        text = stringResource(R.string.jobs_worker_earnings_label),
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = extra.secondaryText,
+                                    )
+                                    Text(
+                                        text = shareMinor?.let { formatMoney(it, currency, locale) } ?: "—",
+                                        style = MaterialTheme.typography.titleMedium,
+                                        fontWeight = FontWeight.SemiBold,
+                                    )
+                                    if (previewShares == null && shareMinor != null) {
+                                        Text(
+                                            text = stringResource(R.string.jobs_earnings_estimate),
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = extra.secondaryText,
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+
+                Spacer(Modifier.height(4.dp))
+                if (percentageError == PercentageError.NONE && validPercentages != null) {
+                    InfoBanner(
+                        text = stringResource(R.string.jobs_split_valid, formatNumber(percentageSum.toDouble(), locale, 4)),
+                        tone = BannerTone.SUCCESS,
+                    )
+                } else {
+                    InfoBanner(
+                        text = if (percentageError == PercentageError.EMPTY) {
+                            stringResource(R.string.jobs_split_no_workers)
+                        } else {
+                            stringResource(R.string.jobs_split_invalid, formatNumber(percentageSum.toDouble(), locale, 4))
+                        },
+                        tone = BannerTone.ERROR,
+                    )
+                }
+                Spacer(Modifier.height(8.dp))
+                SecondaryButton(
+                    text = stringResource(R.string.jobs_add_worker),
+                    onClick = { addWorkerRow() },
+                    enabled = workers.any { !it.isOwner && it.id !in rows.mapNotNull { row -> row.workerId } },
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            }
+            }
+
+            SecondaryButton(
+                text = stringResource(if (showMore) R.string.common_fewer_options else R.string.common_more_options),
+                onClick = { showMore = !showMore },
+                modifier = Modifier.fillMaxWidth(),
+            )
+            if (showMore) {
+                SectionCard {
+                    AppTextField(
+                        label = stringResource(R.string.jobs_address),
+                        value = address,
+                        onValueChange = {
+                            address = it
+                            addressTyped = true
+                        },
+                    )
+                    Spacer(Modifier.height(10.dp))
+                    AppDropdown(
+                        label = stringResource(R.string.jobs_status_label),
+                        selectedText = stringResource(jobStatusRes(status)),
+                        options = JobStatus.entries.map { it to stringResource(jobStatusRes(it)) },
+                        onSelected = { status = it.name },
+                    )
+                    Spacer(Modifier.height(10.dp))
+                    AppTextField(
+                        label = stringResource(R.string.common_notes),
+                        value = notes,
+                        onValueChange = { notes = it },
+                        singleLine = false,
+                        minLines = 2,
+                        maxLines = 5,
+                    )
+                }
+            }
+        }
+    }
+
+    if (showNewClientDialog) {
+        AlertDialog(
+            onDismissRequest = { if (!savingClient) showNewClientDialog = false },
+            title = { Text(stringResource(R.string.clients_add_title)) },
+            text = {
+                AppTextField(
+                    label = stringResource(R.string.clients_name) + " *",
+                    value = newClientName,
+                    onValueChange = { newClientName = it },
+                )
+            },
+            confirmButton = {
+                TextButton(
+                    enabled = !savingClient && newClientName.isNotBlank(),
+                    onClick = {
+                        savingClient = true
+                        scope.launch {
+                            vm.saveClient(ClientInput(name = newClientName.trim()), null)
+                                .onSuccess { id ->
+                                    onMain {
+                                        savingClient = false
+                                        showNewClientDialog = false
+                                        chooseClient(id)
+                                    }
+                                }
+                                .onFailure { error ->
+                                    onMain { savingClient = false }
+                                    snackbar.showSnackbar(error.errorText(context))
+                                }
+                        }
+                    },
+                ) { Text(stringResource(R.string.clients_save)) }
+            },
+            dismissButton = {
+                TextButton(enabled = !savingClient, onClick = { showNewClientDialog = false }) {
+                    Text(stringResource(R.string.action_cancel))
+                }
+            },
+        )
+    }
+}

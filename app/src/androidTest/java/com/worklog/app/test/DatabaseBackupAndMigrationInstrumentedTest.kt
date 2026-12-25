@@ -74,7 +74,7 @@ class DatabaseBackupAndMigrationInstrumentedTest {
         dbNames += name
         val db = Room.databaseBuilder(context, WorkLogDatabase::class.java, name)
             .allowMainThreadQueries()
-            .addMigrations(WorkLogDatabase.MIGRATION_1_2)
+            .addMigrations(WorkLogDatabase.MIGRATION_1_2, WorkLogDatabase.MIGRATION_2_3)
             .build()
         openDatabases += db
         return db
@@ -192,7 +192,7 @@ class DatabaseBackupAndMigrationInstrumentedTest {
     private fun newFileDatabaseAfterReopen(name: String): WorkLogDatabase {
         val db = Room.databaseBuilder(context, WorkLogDatabase::class.java, name)
             .allowMainThreadQueries()
-            .addMigrations(WorkLogDatabase.MIGRATION_1_2)
+            .addMigrations(WorkLogDatabase.MIGRATION_1_2, WorkLogDatabase.MIGRATION_2_3)
             .build()
         openDatabases += db
         return db
@@ -210,7 +210,7 @@ class DatabaseBackupAndMigrationInstrumentedTest {
         val json = backup.exportBackupJson("1.0.0", 1)
         val root = JSONObject(json)
         assertEquals(1, root.getInt("formatVersion"))
-        assertEquals(2, root.getInt("databaseSchemaVersion"))
+        assertEquals(3, root.getInt("databaseSchemaVersion"))
         assertEquals(1, root.getJSONArray("clients").length())
         assertEquals(1, root.getJSONArray("jobs").length())
         assertEquals(2, root.getJSONArray("jobWorkers").length())
@@ -268,7 +268,7 @@ class DatabaseBackupAndMigrationInstrumentedTest {
     }
 
     @Test
-    fun versionOneDatabaseMigratesToVersionTwoWithRowsPreserved() = runBlocking {
+    fun versionOneDatabaseMigratesToTheCurrentVersionWithRowsPreserved() = runBlocking {
         val name = "instrumented-migration.db"
         val path = context.getDatabasePath(name)
         path.parentFile?.mkdirs()
@@ -438,7 +438,7 @@ class DatabaseBackupAndMigrationInstrumentedTest {
         val repo = WorkLogRepository(db)
         repo.initialize()
         val sqlite = db.openHelper.readableDatabase
-        assertEquals(2, sqlite.version)
+        assertEquals(3, sqlite.version)
 
         // Existing v1 rows survive the migration.
         val client = db.workLogDao().getClient(1)!!

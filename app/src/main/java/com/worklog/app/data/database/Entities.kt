@@ -230,6 +230,44 @@ data class BusinessSettingsEntity(
     val paymentInstructions: String = "",
 )
 
+@Entity(
+    tableName = "team_jobs",
+    indices = [Index("teamId"), Index("updatedAt")],
+)
+data class TeamJobEntity(
+    @PrimaryKey val id: String,
+    val teamId: String,
+    val title: String,
+    val description: String = "",
+    val address: String = "",
+    val workDate: Long,
+    val currency: String = "GBP",
+    val createdBy: String,
+    val createdByName: String,
+    val updatedAt: Long,
+    val deleted: Boolean = false,
+    val dirty: Boolean = false,
+)
+
+@Entity(
+    tableName = "team_work_entries",
+    indices = [Index("teamId"), Index("jobId"), Index("updatedAt")],
+)
+data class TeamWorkEntryEntity(
+    @PrimaryKey val id: String,
+    val teamId: String,
+    val jobId: String,
+    val memberId: String,
+    val memberName: String,
+    val workDate: Long,
+    val minutes: Int,
+    val expenseMinor: Long = 0,
+    val note: String = "",
+    val updatedAt: Long,
+    val deleted: Boolean = false,
+    val dirty: Boolean = false,
+)
+
 data class JobWithWorkersAndPayments(
     @Embedded val job: JobEntity,
     @Relation(parentColumn = "id", entityColumn = "jobId") val workers: List<JobWorkerEntity>,

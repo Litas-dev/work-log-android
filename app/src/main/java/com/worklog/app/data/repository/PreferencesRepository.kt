@@ -10,16 +10,20 @@ import androidx.datastore.preferences.core.emptyPreferences
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.core.stringSetPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
+import com.worklog.app.team.TeamSession
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
+import kotlinx.serialization.encodeToString
+import kotlinx.serialization.json.Json
 import java.io.IOException
 
 data class AppPreferences(
     val languageTag: String = "en",
     val themeKey: String = "system",
     val onboardingComplete: Boolean = false,
+    val invoiceReminders: Boolean = true,
 )
 
 private val Context.appDataStore: DataStore<Preferences> by preferencesDataStore(name = "work_log_preferences")
@@ -32,7 +36,12 @@ class PreferencesRepository(context: Context) {
         val THEME = stringPreferencesKey("theme")
         val ONBOARDING = booleanPreferencesKey("onboarding_complete")
         val DEMO_RECORDS = stringSetPreferencesKey("demo_records")
+        val INVOICE_REMINDERS = booleanPreferencesKey("invoice_reminders")
+        val TEAM_SESSION = stringPreferencesKey("team_session")
+        val TEAM_SERVER_URL = stringPreferencesKey("team_server_url")
     }
+
+    private val teamJson = Json { ignoreUnknownKeys = true }
 
     val preferences: Flow<AppPreferences> = dataStore.data
         .catch { error ->
@@ -48,6 +57,7 @@ class PreferencesRepository(context: Context) {
                 languageTag = prefs[Keys.LANGUAGE] ?: "en",
                 themeKey = prefs[Keys.THEME] ?: "system",
                 onboardingComplete = prefs[Keys.ONBOARDING] ?: false,
+                invoiceReminders = prefs[Keys.INVOICE_REMINDERS] ?: true,
             )
         }
 
@@ -63,6 +73,49 @@ class PreferencesRepository(context: Context) {
         .map { prefs -> prefs[Keys.DEMO_RECORDS] ?: emptySet() }
 
     suspend fun snapshot(): AppPreferences = preferences.first()
+
+    val teamSession: Flow<TeamSession?> = dataStore.data
+        .catch { error ->
+            if (error is IOException) {
+                Log.e("PreferencesRepository", "Could not read team session", error)
+                emit(emptyPreferences())
+            } else {
+                throw error
+            }
+        }
+        .map { prefs ->
+            prefs[Keys.TEAM_SESSION]?.let { raw ->
+                runCatching { teamJson.decodeFromString<TeamSession>(raw) }.getOrNull()
+            }
+        }
+
+    val teamServerUrl: Flow<String> = dataStore.data
+        .catch { error ->
+            if (error is IOException) emit(emptyPreferences()) else throw error
+        }
+        .map { prefs -> prefs[Keys.TEAM_SERVER_URL] ?: "" }
+
+    suspend fun saveTeamServerUrl(url: String) {
+        dataStore.edit { prefs -> prefs[Keys.TEAM_SERVER_URL] = url }
+    }
+
+    suspend fun saveTeamSession(session: TeamSession) {
+        dataStore.edit { prefs -> prefs[Keys.TEAM_SESSION] = teamJson.encodeToString(session) }
+    }
+
+    suspend fun updateTeamLastSeq(teamId: String, seq: Long) {
+        dataStore.edit { prefs ->
+            val raw = prefs[Keys.TEAM_SESSION] ?: return@edit
+            val current = runCatching { teamJson.decodeFromString<TeamSession>(raw) }.getOrNull() ?: return@edit
+            if (current.teamId == teamId && seq > current.lastSeq) {
+                prefs[Keys.TEAM_SESSION] = teamJson.encodeToString(current.copy(lastSeq = seq))
+            }
+        }
+    }
+
+    suspend fun clearTeamSession() {
+        dataStore.edit { prefs -> prefs.remove(Keys.TEAM_SESSION) }
+    }
 
     suspend fun addDemoRecordKeys(keys: Set<String>) {
         if (keys.isEmpty()) return
@@ -88,6 +141,10 @@ class PreferencesRepository(context: Context) {
 
     suspend fun setTheme(themeKey: String) {
         dataStore.edit { prefs -> prefs[Keys.THEME] = themeKey }
+    }
+
+    suspend fun setInvoiceReminders(enabled: Boolean) {
+        dataStore.edit { prefs -> prefs[Keys.INVOICE_REMINDERS] = enabled }
     }
 
     /** Used only by validated backup restore. */

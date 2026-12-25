@@ -1,13 +1,13 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="jobs_title">Jobs</string>
-    <string name="jobs_new">New job</string>
+    <string name="jobs_new">Add job</string>
     <string name="jobs_new_title">New job</string>
     <string name="jobs_edit_title">Edit job</string>
     <string name="jobs_search">Search jobs</string>
     <string name="jobs_search_hint">Client, description or address</string>
     <string name="jobs_empty_title">No jobs yet</string>
-    <string name="jobs_empty_message">Record a completed job to track its value, payments and invoices.</string>
+    <string name="jobs_empty_message">Add a finished job to track its value, payments and invoices.</string>
     <string name="jobs_no_matches_title">No jobs match</string>
     <string name="jobs_no_matches_message">Change the search text or clear the filters.</string>
     <string name="jobs_clear_filters">Clear filters</string>
@@ -17,18 +17,18 @@
     <string name="jobs_client">Client</string>
     <string name="jobs_select_client">Select a client</string>
     <string name="jobs_address">Job address</string>
-    <string name="jobs_description">Job description</string>
+    <string name="jobs_description">What did you do?</string>
     <string name="jobs_worked_with">Worked with</string>
     <string name="jobs_status_label">Job status</string>
     <string name="jobs_hours">Hours</string>
     <string name="jobs_hourly_rate">Hourly rate</string>
     <string name="jobs_hourly_rate_currency">Hourly rate (%1$s)</string>
-    <string name="jobs_additional_expenses">Additional expenses</string>
-    <string name="jobs_additional_expenses_currency">Additional expenses (%1$s)</string>
+    <string name="jobs_additional_expenses">Materials and expenses</string>
+    <string name="jobs_additional_expenses_currency">Materials and expenses (%1$s)</string>
     <string name="jobs_include_expenses_in_split">Also split the expenses</string>
     <string name="jobs_split_base">Amount to share</string>
-    <string name="jobs_total_preview">Calculated job total</string>
-    <string name="jobs_total_preview_invalid">Enter hours, rate and expenses</string>
+    <string name="jobs_total_preview">Job total</string>
+    <string name="jobs_total_preview_invalid">Enter the hours and rate</string>
     <string name="jobs_formula_preview">%1$s h × %2$s + %3$s</string>
     <string name="jobs_worker">Worker</string>
     <string name="jobs_select_worker">Select a worker</string>
@@ -59,7 +59,12 @@
     <string name="job_no_payments">No payments recorded yet.</string>
     <string name="job_no_invoices">No invoices created yet.</string>
     <string name="job_snapshot_warning">Invoices already issued keep their original content if you edit this job or client.</string>
-    <string name="job_section_info">Job information</string>
+    <string name="job_section_info">The job</string>
     <string name="job_section_financials">Hours and rate</string>
-    <string name="job_section_split">Earnings distribution</string>
+    <string name="job_section_split">Share the earnings</string>
+
+    <string name="jobs_same_as_before">Same as before? Tap to fill in:</string>
+    <string name="jobs_filter_unpaid">Not paid</string>
+    <string name="jobs_hours_quick">%1$s h</string>
+    <string name="jobs_left_to_pay">%1$s left to pay</string>
 </resources>

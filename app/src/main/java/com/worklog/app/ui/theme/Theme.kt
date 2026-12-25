@@ -23,6 +23,7 @@ import androidx.compose.ui.unit.sp
 import androidx.core.view.WindowCompat
 
 data class WorkLogExtraColors(
+    /** Strong brand surface for the hero card and the invoice header. */
     val topBar: Color,
     val onTopBar: Color,
     val card: Color,
@@ -45,7 +46,7 @@ private val LightExtraColors = WorkLogExtraColors(
     topBar = Color(0xFF102F46),
     onTopBar = Color(0xFFFFFFFF),
     card = Color(0xFFFFFFFF),
-    cardBorder = Color(0xFFD6E3E8),
+    cardBorder = Color(0xFFE1E8EC),
     accent = Color(0xFF9BEFC7),
     onAccent = Color(0xFF102F46),
     accentSoft = Color(0xFFE1F1F6),
@@ -57,11 +58,11 @@ private val LightExtraColors = WorkLogExtraColors(
     neutralContainer = Color(0xFFE6EFF2),
     onNeutralContainer = Color(0xFF33505E),
     secondaryText = Color(0xFF526B78),
-    background = Color(0xFFEAF3F5),
+    background = Color(0xFFF4F7F9),
 )
 
 private val DarkExtraColors = WorkLogExtraColors(
-    topBar = Color(0xFF102F46),
+    topBar = Color(0xFF16405C),
     onTopBar = Color(0xFFE8F4F7),
     card = Color(0xFF102F46),
     cardBorder = Color(0xFF2B4A5E),
@@ -94,7 +95,7 @@ private val LightColors = lightColorScheme(
     onTertiary = Color(0xFFFFFFFF),
     tertiaryContainer = Color(0xFFC9F3E4),
     onTertiaryContainer = Color(0xFF063B2B),
-    background = Color(0xFFEAF3F5),
+    background = Color(0xFFF4F7F9),
     onBackground = Color(0xFF173546),
     surface = Color(0xFFFFFFFF),
     onSurface = Color(0xFF173546),
@@ -160,15 +161,15 @@ private val WorkLogTypography = Typography(
     ),
     titleLarge = TextStyle(
         fontFamily = FontFamily.SansSerif,
-        fontWeight = FontWeight.SemiBold,
-        fontSize = 21.sp,
-        lineHeight = 27.sp,
+        fontWeight = FontWeight.Bold,
+        fontSize = 22.sp,
+        lineHeight = 28.sp,
     ),
     titleMedium = TextStyle(
         fontFamily = FontFamily.SansSerif,
         fontWeight = FontWeight.SemiBold,
-        fontSize = 16.sp,
-        lineHeight = 22.sp,
+        fontSize = 17.sp,
+        lineHeight = 23.sp,
     ),
     titleSmall = TextStyle(
         fontFamily = FontFamily.SansSerif,
@@ -185,19 +186,19 @@ private val WorkLogTypography = Typography(
     bodyMedium = TextStyle(
         fontFamily = FontFamily.SansSerif,
         fontWeight = FontWeight.Normal,
-        fontSize = 14.sp,
-        lineHeight = 20.sp,
+        fontSize = 15.sp,
+        lineHeight = 21.sp,
     ),
     bodySmall = TextStyle(
         fontFamily = FontFamily.SansSerif,
         fontWeight = FontWeight.Normal,
-        fontSize = 12.sp,
-        lineHeight = 17.sp,
+        fontSize = 13.sp,
+        lineHeight = 18.sp,
     ),
     labelLarge = TextStyle(
         fontFamily = FontFamily.SansSerif,
         fontWeight = FontWeight.SemiBold,
-        fontSize = 14.sp,
+        fontSize = 15.sp,
         lineHeight = 20.sp,
     ),
     labelMedium = TextStyle(
