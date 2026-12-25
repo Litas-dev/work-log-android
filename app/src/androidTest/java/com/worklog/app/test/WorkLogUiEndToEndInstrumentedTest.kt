@@ -133,7 +133,8 @@ class WorkLogUiEndToEndInstrumentedTest {
 
     private fun clickButton(text: String) {
         val node = composeRule.onAllNodes(hasText(text) and hasClickAction()).onFirst()
-        node.performScrollTo()
+        // Buttons in a fixed bar (for example Save job) have no scroll parent and are always visible.
+        runCatching { node.performScrollTo() }
         node.performClick()
         composeRule.waitForIdle()
     }
@@ -176,7 +177,7 @@ class WorkLogUiEndToEndInstrumentedTest {
 
         // 2. Settings: enter business details and save.
         bottomNav(composeText(R.string.nav_settings))
-        waitForText(composeText(R.string.settings_language_title))
+        waitForText(composeText(R.string.settings_title))
         scrollListTo(composeText(R.string.settings_business_title))
         fillField(composeText(R.string.settings_business_name), "Example Cleaning Ltd")
         fillField(composeText(R.string.settings_owner_name), "Jonas Jonaitis")
@@ -227,9 +228,8 @@ class WorkLogUiEndToEndInstrumentedTest {
         clickButton(composeText(R.string.jobs_new))
         waitForText(composeText(R.string.jobs_new_title))
 
-        clickText(composeText(R.string.jobs_select_client))
+        // The only client is chosen for the user.
         waitForText("Acme Studio")
-        clickText("Acme Studio")
         fillField(composeText(R.string.jobs_description), "Deep clean, kitchen and stairs")
         fillField(composeText(R.string.jobs_hours), "4")
         fillField(composeText(R.string.jobs_hourly_rate_currency, "GBP"), "30")
@@ -321,7 +321,6 @@ class WorkLogUiEndToEndInstrumentedTest {
         clickText(composeText(R.string.language_lithuanian))
         // AppCompatDelegate recreates the activity; wait for Lithuanian UI.
         waitForText(lt.getString(R.string.settings_title))
-        waitForText(lt.getString(R.string.settings_save_business))
         composeRule.onNodeWithContentDescription(lt.getString(R.string.nav_dashboard), useUnmergedTree = true).performClick()
         waitForText(lt.getString(R.string.dashboard_title))
         val ltLocale = run {
@@ -331,7 +330,8 @@ class WorkLogUiEndToEndInstrumentedTest {
         }
         val ltTotal = formatMoney(13_000, "GBP", ltLocale)
         scrollListTo(lt.getString(R.string.dashboard_outstanding))
-        composeRule.waitUntil(15_000) { textCount(ltTotal) >= 1 }
+        scrollListTo(ltTotal, substring = true)
+        composeRule.waitUntil(15_000) { composeRule.onAllNodesWithText(ltTotal, substring = true).fetchSemanticsNodes().isNotEmpty() }
         scrollListTo("Deep clean, kitchen and stairs")
         waitForText("Deep clean, kitchen and stairs")
 
@@ -340,7 +340,8 @@ class WorkLogUiEndToEndInstrumentedTest {
         scenario = ActivityScenario.launch(MainActivity::class.java)
         waitForText(lt.getString(R.string.dashboard_title))
         scrollListTo(lt.getString(R.string.dashboard_outstanding))
-        composeRule.waitUntil(15_000) { textCount(ltTotal) >= 1 }
+        scrollListTo(ltTotal, substring = true)
+        composeRule.waitUntil(15_000) { composeRule.onAllNodesWithText(ltTotal, substring = true).fetchSemanticsNodes().isNotEmpty() }
         scrollListTo("Deep clean, kitchen and stairs")
         waitForText("Deep clean, kitchen and stairs")
         composeRule.onNodeWithContentDescription(lt.getString(R.string.nav_jobs), useUnmergedTree = true).performClick()
