@@ -156,7 +156,10 @@ class TeamScreenInstrumentedTest {
     }
 
     private fun clickText(value: String) {
-        composeRule.onAllNodesWithText(value).onFirst().performClick()
+        val node = composeRule.onAllNodesWithText(value).onFirst()
+        // On a small screen the item can be partly behind the bottom bar, so bring it fully into view first.
+        runCatching { node.performScrollTo() }
+        node.performClick()
         composeRule.waitForIdle()
     }
 
@@ -285,6 +288,7 @@ class TeamScreenInstrumentedTest {
         scrollListTo("Ben background job")
         waitForText("Ben background job")
         // Both members are listed after sync.
+        scrollListTo("Ben")
         waitForText("Ben")
         assertNotNull(owner.inviteCode)
         assertFalse(owner.inviteCode.isBlank())

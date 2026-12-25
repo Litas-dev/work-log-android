@@ -140,7 +140,10 @@ class WorkLogUiEndToEndInstrumentedTest {
     }
 
     private fun clickText(text: String) {
-        composeRule.onAllNodesWithText(text).onFirst().performClick()
+        val node = composeRule.onAllNodesWithText(text).onFirst()
+        // On a small screen the item can be partly behind the bottom bar, so bring it fully into view first.
+        runCatching { node.performScrollTo() }
+        node.performClick()
         composeRule.waitForIdle()
     }
 
