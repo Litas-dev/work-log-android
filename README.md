@@ -5,17 +5,17 @@ Offline-first Android app for self-employed workers, independent contractors, tr
 **Repository:** https://github.com/Litas-dev/work-log-android  
 **Latest release:** https://github.com/Litas-dev/work-log-android/releases/latest
 
-Version 1.1.0 · Android 8.0+ (API 26) · English and Lithuanian
+Version 1.1.1 · Android 8.0+ (API 26) · English and Lithuanian
 
-> **Release status: pre-release, not acceptance-ready.** v1.1.0 is the current pre-release: an easier Home screen with next steps, faster job entry, a new look and optional team work. The release workflow runs all automated tests before it publishes the signed APK, but real-device acceptance checks are still pending. See [TESTING.md](TESTING.md) and [CHANGELOG.md](CHANGELOG.md).
+> **Release status: pre-release, not acceptance-ready.** v1.1.1 is the current pre-release: a more professional look, an easier Home screen with next steps, faster job entry, a new look and optional team work. The release workflow runs all automated tests before it publishes the signed APK, but real-device acceptance checks are still pending. See [TESTING.md](TESTING.md) and [CHANGELOG.md](CHANGELOG.md).
 
 ---
 
 ## Download and install (users)
 
-1. Open [Releases](https://github.com/Litas-dev/work-log-android/releases) on your Android phone. The current v1.1.0 item is a pre-release; do not treat it as the accepted production build.
-2. Download `work-log-1.1.0.apk` (testers/pre-release only).
-3. Optionally verify the file against the `SHA-256` value in the release notes or the `work-log-1.1.0.apk.sha256` asset.
+1. Open [Releases](https://github.com/Litas-dev/work-log-android/releases) on your Android phone. The current v1.1.1 item is a pre-release; do not treat it as the accepted production build.
+2. Download `work-log-1.1.1.apk` (testers/pre-release only).
+3. Optionally verify the file against the `SHA-256` value in the release notes or the `work-log-1.1.1.apk.sha256` asset.
 4. Open the downloaded APK. Android will ask you to allow installing apps from your browser or file manager the first time. Allow it for that app, then confirm the installation.
 5. Open **Work Log**, choose **English** or **Lietuvių**, and start adding clients and jobs.
 

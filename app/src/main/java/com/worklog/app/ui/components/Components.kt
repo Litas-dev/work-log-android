@@ -88,17 +88,29 @@ import com.worklog.app.ui.theme.LocalWorkLogColors
 fun AppTopBar(
     title: String,
     onBack: (() -> Unit)? = null,
+    subtitle: String? = null,
     actions: @Composable RowScope.() -> Unit = {},
 ) {
     val extra = LocalWorkLogColors.current
     TopAppBar(
         title = {
-            Text(
-                text = title,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                style = if (onBack == null) MaterialTheme.typography.headlineMedium else MaterialTheme.typography.titleLarge,
-            )
+            Column {
+                if (subtitle != null) {
+                    Text(
+                        text = subtitle,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        style = MaterialTheme.typography.labelLarge,
+                        color = extra.secondaryText,
+                    )
+                }
+                Text(
+                    text = title,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    style = if (onBack == null) MaterialTheme.typography.headlineMedium else MaterialTheme.typography.titleLarge,
+                )
+            }
         },
         navigationIcon = {
             if (onBack != null) {
@@ -134,6 +146,7 @@ fun SectionCard(
             modifier = modifier.fillMaxWidth(),
             shape = shape,
             colors = CardDefaults.cardColors(containerColor = containerColor),
+            elevation = CardDefaults.cardElevation(defaultElevation = 1.dp, pressedElevation = 3.dp),
             border = border,
         ) {
             Column(modifier = Modifier.padding(contentPadding), content = content)
@@ -143,6 +156,7 @@ fun SectionCard(
             modifier = modifier.fillMaxWidth(),
             shape = shape,
             colors = CardDefaults.cardColors(containerColor = containerColor),
+            elevation = CardDefaults.cardElevation(defaultElevation = 1.dp),
             border = border,
         ) {
             Column(modifier = Modifier.padding(contentPadding), content = content)
@@ -394,14 +408,19 @@ fun AppDateField(
 @Composable
 fun InitialAvatar(name: String, modifier: Modifier = Modifier) {
     val extra = LocalWorkLogColors.current
+    val key = name.trim().lowercase()
+    val (bg, fg) = extra.avatars.takeIf { it.isNotEmpty() && key.isNotEmpty() }
+        ?.let { it[Math.floorMod(key.hashCode(), it.size)] }
+        ?: (extra.accentSoft to MaterialTheme.colorScheme.onSurface)
     Box(
-        modifier = modifier.size(44.dp).background(extra.accentSoft, RoundedCornerShape(50)).clearAndSetSemantics {},
+        modifier = modifier.size(44.dp).background(bg, RoundedCornerShape(50)).clearAndSetSemantics {},
         contentAlignment = Alignment.Center,
     ) {
         Text(
             text = name.trim().take(1).uppercase().ifEmpty { "?" },
             style = MaterialTheme.typography.titleMedium,
-            color = MaterialTheme.colorScheme.onSurface,
+            fontWeight = FontWeight.Bold,
+            color = fg,
         )
     }
 }
@@ -489,8 +508,8 @@ fun ChoiceChip(
         colors = FilterChipDefaults.filterChipColors(
             containerColor = extra.card,
             labelColor = MaterialTheme.colorScheme.onSurfaceVariant,
-            selectedContainerColor = extra.accent,
-            selectedLabelColor = extra.onAccent,
+            selectedContainerColor = MaterialTheme.colorScheme.primary,
+            selectedLabelColor = MaterialTheme.colorScheme.onPrimary,
             disabledContainerColor = extra.neutralContainer,
             disabledLabelColor = extra.secondaryText,
         ),
@@ -691,7 +710,7 @@ fun SectionHeading(text: String, modifier: Modifier = Modifier, actionLabel: Str
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.SpaceBetween,
     ) {
-        Text(text = text, style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
+        Text(text = text, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
         if (actionLabel != null && onAction != null) {
             TextButton(onClick = onAction) { Text(actionLabel) }
         }

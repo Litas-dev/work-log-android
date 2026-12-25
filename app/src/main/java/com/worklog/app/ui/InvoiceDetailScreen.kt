@@ -385,7 +385,7 @@ private fun InvoicePreviewCard(item: InvoiceItem) {
                     Text(
                         text = lc.getString(R.string.pdf_invoice_title),
                         style = MaterialTheme.typography.labelLarge,
-                        color = extra.accent,
+                        color = extra.heroAccent,
                         fontWeight = FontWeight.Bold,
                     )
                 }

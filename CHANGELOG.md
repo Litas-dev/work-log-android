@@ -2,6 +2,19 @@
 
 All notable changes to Work Log are recorded here. Versions follow semantic versioning and GitHub release tags use the `vX.Y.Z` format.
 
+## v1.1.1 - 2026-12-25 (pre-release)
+
+Version code 8. A more professional look. No data changes: the database stays at version 3.
+
+### Changed
+
+- New colour theme: deep navy and green on a calm grey-white background, in light and dark mode. All text keeps WCAG AA contrast.
+- Home: the date is shown above the title, and the "Clients still owe you" card has a navy gradient.
+- Cards have a soft shadow. Money figures use same-width digits, so amounts line up.
+- Selected filters are navy. The selected bottom tab has a soft green mark and a bold label.
+- Each client and colleague has their own avatar colour.
+- New app icon: a page with a green tick.
+
 ## v1.1.0 - 2026-12-25 (pre-release)
 
 Version code 7. Easier for ordinary users, with a new look. Existing data stays: the database upgrades itself from version 2 to 3. Published by the tag-driven release workflow as a pre-release until the manual physical-device checklist in `TESTING.md` passes.
