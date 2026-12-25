@@ -1,12 +1,19 @@
 # Testing and release status
 
-## Current status: v1.0.5 is a pre-release and NOT acceptance-ready
+## Current status: v1.1.0 is a pre-release and NOT acceptance-ready
 
 The v1.0.5 GitHub Release is marked **pre-release** and replaces the superseded v1.0.4, v1.0.3, v1.0.2, v1.0.1 and v1.0.0 pre-releases. It is a simple-mode UI update: a shorter dashboard, a shorter job form (new jobs default to Completed; the split shows only when colleagues exist; Add client inside the form), fewer payment and invoice fields under "More options", invoice filters All / Unpaid / Paid, new invoices start in the app language, advanced settings folded away, plain words, and one Delete button on job details. It includes all v1.0.4 changes (the additional expenses invoice fix and the Byts2 Ltd credit) (versionCode 6). Real-device acceptance checks are still pending, so 1.0.5 is not yet the accepted production build.
 
 Verified v1.0.5 release asset: `work-log-1.0.5.apk`, 11,255,676 bytes, SHA-256 `b358b923fe31c2ef4201991ca414d2999613a502e78683adb2eff9d30d939c0f` (matches the `.sha256` asset and release digest), package `com.worklog.app`, versionCode `6`, versionName `1.0.5`, signing certificate SHA-256 `9f0c5cc56fbbf21bc1d3e32cb54bff88ff9d998dc7c1e6ff5f3040470682dabb`. The release was built and published by the tag-driven workflow ([run 51580650356](https://github.com/Litas-dev/work-log-android/actions/runs/51580650356)) on 2026-12-24; the downloaded APK was checked with `apksigner` and `aapt`.
 
-What has actually been verified on the current source:
+### v1.1.0 source checks
+
+- **77 JVM/Robolectric unit tests: pass**, including 5 `SmartHelpersTest` tests (next steps, suggestions, rate choice) and 6 `TeamRepositoryIntegrationTest` tests that use the real `server/src/server.mjs` process and two separate databases.
+- **2 Node.js server tests: pass** (`node --test server/test/server.test.mjs`).
+- **11 instrumented tests: pass** on an Android 14 (API 34) emulator. They include the full business journey, demo data, database upgrade from version 1 to 3, backup and restore, PDF, and the Team screen with background sync against a local server.
+- **Not verified:** a physical phone, a real HTTPS team server, and two phones in one team.
+
+What was verified for the v1.0.5 release source:
 
 - **66 JVM/Robolectric unit tests: pass** (`:app:testDebugUnitTest`, 0 failures/errors/skipped), including demo data load/remove tests, resource parity, and invoice workflow assertions for expense quantity 1 and rate = expense amount. The v1.0.5 release unit job also passed.
 - **10 instrumented tests: pass on an Android 14 (API 34, `google_apis`, x86_64) emulator** (`OK (10 tests)`) in v1.0.5 release run [51580650356](https://github.com/Litas-dev/work-log-android/actions/runs/51580650356), including the updated Compose UI journey (Settings → Clients/Colleagues, completed-by-default job, More options fields, dashboard Show more figures), demo data load/removal plus bottom-tab navigation regression test, real SQLite close/reopen, v1→v2 migration, native PDF rendering/text extraction, backup/restore, email/share/print intents, and a live GitHub Release check + APK download/verification.
@@ -97,6 +104,7 @@ Legend: **Tested** = verified by an automated test at the stated level; **Partia
 | Money arithmetic, splits, payment/invoice status rules | Yes | **Tested** (JVM unit tests) | No device dependency |
 | Room schema, DAO workflows, v1→v2 migration, SQLite persistence | Yes | **Tested** (JVM Robolectric + instrumented on emulator) | Not tested on physical device |
 | Backup/restore validation and transactional replace | Yes | **Tested** (JVM + instrumented round trip/tamper/version rejection) | SAF picker UI flow and Google Drive save/restore not verified |
+| Team sharing: team create/join, invite rotation, member removal, shared jobs, work entries, offline sync, team isolation | Yes (server + app code) | **Partial** (4 JVM integration tests against the real server + 2 Node server tests; UI code compiles only) | Team screen, background sync and live HTTPS host not verified on a device |
 | Save to / restore from Google Drive (via Android file picker) | Yes | **Partial** (same backup service and SAF launchers are tested; Drive picker flow not automated) | Real Google Drive account and cross-device restore not verified |
 | Jobs, clients, colleagues, earnings, payments UI | Yes | **Tested** (Compose E2E journey on API 34 emulator) | Not tested on physical device; layout/accessibility not reviewed |
 | Invoice creation, numbering, snapshots, statuses, privacy | Yes | **Tested** (JVM + UI E2E + PDF privacy assertions) | Not tested on physical device |

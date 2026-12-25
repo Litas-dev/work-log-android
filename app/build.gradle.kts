@@ -32,13 +32,15 @@ android {
         applicationId = "com.worklog.app"
         minSdk = 26
         targetSdk = 36
-        versionCode = 6
-        versionName = "1.0.5"
+        versionCode = 7
+        versionName = "1.1.0"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         vectorDrawables.useSupportLibrary = true
 
         buildConfigField("String", "GITHUB_OWNER", "\"Litas-dev\"")
         buildConfigField("String", "GITHUB_REPO", "\"work-log-android\"")
+        val teamServerUrl = System.getenv("TEAM_SERVER_URL")?.trim().orEmpty()
+        buildConfigField("String", "TEAM_SERVER_URL", "\"${teamServerUrl.replace("\"", "")}\"")
     }
 
     signingConfigs {
@@ -58,6 +60,9 @@ android {
         debug {
             applicationIdSuffix = ".debug"
             versionNameSuffix = "-debug"
+            val debugTeamUrl = System.getenv("TEAM_SERVER_URL")?.trim().takeUnless { it.isNullOrEmpty() }
+                ?: "http://10.0.2.2:8787"
+            buildConfigField("String", "TEAM_SERVER_URL", "\"${debugTeamUrl.replace("\"", "")}\"")
         }
         release {
             isMinifyEnabled = false
