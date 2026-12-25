@@ -260,11 +260,14 @@ fun PaymentEditorDialog(
     }
     val initialJobId = existing?.jobId ?: presetJobId ?: completedJobs.singleOrNull()?.job?.id
     val initialInvoices = invoices.filter { it.invoice.jobId == initialJobId }
+    // Most payments settle the job, so start with the amount that is left to pay.
+    fun leftToPay(jobId: Long?): Long? =
+        jobs.firstOrNull { it.job.id == jobId }?.paymentSummary?.outstandingMinor?.takeIf { it > 0 }
     val initialInvoiceId = existing?.invoiceId ?: initialInvoices.singleOrNull()?.invoice?.id
 
     var selectedJobId by rememberSaveable { mutableStateOf(initialJobId) }
     var date by rememberSaveable { mutableStateOf(existing?.date ?: todayEpochDay()) }
-    var amountText by rememberSaveable { mutableStateOf(existing?.amountMinor?.let { moneyToInput(it) } ?: "") }
+    var amountText by rememberSaveable { mutableStateOf((existing?.amountMinor ?: leftToPay(initialJobId))?.let { moneyToInput(it) } ?: "") }
     var methodName by rememberSaveable { mutableStateOf(existing?.method ?: settings.defaultPaymentMethod) }
     var reference by rememberSaveable { mutableStateOf(existing?.reference ?: "") }
     var notes by rememberSaveable { mutableStateOf(existing?.notes ?: "") }
@@ -342,7 +345,7 @@ fun PaymentEditorDialog(
             modifier = Modifier.fillMaxWidth().padding(16.dp),
             shape = RoundedCornerShape(20.dp),
             color = extra.card,
-            tonalElevation = 4.dp,
+            tonalElevation = 0.dp,
         ) {
             Column(
                 modifier = Modifier
@@ -364,6 +367,8 @@ fun PaymentEditorDialog(
                         selectedText = selectedJobText,
                         options = if (allowJobChange) jobOptions else emptyList(),
                         onSelected = { newJobId ->
+                            val untouched = amountText.isBlank() || amountText == leftToPay(selectedJobId)?.let { moneyToInput(it) }
+                            if (existing == null && untouched) amountText = leftToPay(newJobId)?.let { moneyToInput(it) } ?: ""
                             selectedJobId = newJobId
                             val invoicesForJob = invoices.filter { it.invoice.jobId == newJobId }
                             invoiceId = invoicesForJob.singleOrNull()?.invoice?.id
@@ -388,14 +393,14 @@ fun PaymentEditorDialog(
                         options = PaymentMethod.entries.map { it to stringResource(paymentMethodRes(it)) },
                         onSelected = { methodName = it.name },
                     )
-                    AppDropdown(
-                        label = stringResource(R.string.payments_invoice),
-                        selectedText = selectedInvoiceText,
-                        options = invoiceOptions,
-                        onSelected = { invoiceId = it },
-                        enabled = selectedJobInvoices.isNotEmpty(),
-                        supportingText = if (selectedJobInvoices.isEmpty()) stringResource(R.string.payments_invoice_none_hint) else null,
-                    )
+                    if (selectedJobInvoices.isNotEmpty()) {
+                        AppDropdown(
+                            label = stringResource(R.string.payments_invoice),
+                            selectedText = selectedInvoiceText,
+                            options = invoiceOptions,
+                            onSelected = { invoiceId = it },
+                        )
+                    }
                     SecondaryButton(
                         text = stringResource(if (showMore) R.string.common_fewer_options else R.string.common_more_options),
                         onClick = { showMore = !showMore },
