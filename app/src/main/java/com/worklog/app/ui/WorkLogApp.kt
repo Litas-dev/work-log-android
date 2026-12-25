@@ -16,11 +16,8 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Email
 import androidx.compose.material.icons.filled.Home
-import androidx.compose.material.icons.filled.List
 import androidx.compose.material.icons.filled.Settings
-import androidx.compose.material.icons.filled.ShoppingCart
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
@@ -34,7 +31,9 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.graphics.painter.Painter
+import androidx.compose.ui.graphics.vector.rememberVectorPainter
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -69,6 +68,7 @@ object Routes {
     const val WORKERS = "workers"
     const val BACKUP = "backup"
     const val UPDATE = "update"
+    const val TEAM = "team"
     const val JOB_DETAIL_ROUTE = "job/{jobId}"
     const val JOB_FORM_ROUTE = "jobForm?jobId={jobId}&clientId={clientId}"
     const val CLIENT_DETAIL_ROUTE = "client/{clientId}"
@@ -111,7 +111,7 @@ private fun isTopLevelRoute(route: String?): Boolean = route == Routes.DASHBOARD
 private data class BottomItem(
     val pattern: String,
     val labelRes: Int,
-    val icon: ImageVector,
+    val icon: Painter,
     val route: String,
 )
 
@@ -156,7 +156,7 @@ private fun OnboardingScreen(onSelect: (String) -> Unit) {
         ) {
             Surface(shape = RoundedCornerShape(24.dp), color = extra.topBar) {
                 Icon(
-                    imageVector = Icons.Default.List,
+                    painter = painterResource(R.drawable.ic_work),
                     contentDescription = null,
                     tint = extra.accent,
                     modifier = Modifier.padding(20.dp).size(40.dp),
@@ -233,6 +233,17 @@ private fun MainScaffold(vm: WorkLogViewModel) {
     val currentRoute = backStackEntry?.destination?.route
     val extra = LocalWorkLogColors.current
     val topLevel = isTopLevelRoute(currentRoute)
+    val openInvoicesRequest by vm.openInvoicesRequest.collectAsStateWithLifecycle()
+
+    LaunchedEffect(openInvoicesRequest) {
+        if (openInvoicesRequest) {
+            navController.navigate(Routes.INVOICES_ROUTE) {
+                popUpTo(Routes.DASHBOARD)
+                launchSingleTop = true
+            }
+            vm.consumeOpenInvoicesRequest()
+        }
+    }
 
     // Top-level navigation always resets to a clean stack. Saved-state restore could bring a
     // previous tab (for example Settings) back when Dashboard was tapped after a long flow.
@@ -277,6 +288,12 @@ private fun MainScaffold(vm: WorkLogViewModel) {
                     onOpenInvoices = { filter, from, to -> navController.navigate(Routes.invoices(filter, from, to)) },
                     onOpenEarnings = { from, to -> navController.navigate(Routes.earnings(from, to)) },
                     onOpenJob = { navController.navigate(Routes.jobDetail(it)) },
+                    onOpenInvoice = { navController.navigate(Routes.invoiceDetail(it)) },
+                    onNewJob = { navController.navigate(Routes.jobForm()) },
+                    onOpenBusinessDetails = {
+                        vm.requestBusinessDetails()
+                        navigateTopLevel(Routes.SETTINGS)
+                    },
                 )
             }
 
@@ -353,6 +370,7 @@ private fun MainScaffold(vm: WorkLogViewModel) {
                     onOpenEarnings = { navController.navigate(Routes.earnings()) },
                     onOpenBackup = { navController.navigate(Routes.BACKUP) },
                     onOpenUpdates = { navController.navigate(Routes.UPDATE) },
+                    onOpenTeam = { navController.navigate(Routes.TEAM) },
                 )
             }
 
@@ -473,7 +491,6 @@ private fun MainScaffold(vm: WorkLogViewModel) {
                             navController.popBackStack()
                         }
                     },
-                    onAddClient = { navController.navigate(Routes.clientForm()) },
                 )
             }
 
@@ -538,6 +555,10 @@ private fun MainScaffold(vm: WorkLogViewModel) {
             composable(Routes.UPDATE) {
                 UpdateScreen(vm = vm, onBack = { navController.popBackStack() })
             }
+
+            composable(Routes.TEAM) {
+                TeamScreen(vm = vm, onBack = { navController.popBackStack() })
+            }
         }
     }
 }
@@ -546,11 +567,11 @@ private fun MainScaffold(vm: WorkLogViewModel) {
 private fun AppBottomBar(currentRoute: String?, onNavigate: (String) -> Unit) {
     val extra = LocalWorkLogColors.current
     val items = listOf(
-        BottomItem(Routes.DASHBOARD, R.string.nav_dashboard, Icons.Default.Home, Routes.DASHBOARD),
-        BottomItem(Routes.JOBS_ROUTE, R.string.nav_jobs, Icons.Default.List, Routes.jobs()),
-        BottomItem(Routes.PAYMENTS_ROUTE, R.string.nav_payments, Icons.Default.ShoppingCart, Routes.payments()),
-        BottomItem(Routes.INVOICES_ROUTE, R.string.nav_invoices, Icons.Default.Email, Routes.invoices()),
-        BottomItem(Routes.SETTINGS, R.string.nav_settings, Icons.Default.Settings, Routes.SETTINGS),
+        BottomItem(Routes.DASHBOARD, R.string.nav_dashboard, rememberVectorPainter(Icons.Default.Home), Routes.DASHBOARD),
+        BottomItem(Routes.JOBS_ROUTE, R.string.nav_jobs, painterResource(R.drawable.ic_work), Routes.jobs()),
+        BottomItem(Routes.PAYMENTS_ROUTE, R.string.nav_payments, painterResource(R.drawable.ic_wallet), Routes.payments()),
+        BottomItem(Routes.INVOICES_ROUTE, R.string.nav_invoices, painterResource(R.drawable.ic_receipt), Routes.invoices()),
+        BottomItem(Routes.SETTINGS, R.string.nav_settings, rememberVectorPainter(Icons.Default.Settings), Routes.SETTINGS),
     )
     NavigationBar(containerColor = extra.card, tonalElevation = 0.dp) {
         items.forEach { item ->
@@ -559,14 +580,14 @@ private fun AppBottomBar(currentRoute: String?, onNavigate: (String) -> Unit) {
             NavigationBarItem(
                 selected = selected,
                 onClick = { onNavigate(item.route) },
-                icon = { Icon(imageVector = item.icon, contentDescription = label, modifier = Modifier.size(24.dp)) },
+                icon = { Icon(painter = item.icon, contentDescription = label, modifier = Modifier.size(24.dp)) },
                 label = {
                     Text(
                         text = label,
                         maxLines = 1,
                         softWrap = false,
                         overflow = TextOverflow.Ellipsis,
-                        style = MaterialTheme.typography.labelSmall.copy(fontSize = 11.sp, fontWeight = FontWeight.Medium),
+                        style = MaterialTheme.typography.labelSmall.copy(fontSize = 12.sp, fontWeight = FontWeight.Medium),
                     )
                 },
                 colors = NavigationBarItemDefaults.colors(
