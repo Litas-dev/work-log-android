@@ -4,16 +4,25 @@
     android:height="108dp"
     android:viewportWidth="108"
     android:viewportHeight="108">
+    <!-- Page with a folded corner -->
     <path
         android:fillColor="#FFFFFF"
-        android:pathData="M34,25 L58,25 L74,41 L74,83 L34,83 Z" />
+        android:pathData="M39,27 L59,27 L71,39 L71,77 Q71,81 67,81 L39,81 Q35,81 35,77 L35,31 Q35,27 39,27 Z" />
     <path
-        android:fillColor="#9BEFC7"
-        android:pathData="M58,25 L74,41 L58,41 Z" />
+        android:fillColor="#C9D6E3"
+        android:pathData="M59,27 L71,39 L62,39 Q59,39 59,36 Z" />
+    <!-- Text lines -->
     <path
-        android:fillColor="#102F46"
-        android:pathData="M42,52 L66,52 L66,56 L42,56 Z M42,62 L62,62 L62,66 L42,66 Z" />
+        android:fillColor="#0E2338"
+        android:pathData="M42,45 L60,45 Q61.5,45 61.5,46.5 Q61.5,48 60,48 L42,48 Q40.5,48 40.5,46.5 Q40.5,45 42,45 Z M42,53 L64,53 Q65.5,53 65.5,54.5 Q65.5,56 64,56 L42,56 Q40.5,56 40.5,54.5 Q40.5,53 42,53 Z M42,61 L54,61 Q55.5,61 55.5,62.5 Q55.5,64 54,64 L42,64 Q40.5,64 40.5,62.5 Q40.5,61 42,61 Z" />
+    <!-- Green tick badge -->
     <path
-        android:fillColor="#168263"
-        android:pathData="M44,71 L49,76 L62,68 L64,71 L49,82 L41,74 Z" />
+        android:fillColor="#0E2338"
+        android:pathData="M68,61 m-14,0 a14,14 0 1,0 28,0 a14,14 0 1,0 -28,0" />
+    <path
+        android:fillColor="#2BB686"
+        android:pathData="M68,61 m-11.5,0 a11.5,11.5 0 1,0 23,0 a11.5,11.5 0 1,0 -23,0" />
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M62.2,61.2 L64.3,59.1 L66.8,61.6 L72.4,56 L74.5,58.1 L66.8,65.8 Z" />
 </vector>
