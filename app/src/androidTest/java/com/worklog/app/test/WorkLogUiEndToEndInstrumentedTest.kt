@@ -135,6 +135,7 @@ class WorkLogUiEndToEndInstrumentedTest {
         val node = composeRule.onAllNodes(hasText(text) and hasClickAction()).onFirst()
         // Buttons in a fixed bar (for example Save job) have no scroll parent and are always visible.
         runCatching { node.performScrollTo() }
+        composeRule.waitForIdle()
         node.performClick()
         composeRule.waitForIdle()
     }
@@ -143,6 +144,7 @@ class WorkLogUiEndToEndInstrumentedTest {
         val node = composeRule.onAllNodesWithText(text).onFirst()
         // On a small screen the item can be partly behind the bottom bar, so bring it fully into view first.
         runCatching { node.performScrollTo() }
+        composeRule.waitForIdle()
         node.performClick()
         composeRule.waitForIdle()
     }

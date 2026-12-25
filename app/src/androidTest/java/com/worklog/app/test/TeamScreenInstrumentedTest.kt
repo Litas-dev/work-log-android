@@ -151,6 +151,7 @@ class TeamScreenInstrumentedTest {
         val node = composeRule.onAllNodes(hasText(value) and hasClickAction()).onFirst()
         // Dialog buttons are not inside a scroll container, so only scroll when possible.
         runCatching { node.performScrollTo() }
+        composeRule.waitForIdle()
         node.performClick()
         composeRule.waitForIdle()
     }
@@ -159,6 +160,7 @@ class TeamScreenInstrumentedTest {
         val node = composeRule.onAllNodesWithText(value).onFirst()
         // On a small screen the item can be partly behind the bottom bar, so bring it fully into view first.
         runCatching { node.performScrollTo() }
+        composeRule.waitForIdle()
         node.performClick()
         composeRule.waitForIdle()
     }
