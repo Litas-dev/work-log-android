@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="jobs_title">Darbai</string>
-    <string name="jobs_new">Naujas darbas</string>
+    <string name="jobs_new">Pridėti darbą</string>
     <string name="jobs_new_title">Naujas darbas</string>
     <string name="jobs_edit_title">Redaguoti darbą</string>
     <string name="jobs_search">Ieškoti darbų</string>
@@ -17,18 +17,18 @@
     <string name="jobs_client">Klientas</string>
     <string name="jobs_select_client">Pasirinkite klientą</string>
     <string name="jobs_address">Darbų adresas</string>
-    <string name="jobs_description">Darbų aprašymas</string>
+    <string name="jobs_description">Ką atlikote?</string>
     <string name="jobs_worked_with">Dirbo su</string>
     <string name="jobs_status_label">Darbų būsena</string>
     <string name="jobs_hours">Valandos</string>
     <string name="jobs_hourly_rate">Valandinis įkainis</string>
     <string name="jobs_hourly_rate_currency">Valandinis įkainis (%1$s)</string>
-    <string name="jobs_additional_expenses">Papildomos išlaidos</string>
-    <string name="jobs_additional_expenses_currency">Papildomos išlaidos (%1$s)</string>
+    <string name="jobs_additional_expenses">Medžiagos ir išlaidos</string>
+    <string name="jobs_additional_expenses_currency">Medžiagos ir išlaidos (%1$s)</string>
     <string name="jobs_include_expenses_in_split">Taip pat padalyti išlaidas</string>
     <string name="jobs_split_base">Dalijama suma</string>
-    <string name="jobs_total_preview">Apskaičiuota darbų suma</string>
-    <string name="jobs_total_preview_invalid">Įveskite valandas, įkainį ir išlaidas</string>
+    <string name="jobs_total_preview">Darbo suma</string>
+    <string name="jobs_total_preview_invalid">Įveskite valandas ir įkainį</string>
     <string name="jobs_formula_preview">%1$s val. × %2$s + %3$s</string>
     <string name="jobs_worker">Darbuotojas</string>
     <string name="jobs_select_worker">Pasirinkite darbuotoją</string>
@@ -62,4 +62,9 @@
     <string name="job_section_info">Darbo informacija</string>
     <string name="job_section_financials">Valandos ir įkainis</string>
     <string name="job_section_split">Uždarbio paskirstymas</string>
+
+    <string name="jobs_same_as_before">Kaip anksčiau? Palieskite, kad užpildytumėte:</string>
+    <string name="jobs_filter_unpaid">Neapmokėti</string>
+    <string name="jobs_hours_quick">%1$s val.</string>
+    <string name="jobs_left_to_pay">Liko sumokėti %1$s</string>
 </resources>

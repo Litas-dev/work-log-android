@@ -33,7 +33,7 @@
     <string name="common_fewer_options">Mažiau parinkčių</string>
 
     <!-- Navigation -->
-    <string name="nav_dashboard">Suvestinė</string>
+    <string name="nav_dashboard">Pradžia</string>
     <string name="nav_jobs">Darbai</string>
     <string name="nav_payments">Mokėjimai</string>
     <string name="nav_invoices">Sąskaitos</string>
@@ -99,9 +99,9 @@
     <string name="email_body">Sveiki,\n\nPridedu atliktų darbų sąskaitą faktūrą %1$s.\n\nDėkojame, kad pasirinkote mus.\n\nPagarbiai,\n%2$s</string>
 
     <!-- Dashboard -->
-    <string name="dashboard_title">Suvestinė</string>
-    <string name="dashboard_get_started">Pradėkite pridėdami klientą ir įrašydami pirmąjį atliktą darbą. Skaičiai atsinaujins automatiškai.</string>
-    <string name="dashboard_add_first_job">Eiti į darbus</string>
+    <string name="dashboard_title">Pradžia</string>
+    <string name="dashboard_get_started">Įrašykite vieną atliktą darbą. Programėlė apskaičiuos sumą, seks mokėjimą ir paruoš sąskaitą.</string>
+    <string name="dashboard_add_first_job">Pridėti pirmą darbą</string>
     <string name="dashboard_clients">Klientai</string>
     <string name="dashboard_colleagues">Kolegos</string>
     <string name="dashboard_earnings">Uždarbis</string>
@@ -110,9 +110,9 @@
     <string name="dashboard_my_earnings">Mano uždarbis</string>
     <string name="dashboard_colleagues_earnings">Kolegų uždarbis</string>
     <string name="dashboard_payments_received">Gauti mokėjimai</string>
-    <string name="dashboard_outstanding">Nesumokėta suma</string>
+    <string name="dashboard_outstanding">Klientai jums dar skolingi</string>
     <string name="dashboard_unpaid_invoices">Neapmokėtos sąskaitos</string>
-    <string name="dashboard_unpaid_invoices_hint">Išrašytos sąskaitos su likusiu balansu šiuo laikotarpiu</string>
+    <string name="dashboard_unpaid_invoices_hint">Šio laikotarpio sąskaitos, kurios dar ne visiškai apmokėtos</string>
     <string name="dashboard_show_more">Rodyti daugiau skaičių</string>
     <string name="dashboard_show_less">Rodyti mažiau skaičių</string>
     <string name="dashboard_recent_jobs">Naujausi darbai</string>
@@ -179,4 +179,22 @@
     <string name="error_install_permission_required">„Android“ reikia leidimo diegti programėles iš „Work Log“. Leiskite jį kitame ekrane ir grįžkite.</string>
     <string name="error_installer_unavailable">Nepavyko atidaryti „Android“ paketų diegimo programos.</string>
     <string name="error_unknown">Įvyko klaida. Bandykite dar kartą.</string>
+
+    <string name="dashboard_nothing_owed">Visi sumokėjo. Puiku!</string>
+    <string name="dashboard_unpaid_jobs">Ne visiškai apmokėti darbai: %1$d</string>
+    <string name="dashboard_todo">Ką daryti toliau</string>
+    <string name="dashboard_todo_show_all">Rodyti visus (%1$d)</string>
+    <string name="dashboard_figures">Jūsų skaičiai</string>
+    <string name="dashboard_add_business">Įvesti mano verslo duomenis</string>
+    <string name="step_overdue">Vėluoja mokėjimas: %1$s</string>
+    <string name="step_overdue_detail">%1$s · %2$s · terminas buvo %3$s</string>
+    <string name="step_send">Išsiųskite sąskaitą: %1$s</string>
+    <string name="step_send_detail">%1$s · %2$s</string>
+    <string name="step_unpaid">%1$s: dar nesumokėta %2$s</string>
+    <string name="step_unpaid_detail">%1$s · įrašykite mokėjimą arba sukurkite sąskaitą</string>
+    <string name="step_finish">Ar šis darbas baigtas?</string>
+    <string name="step_finish_detail">%1$s · %2$s</string>
+    <string name="step_business">Įveskite savo verslo pavadinimą</string>
+    <string name="step_business_detail">Jo reikia sąskaitoms kurti</string>
+    <string name="period_yesterday">Vakar</string>
 </resources>

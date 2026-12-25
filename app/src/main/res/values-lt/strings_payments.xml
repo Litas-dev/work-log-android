@@ -20,7 +20,6 @@
     <string name="payments_method">Mokėjimo būdas</string>
     <string name="payments_invoice">Priskirti sąskaitai</string>
     <string name="payments_invoice_none">Darbo mokėjimas (be sąskaitos)</string>
-    <string name="payments_invoice_none_hint">Šis darbas dar neturi sąskaitų. Mokėjimas lieka susietas su darbu.</string>
     <string name="payments_reference">Mokėjimo nuoroda</string>
     <string name="payments_job_value">Darbo vertė</string>
     <string name="payments_already_received">Jau gauta</string>
