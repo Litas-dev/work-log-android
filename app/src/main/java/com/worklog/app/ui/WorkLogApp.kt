@@ -230,7 +230,8 @@ private fun LanguageChoiceCard(title: String, subtitle: String, onClick: () -> U
 private fun MainScaffold(vm: WorkLogViewModel) {
     val navController = rememberNavController()
     val backStackEntry by navController.currentBackStackEntryAsState()
-    val currentRoute = backStackEntry?.destination?.route
+    // The first frame has no entry yet. Home is always the start, so show the bottom bar at once.
+    val currentRoute = backStackEntry?.destination?.route ?: Routes.DASHBOARD
     val extra = LocalWorkLogColors.current
     val topLevel = isTopLevelRoute(currentRoute)
     val openInvoicesRequest by vm.openInvoicesRequest.collectAsStateWithLifecycle()
