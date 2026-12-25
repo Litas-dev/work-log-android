@@ -1,5 +1,8 @@
 package com.worklog.app.ui
 
+import androidx.compose.runtime.remember
+import androidx.compose.foundation.background
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -103,7 +106,13 @@ fun DashboardScreen(
         modifier = Modifier.fillMaxSize(),
         containerColor = extra.background,
         contentWindowInsets = WindowInsets(0, 0, 0, 0),
-        topBar = { AppTopBar(title = stringResource(R.string.dashboard_title)) },
+        topBar = {
+            val todayLabel = remember(locale) {
+                java.time.LocalDate.now().format(java.time.format.DateTimeFormatter.ofPattern("EEEE, d MMMM", locale))
+                    .replaceFirstChar { it.titlecase(locale) }
+            }
+            AppTopBar(title = stringResource(R.string.dashboard_title), subtitle = todayLabel)
+        },
         floatingActionButton = {
             if (hasAnything) {
                 ExtendedFloatingActionButton(
@@ -328,14 +337,33 @@ private fun WelcomeCard(onNewJob: () -> Unit, onOpenBusinessDetails: () -> Unit)
 @Composable
 private fun OwedCard(amount: String, unpaidJobs: Int, onClick: () -> Unit) {
     val extra = LocalWorkLogColors.current
-    SectionCard(onClick = onClick, containerColor = extra.topBar, contentPadding = PaddingValues(20.dp)) {
+    val shape = RoundedCornerShape(20.dp)
+    Surface(
+        onClick = onClick,
+        shape = shape,
+        color = extra.topBar,
+        shadowElevation = 4.dp,
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+      Column(
+        modifier = Modifier
+            .background(Brush.linearGradient(listOf(extra.topBar, extra.heroEnd)))
+            .padding(22.dp),
+      ) {
         Text(
             text = stringResource(R.string.dashboard_outstanding),
             style = MaterialTheme.typography.bodyLarge,
             color = extra.onTopBar.copy(alpha = 0.85f),
         )
         Spacer(Modifier.height(4.dp))
-        Text(text = amount, color = extra.onTopBar, fontSize = 36.sp, lineHeight = 42.sp, fontWeight = FontWeight.Bold)
+        Text(
+            text = amount,
+            color = extra.onTopBar,
+            fontSize = 38.sp,
+            lineHeight = 44.sp,
+            fontWeight = FontWeight.Bold,
+            letterSpacing = (-0.5).sp,
+        )
         Spacer(Modifier.height(4.dp))
         Text(
             text = if (unpaidJobs > 0) {
@@ -344,8 +372,10 @@ private fun OwedCard(amount: String, unpaidJobs: Int, onClick: () -> Unit) {
                 stringResource(R.string.dashboard_nothing_owed)
             },
             style = MaterialTheme.typography.bodyMedium,
-            color = extra.accent,
+            fontWeight = FontWeight.Medium,
+            color = extra.heroAccent,
         )
+      }
     }
 }
 
