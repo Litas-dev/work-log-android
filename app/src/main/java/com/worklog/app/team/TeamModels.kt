@@ -177,7 +177,6 @@ fun TeamEntryDto.toEntity(teamId: String, dirty: Boolean = false) = TeamWorkEntr
 
 enum class TeamError {
     INVALID_INPUT,
-    INVALID_SERVER_URL,
     INVITE_INVALID,
     UNAUTHORIZED,
     FORBIDDEN,

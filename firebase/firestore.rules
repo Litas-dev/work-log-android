@@ -1,0 +1,245 @@
+rules_version = '2';
+
+// Security rules for Work Log team sharing.
+//
+// Data layout:
+//   teams/{teamId}                       name, ownerUid, inviteCode, seq, memberCount, createdAt
+//   teams/{teamId}/members/{uid}         name, role, joinedAt, uid (+ inviteCode for members who joined)
+//   teams/{teamId}/jobs/{jobId}          shared job + serverSeq
+//   teams/{teamId}/entries/{entryId}     shared work entry + serverSeq
+//   inviteCodes/{code}                   teamId, ownerUid
+//
+// Publish these rules in Firebase Console -> Firestore Database -> Rules
+// (or with `firebase deploy --only firestore:rules` from this folder).
+//
+// The app talks to Firestore with anonymous Firebase Authentication. The member document ID
+// is the Firebase user ID, so membership is one document lookup.
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function signedIn() {
+      return request.auth != null;
+    }
+
+    function teamDoc(teamId) {
+      return /databases/$(database)/documents/teams/$(teamId);
+    }
+
+    function memberDoc(teamId, uid) {
+      return /databases/$(database)/documents/teams/$(teamId)/members/$(uid);
+    }
+
+    function teamData(teamId) {
+      return get(teamDoc(teamId)).data;
+    }
+
+    function isMember(teamId) {
+      return signedIn() && exists(memberDoc(teamId, request.auth.uid));
+    }
+
+    function isOwner(teamId) {
+      return signedIn() && exists(teamDoc(teamId)) && teamData(teamId).ownerUid == request.auth.uid;
+    }
+
+    function validJob(d) {
+      return d.keys().hasAll(['id', 'title', 'description', 'address', 'workDate', 'currency',
+            'createdBy', 'createdByName', 'updatedAt', 'deleted', 'serverSeq'])
+        && d.keys().hasOnly(['id', 'title', 'description', 'address', 'workDate', 'currency',
+            'createdBy', 'createdByName', 'updatedAt', 'deleted', 'serverSeq'])
+        && d.id is string && d.id.size() > 0 && d.id.size() <= 100
+        && d.title is string && d.title.size() > 0 && d.title.size() <= 200
+        && d.description is string && d.description.size() <= 4000
+        && d.address is string && d.address.size() <= 500
+        && d.workDate is int && d.workDate >= 0 && d.workDate <= 3000000
+        && d.currency in ['GBP', 'EUR', 'NOK']
+        && d.createdBy is string && d.createdBy.size() > 0 && d.createdBy.size() <= 128
+        && d.createdByName is string && d.createdByName.size() <= 80
+        && d.updatedAt is int && d.updatedAt >= 0
+        && d.deleted is bool
+        && d.serverSeq is int && d.serverSeq > 0;
+    }
+
+    function validEntry(d) {
+      return d.keys().hasAll(['id', 'jobId', 'memberId', 'memberName', 'workDate', 'minutes',
+            'expenseMinor', 'note', 'updatedAt', 'deleted', 'serverSeq'])
+        && d.keys().hasOnly(['id', 'jobId', 'memberId', 'memberName', 'workDate', 'minutes',
+            'expenseMinor', 'note', 'updatedAt', 'deleted', 'serverSeq'])
+        && d.id is string && d.id.size() > 0 && d.id.size() <= 100
+        && d.jobId is string && d.jobId.size() > 0 && d.jobId.size() <= 100
+        && d.memberId is string && d.memberId.size() > 0 && d.memberId.size() <= 128
+        && d.memberName is string && d.memberName.size() <= 80
+        && d.workDate is int && d.workDate >= 0 && d.workDate <= 3000000
+        && d.minutes is int && d.minutes >= 0 && d.minutes <= 1440
+        && d.expenseMinor is int && d.expenseMinor >= 0
+        && d.note is string && d.note.size() <= 2000
+        && d.updatedAt is int && d.updatedAt >= 0
+        && d.deleted is bool
+        && d.serverSeq is int && d.serverSeq > 0
+        && (d.deleted == true || d.minutes > 0 || d.expenseMinor > 0);
+    }
+
+    // ------------------------------------------------------------------
+    // Teams
+    // ------------------------------------------------------------------
+
+    match /teams/{teamId} {
+      // Any signed-in user who has the team ID (it is in the invite flow) can read the team.
+      // The team list cannot be read.
+      allow get: if signedIn();
+      allow list: if false;
+
+      allow create: if signedIn()
+        && request.resource.data.keys().hasAll(['name', 'ownerUid', 'inviteCode', 'seq', 'memberCount', 'createdAt'])
+        && request.resource.data.keys().hasOnly(['name', 'ownerUid', 'inviteCode', 'seq', 'memberCount', 'createdAt'])
+        && request.resource.data.ownerUid == request.auth.uid
+        && request.resource.data.name is string && request.resource.data.name.size() > 0 && request.resource.data.name.size() <= 80
+        && request.resource.data.inviteCode is string && request.resource.data.inviteCode.size() == 8
+        && request.resource.data.seq == 0
+        && request.resource.data.memberCount == 1
+        && request.resource.data.createdAt is int;
+
+      allow update: if signedIn()
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['seq', 'inviteCode', 'memberCount'])
+        && (
+          // 1. Sync moves the sequence forward.
+          (isMember(teamId)
+            && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['seq'])
+            && request.resource.data.seq is int
+            && request.resource.data.seq > resource.data.seq)
+          // 2. Owner makes a new invite code.
+          || (isOwner(teamId)
+            && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['inviteCode'])
+            && request.resource.data.inviteCode is string
+            && request.resource.data.inviteCode.size() == 8)
+          // 3. A new member joins: memberCount + 1 and the new member used the current code.
+          || (request.resource.data.diff(resource.data).affectedKeys().hasOnly(['memberCount'])
+            && request.resource.data.memberCount is int
+            && request.resource.data.memberCount == resource.data.memberCount + 1
+            && resource.data.memberCount < 50
+            && existsAfter(memberDoc(teamId, request.auth.uid))
+            && getAfter(memberDoc(teamId, request.auth.uid)).data.inviteCode == resource.data.inviteCode)
+          // 4. A member leaves (own member document is gone after the commit) or the owner removes a member.
+          || (request.resource.data.diff(resource.data).affectedKeys().hasOnly(['memberCount'])
+            && request.resource.data.memberCount is int
+            && request.resource.data.memberCount == resource.data.memberCount - 1
+            && (isOwner(teamId) || !existsAfter(memberDoc(teamId, request.auth.uid))))
+        );
+
+      allow delete: if false;
+    }
+
+    // ------------------------------------------------------------------
+    // Members
+    // ------------------------------------------------------------------
+
+    match /teams/{teamId}/members/{uid} {
+      allow get: if signedIn() && (uid == request.auth.uid || isMember(teamId));
+      allow list: if isMember(teamId);
+
+      allow create: if signedIn() && uid == request.auth.uid
+        && request.resource.data.uid == uid
+        && request.resource.data.name is string
+        && request.resource.data.name.size() > 0 && request.resource.data.name.size() <= 80
+        && request.resource.data.joinedAt is int
+        && (
+          // Owner membership, created right after the team document.
+          (request.resource.data.role == 'owner'
+            && request.resource.data.keys().hasOnly(['name', 'role', 'joinedAt', 'uid'])
+            && exists(teamDoc(teamId))
+            && teamData(teamId).ownerUid == uid
+            && teamData(teamId).seq == 0)
+          // A member joins with the current invite code.
+          || (request.resource.data.role == 'member'
+            && request.resource.data.keys().hasOnly(['name', 'role', 'joinedAt', 'uid', 'inviteCode'])
+            && request.resource.data.inviteCode is string
+            && exists(teamDoc(teamId))
+            && request.resource.data.inviteCode == teamData(teamId).inviteCode
+            && teamData(teamId).memberCount < 50)
+        );
+
+      allow update: if false;
+
+      // A member removes themselves, or the owner removes another member.
+      allow delete: if signedIn() && exists(teamDoc(teamId))
+        && ((uid == request.auth.uid && teamData(teamId).ownerUid != uid)
+          || (teamData(teamId).ownerUid == request.auth.uid && uid != request.auth.uid));
+    }
+
+    // ------------------------------------------------------------------
+    // Invite codes
+    // ------------------------------------------------------------------
+
+    match /inviteCodes/{code} {
+      // Needed to resolve a code when joining. The list cannot be read.
+      allow get: if signedIn();
+      allow list: if false;
+
+      allow create: if signedIn()
+        && request.resource.data.keys().hasOnly(['teamId', 'ownerUid'])
+        && request.resource.data.keys().hasAll(['teamId', 'ownerUid'])
+        && request.resource.data.ownerUid == request.auth.uid
+        && request.resource.data.teamId is string
+        && exists(teamDoc(request.resource.data.teamId))
+        && teamData(request.resource.data.teamId).ownerUid == request.auth.uid;
+
+      allow update: if false;
+
+      allow delete: if signedIn() && resource.data.ownerUid == request.auth.uid;
+    }
+
+    // ------------------------------------------------------------------
+    // Shared jobs
+    // ------------------------------------------------------------------
+
+    match /teams/{teamId}/jobs/{jobId} {
+      allow read: if isMember(teamId);
+
+      allow create: if isMember(teamId)
+        && request.resource.data.id == jobId
+        && request.resource.data.createdBy == request.auth.uid
+        && validJob(request.resource.data);
+
+      allow update: if isMember(teamId)
+        && validJob(request.resource.data)
+        && request.resource.data.id == resource.data.id
+        && request.resource.data.createdBy == resource.data.createdBy
+        && request.resource.data.createdByName == resource.data.createdByName
+        && (resource.data.createdBy == request.auth.uid || isOwner(teamId))
+        && request.resource.data.updatedAt > resource.data.updatedAt
+        && request.resource.data.serverSeq > resource.data.serverSeq;
+
+      allow delete: if false;
+    }
+
+    // ------------------------------------------------------------------
+    // Shared work entries
+    // ------------------------------------------------------------------
+
+    match /teams/{teamId}/entries/{entryId} {
+      allow read: if isMember(teamId);
+
+      allow create: if isMember(teamId)
+        && request.resource.data.id == entryId
+        && request.resource.data.memberId == request.auth.uid
+        && validEntry(request.resource.data);
+
+      allow update: if isMember(teamId)
+        && validEntry(request.resource.data)
+        && request.resource.data.id == resource.data.id
+        && request.resource.data.jobId == resource.data.jobId
+        && request.resource.data.memberId == resource.data.memberId
+        && request.resource.data.memberName == resource.data.memberName
+        && (resource.data.memberId == request.auth.uid || isOwner(teamId))
+        && request.resource.data.updatedAt > resource.data.updatedAt
+        && request.resource.data.serverSeq > resource.data.serverSeq;
+
+      allow delete: if false;
+    }
+
+    // Everything else is private to the app owner.
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}

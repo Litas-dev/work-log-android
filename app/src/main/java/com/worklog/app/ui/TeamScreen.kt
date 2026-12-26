@@ -42,7 +42,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.worklog.app.BuildConfig
 import com.worklog.app.R
 import com.worklog.app.data.database.TeamJobEntity
 import com.worklog.app.data.database.TeamWorkEntryEntity
@@ -99,7 +98,6 @@ fun TeamScreen(vm: WorkLogViewModel, onBack: () -> Unit) {
     val members by vm.teamMembers.collectAsStateWithLifecycle()
     val syncing by vm.teamSyncing.collectAsStateWithLifecycle()
     val syncError by vm.teamSyncError.collectAsStateWithLifecycle()
-    val savedUrl by vm.teamServerUrl.collectAsStateWithLifecycle()
     val settings by vm.settings.collectAsStateWithLifecycle()
     val snackbar = remember { SnackbarHostState() }
     val extra = LocalWorkLogColors.current
@@ -124,7 +122,6 @@ fun TeamScreen(vm: WorkLogViewModel, onBack: () -> Unit) {
         if (session == null) {
             TeamJoinContent(
                 vm = vm,
-                savedUrl = savedUrl,
                 syncError = syncError,
                 snackbar = snackbar,
                 modifier = Modifier.fillMaxSize().padding(padding),
@@ -148,7 +145,6 @@ fun TeamScreen(vm: WorkLogViewModel, onBack: () -> Unit) {
 @Composable
 private fun TeamJoinContent(
     vm: WorkLogViewModel,
-    savedUrl: String,
     syncError: TeamError?,
     snackbar: SnackbarHostState,
     modifier: Modifier = Modifier,
@@ -156,17 +152,11 @@ private fun TeamJoinContent(
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val extra = LocalWorkLogColors.current
-    var serverUrl by rememberSaveable { mutableStateOf("") }
-    var serverUrlEdited by rememberSaveable { mutableStateOf(false) }
     var teamName by rememberSaveable { mutableStateOf("") }
     var ownerName by rememberSaveable { mutableStateOf("") }
     var inviteCode by rememberSaveable { mutableStateOf("") }
     var memberName by rememberSaveable { mutableStateOf("") }
     var busy by remember { mutableStateOf(false) }
-
-    LaunchedEffect(savedUrl) {
-        if (!serverUrlEdited) serverUrl = savedUrl.ifBlank { BuildConfig.TEAM_SERVER_URL }
-    }
 
     fun showError(error: Throwable) {
         val text = context.getString(teamErrorRes((error as? TeamException)?.error ?: TeamError.NETWORK))
@@ -200,18 +190,6 @@ private fun TeamJoinContent(
         }
         item {
             SectionCard {
-                AppTextField(
-                    label = stringResource(R.string.team_server_url),
-                    value = serverUrl,
-                    onValueChange = { serverUrl = it; serverUrlEdited = true },
-                    keyboardType = KeyboardType.Uri,
-                    supportingText = stringResource(R.string.team_server_url_hint),
-                    enabled = !busy,
-                )
-            }
-        }
-        item {
-            SectionCard {
                 Text(stringResource(R.string.team_create_title), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
                 Spacer(Modifier.height(8.dp))
                 AppTextField(
@@ -234,7 +212,7 @@ private fun TeamJoinContent(
                         if (busy) return@PrimaryButton
                         busy = true
                         scope.launch {
-                            val result = vm.createTeam(serverUrl, teamName, ownerName)
+                            val result = vm.createTeam(teamName, ownerName)
                             if (result.isFailure) showError(result.exceptionOrNull()!!)
                             busy = false
                         }
@@ -269,7 +247,7 @@ private fun TeamJoinContent(
                         if (busy) return@SecondaryButton
                         busy = true
                         scope.launch {
-                            val result = vm.joinTeam(serverUrl, inviteCode, memberName)
+                            val result = vm.joinTeam(inviteCode, memberName)
                             if (result.isFailure) showError(result.exceptionOrNull()!!)
                             busy = false
                         }
@@ -853,7 +831,6 @@ private fun TeamEntryDialog(
 
 private fun teamErrorRes(error: TeamError): Int = when (error) {
     TeamError.INVALID_INPUT -> R.string.team_error_invalid_input
-    TeamError.INVALID_SERVER_URL -> R.string.team_error_invalid_server_url
     TeamError.INVITE_INVALID -> R.string.team_error_invite_invalid
     TeamError.UNAUTHORIZED -> R.string.team_error_unauthorized
     TeamError.FORBIDDEN -> R.string.team_error_forbidden

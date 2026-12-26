@@ -124,8 +124,6 @@
     <string name="settings_team_desc">Dalinkitės darbais ir valandomis su kolegomis</string>
     <string name="team_intro_title">Dirbkite drauge prie bendrų darbų</string>
     <string name="team_intro_desc">Bendri darbai ir valandos yra atskirti nuo jūsų privačių darbų, mokėjimų ir sąskaitų. Juos mato tik tos pačios komandos nariai.</string>
-    <string name="team_server_url">Komandos serverio adresas</string>
-    <string name="team_server_url_hint">HTTPS adresas, pavyzdžiui, https://teams.example.com</string>
     <string name="team_create_title">Sukurti komandą</string>
     <string name="team_create_name">Komandos pavadinimas</string>
     <string name="team_your_name">Jūsų vardas</string>
@@ -151,7 +149,7 @@
     <string name="team_syncing">Sinchronizuojama…</string>
     <string name="team_sync_offline">Nepavyko sinchronizuoti. Pakeitimai išsaugoti telefone ir bus sinchronizuoti vėliau.</string>
     <string name="team_sync_unauthorized">Serveris nebepriima šios narystės. Bendri duomenys pašalinti iš šio telefono.</string>
-    <string name="team_sync_error">Sinchronizuoti nepavyko. Patikrinkite serverio adresą ir bandykite dar kartą.</string>
+    <string name="team_sync_error">Sinchronizuoti nepavyko. Patikrinkite interneto ryšį ir bandykite dar kartą.</string>
     <string name="team_members_title">Nariai</string>
     <string name="team_remove_member">Pašalinti</string>
     <string name="team_remove_member_confirm_title">Pašalinti %1$s?</string>
@@ -189,7 +187,6 @@
     <string name="team_editor_invalid_expense">Įveskite tinkamą išlaidų sumą.</string>
     <string name="team_editor_invalid_date">Įveskite tinkamą datą.</string>
     <string name="team_error_invalid_input">Kai kurie laukai neteisingi. Patikrinkite ir bandykite dar kartą.</string>
-    <string name="team_error_invalid_server_url">Įveskite tinkamą HTTPS serverio adresą. Paprastas HTTP veikia tik su vietiniu bandymo adresu derinimo versijoje.</string>
     <string name="team_error_invite_invalid">Pakvietimo kodas neteisingas arba komandos savininkas jį pakeitė.</string>
     <string name="team_error_unauthorized">Jūs nesate šios komandos narys. Paprašykite savininko naujo pakvietimo kodo.</string>
     <string name="team_error_forbidden">Tai gali padaryti tik autorius arba komandos savininkas.</string>

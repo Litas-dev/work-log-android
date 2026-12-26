@@ -27,6 +27,7 @@ class AppContainer(context: Context) {
     val teamRepository: TeamRepository = TeamRepository(
         database = database,
         store = PreferencesTeamSessionStore(preferences),
-        allowCleartext = BuildConfig.DEBUG,
+        projectId = BuildConfig.FIREBASE_PROJECT_ID,
+        apiKey = BuildConfig.FIREBASE_API_KEY,
     )
 }

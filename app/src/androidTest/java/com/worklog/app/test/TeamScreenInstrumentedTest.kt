@@ -33,8 +33,11 @@ import com.worklog.app.WorkLogApplication
 import com.worklog.app.data.database.BusinessSettingsEntity
 import com.worklog.app.data.repository.AppPreferences
 import com.worklog.app.localisation.localizedContext
-import com.worklog.app.team.TeamApi
+import com.worklog.app.team.InMemoryTeamBackend
+import com.worklog.app.team.InMemoryTeamStore
+import com.worklog.app.team.TeamBackends
 import com.worklog.app.team.TeamJobDto
+import com.worklog.app.team.toSession
 import com.worklog.app.team.TeamSyncScheduler
 import com.worklog.app.team.TeamSyncWorker
 import kotlinx.coroutines.flow.filterNotNull
@@ -54,8 +57,8 @@ import java.time.LocalDate
 
 /**
  * Real-device (emulator) test of the Team screen and the WorkManager background worker.
- * It needs the small Node team server running on the host at the debug default address
- * (http://10.0.2.2:8787 on the emulator).
+ * The Firebase backend is replaced by [InMemoryTeamBackend] (debug builds), so the test
+ * needs no network access.
  */
 @RunWith(AndroidJUnit4::class)
 class TeamScreenInstrumentedTest {
@@ -66,18 +69,12 @@ class TeamScreenInstrumentedTest {
     private lateinit var context: Context
     private lateinit var app: WorkLogApplication
     private lateinit var scenario: ActivityScenario<MainActivity>
-    private val baseUrl = BuildConfig.TEAM_SERVER_URL.trimEnd('/')
     private val day = LocalDate.of(2026, 12, 24).toEpochDay()
 
     @Before
     fun setUp() {
-        val serverReady = runCatching {
-            val connection = java.net.URL("$baseUrl/health").openConnection() as java.net.HttpURLConnection
-            connection.connectTimeout = 5_000
-            connection.readTimeout = 5_000
-            connection.responseCode == 200
-        }.getOrDefault(false)
-        org.junit.Assume.assumeTrue("Start server/src/server.mjs on the host first ($baseUrl)", serverReady)
+        InMemoryTeamStore.reset()
+        TeamBackends.override = { session -> InMemoryTeamBackend(session) }
         runBlocking {
             context = ApplicationProvider.getApplicationContext()
         app = context as WorkLogApplication
@@ -102,6 +99,8 @@ class TeamScreenInstrumentedTest {
 
     @After
     fun tearDown() {
+        TeamBackends.override = null
+        InMemoryTeamStore.reset()
         if (!::app.isInitialized) return
         runBlocking {
             runCatching { WorkManager.getInstance(context).cancelUniqueWork("team_sync_test").result.get() }
@@ -193,7 +192,6 @@ class TeamScreenInstrumentedTest {
 
     @Test
     fun teamScreenCreatesSharesAndBackgroundWorkerPullsAColleagueUpdate() {
-        assertEquals("http://10.0.2.2:8787", baseUrl)
         waitForText(text(R.string.dashboard_title))
 
         // Settings -> Team.
@@ -205,7 +203,6 @@ class TeamScreenInstrumentedTest {
         waitForText(text(R.string.team_intro_title))
 
         // Create a team through the real form.
-        fillField(text(R.string.team_server_url), baseUrl)
         fillField(text(R.string.team_create_name), "Emulator Team")
         fillField(text(R.string.team_your_name), "Anna")
         clickButton(text(R.string.team_create_button))
@@ -239,9 +236,10 @@ class TeamScreenInstrumentedTest {
         waitForText(text(R.string.team_sync_now))
         clickButton(text(R.string.team_sync_now))
 
-        // A second member joins via the API and sees the owner's UI changes on the server.
-        val benAuth = TeamApi(baseUrl).joinTeam(owner.inviteCode, "Ben")
-        val benApi = TeamApi(baseUrl, benAuth.token)
+        // A second member joins through the backend and sees the owner's UI changes.
+        val benAuth = InMemoryTeamBackend().joinTeam(owner.inviteCode, "Ben")
+        val benSession = benAuth.session.toSession(BuildConfig.FIREBASE_PROJECT_ID, benAuth.token)
+        val benApi = InMemoryTeamBackend(benSession)
         waitForServerState {
             val snapshot = benApi.sync(0, emptyList(), emptyList())
             snapshot.jobs.any { it.title == "Office clean" } &&

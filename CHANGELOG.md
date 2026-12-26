@@ -2,6 +2,18 @@
 
 All notable changes to Work Log are recorded here. Versions follow semantic versioning and GitHub release tags use the `vX.Y.Z` format.
 
+## v1.3.0 - unreleased
+
+Version code 12. No database schema change (Room schema v4). Backup format v2 is unchanged.
+
+### Changed
+
+- Team sharing now uses Firebase (Cloud Firestore and anonymous Firebase Authentication) instead of the Node team server. Teams, invite codes, shared jobs and work entries sync through Firebase project `kostas-coding-ai`; there is no server address to enter. The Team screen shows only Create a team and Join a team.
+- Old sessions from the Node team server are dropped on upgrade (the shared copy on the phone is cleared). The Node server code and its tests were removed.
+- Sync sends each batch as one atomic Firestore commit with `updateTime` preconditions. A concurrent change fails the commit and the app retries with fresh data.
+- Firebase security rules are in `firebase/firestore.rules`; publish them in the Firebase Console before sharing teams.
+- Team tests now use an in-memory backend with the same rules as Firestore; the live Firestore test runs only with `FIREBASE_LIVE_TEST=1`.
+
 ## v1.2.2 - 2026-12-26 (pre-release)
 
 Version code 11. No database schema change (Room schema v4). Backup format v2 is unchanged.

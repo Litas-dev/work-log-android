@@ -124,8 +124,6 @@
     <string name="settings_team_desc">Делиться работами и часами с коллегами</string>
     <string name="team_intro_title">Работайте вместе над общими работами</string>
     <string name="team_intro_desc">Общие работы и часы отделены от ваших личных работ, платежей и счетов. Их видят только участники одной команды.</string>
-    <string name="team_server_url">Адрес сервера команды</string>
-    <string name="team_server_url_hint">HTTPS-адрес, например https://teams.example.com</string>
     <string name="team_create_title">Создать команду</string>
     <string name="team_create_name">Название команды</string>
     <string name="team_your_name">Ваше имя</string>
@@ -151,7 +149,7 @@
     <string name="team_syncing">Синхронизация…</string>
     <string name="team_sync_offline">Не удалось синхронизировать. Изменения сохранены на этом телефоне и синхронизируются позже.</string>
     <string name="team_sync_unauthorized">Сервер больше не принимает это членство. Общие данные удалены с этого телефона.</string>
-    <string name="team_sync_error">Синхронизация не удалась. Проверьте адрес сервера и повторите попытку.</string>
+    <string name="team_sync_error">Синхронизация не удалась. Проверьте подключение к интернету и повторите попытку.</string>
     <string name="team_members_title">Участники</string>
     <string name="team_remove_member">Удалить</string>
     <string name="team_remove_member_confirm_title">Удалить %1$s?</string>
@@ -189,7 +187,6 @@
     <string name="team_editor_invalid_expense">Введите правильную сумму расхода.</string>
     <string name="team_editor_invalid_date">Введите правильную дату.</string>
     <string name="team_error_invalid_input">Некоторые поля заполнены неверно. Проверьте их и повторите попытку.</string>
-    <string name="team_error_invalid_server_url">Введите правильный HTTPS-адрес сервера. Обычный HTTP работает только на локальном тестовом адресе в отладочных сборках.</string>
     <string name="team_error_invite_invalid">Код приглашения недействителен или был изменён владельцем команды.</string>
     <string name="team_error_unauthorized">Вы не участник этой команды. Попросите у владельца новый код приглашения.</string>
     <string name="team_error_forbidden">Это может сделать только автор или владелец команды.</string>

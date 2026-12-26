@@ -124,8 +124,6 @@
     <string name="settings_team_desc">Share jobs and hours with colleagues</string>
     <string name="team_intro_title">Work together on shared jobs</string>
     <string name="team_intro_desc">Shared jobs and hours are separate from your private jobs, payments and invoices. Only members of the same team can see them.</string>
-    <string name="team_server_url">Team server address</string>
-    <string name="team_server_url_hint">HTTPS address, for example https://teams.example.com</string>
     <string name="team_create_title">Create a team</string>
     <string name="team_create_name">Team name</string>
     <string name="team_your_name">Your name</string>
@@ -151,7 +149,7 @@
     <string name="team_syncing">Syncing…</string>
     <string name="team_sync_offline">Could not sync. Changes are saved on this phone and will sync later.</string>
     <string name="team_sync_unauthorized">The server no longer accepts this membership. Shared data was removed from this phone.</string>
-    <string name="team_sync_error">Sync failed. Check the server address and try again.</string>
+    <string name="team_sync_error">Sync failed. Check your internet connection and try again.</string>
     <string name="team_members_title">Members</string>
     <string name="team_remove_member">Remove</string>
     <string name="team_remove_member_confirm_title">Remove %1$s?</string>
@@ -189,7 +187,6 @@
     <string name="team_editor_invalid_expense">Enter a valid expense amount.</string>
     <string name="team_editor_invalid_date">Enter a valid date.</string>
     <string name="team_error_invalid_input">Some fields are not valid. Check them and try again.</string>
-    <string name="team_error_invalid_server_url">Enter a valid HTTPS server address. Plain HTTP works only on a local test address in debug builds.</string>
     <string name="team_error_invite_invalid">Invite code is not valid or was changed by the team owner.</string>
     <string name="team_error_unauthorized">You are not a member of this team. Ask the owner for a new invite code.</string>
     <string name="team_error_forbidden">Only the author or the team owner can do this.</string>
