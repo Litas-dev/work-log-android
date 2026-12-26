@@ -104,7 +104,13 @@ internal data class TeamEntryFormState(
 )
 
 @Composable
-fun TeamScreen(vm: WorkLogViewModel, onBack: (() -> Unit)? = null) {
+fun TeamScreen(
+    vm: WorkLogViewModel,
+    onBack: (() -> Unit)? = null,
+    onNewJob: () -> Unit = {},
+    onEditOwnJob: (Long) -> Unit = {},
+) {
+    val ownJobs by vm.jobs.collectAsStateWithLifecycle()
     val session by vm.teamSession.collectAsStateWithLifecycle()
     val jobs by vm.teamJobs.collectAsStateWithLifecycle()
     val teamPayments by vm.teamPayments.collectAsStateWithLifecycle()
@@ -203,6 +209,9 @@ fun TeamScreen(vm: WorkLogViewModel, onBack: (() -> Unit)? = null) {
                 snackbar = snackbar,
                 onOpenCalendar = { showCalendar = true },
                 onOpenCash = { showCash = true },
+                ownJobIds = ownJobs.mapNotNull { item -> item.job.teamJobId?.let { it to item.job.id } }.toMap(),
+                onNewJob = onNewJob,
+                onEditOwnJob = onEditOwnJob,
                 modifier = Modifier.fillMaxSize().padding(padding),
             )
         }
@@ -255,7 +264,42 @@ private fun TeamJoinContent(
                 }
             }
         }
-        item { TeamSignInCard(vm = vm, session = null, snackbar = snackbar) }
+        item {
+            SectionCard {
+                Text(stringResource(R.string.team_join_with_code), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                Spacer(Modifier.height(4.dp))
+                Text(stringResource(R.string.team_join_hint), style = MaterialTheme.typography.bodySmall, color = extra.secondaryText)
+                Spacer(Modifier.height(8.dp))
+                AppTextField(
+                    label = stringResource(R.string.team_invite_code),
+                    value = inviteCode,
+                    onValueChange = { inviteCode = it.uppercase() },
+                    enabled = !busy,
+                )
+                Spacer(Modifier.height(8.dp))
+                AppTextField(
+                    label = stringResource(R.string.team_your_name),
+                    value = memberName,
+                    onValueChange = { memberName = it },
+                    enabled = !busy,
+                )
+                Spacer(Modifier.height(10.dp))
+                PrimaryButton(
+                    text = if (busy) stringResource(R.string.team_working) else stringResource(R.string.team_join_button),
+                    onClick = {
+                        if (busy) return@PrimaryButton
+                        busy = true
+                        scope.launch {
+                            val result = vm.joinTeam(inviteCode, memberName)
+                            if (result.isFailure) showError(result.exceptionOrNull()!!)
+                            busy = false
+                        }
+                    },
+                    enabled = !busy && inviteCode.isNotBlank() && memberName.isNotBlank(),
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            }
+        }
         item {
             SectionCard {
                 Text(stringResource(R.string.team_create_title), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
@@ -274,10 +318,10 @@ private fun TeamJoinContent(
                     enabled = !busy,
                 )
                 Spacer(Modifier.height(10.dp))
-                PrimaryButton(
+                SecondaryButton(
                     text = if (busy) stringResource(R.string.team_working) else stringResource(R.string.team_create_button),
                     onClick = {
-                        if (busy) return@PrimaryButton
+                        if (busy) return@SecondaryButton
                         busy = true
                         scope.launch {
                             val result = vm.createTeam(teamName, ownerName)
@@ -286,45 +330,11 @@ private fun TeamJoinContent(
                         }
                     },
                     enabled = !busy && teamName.isNotBlank() && ownerName.isNotBlank(),
-                    loading = busy,
                     modifier = Modifier.fillMaxWidth(),
                 )
             }
         }
-        item {
-            SectionCard {
-                Text(stringResource(R.string.team_join_title), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-                Spacer(Modifier.height(8.dp))
-                AppTextField(
-                    label = stringResource(R.string.team_invite_code),
-                    value = inviteCode,
-                    onValueChange = { inviteCode = it.uppercase() },
-                    enabled = !busy,
-                )
-                Spacer(Modifier.height(8.dp))
-                AppTextField(
-                    label = stringResource(R.string.team_your_name),
-                    value = memberName,
-                    onValueChange = { memberName = it },
-                    enabled = !busy,
-                )
-                Spacer(Modifier.height(10.dp))
-                SecondaryButton(
-                    text = if (busy) stringResource(R.string.team_working) else stringResource(R.string.team_join_button),
-                    onClick = {
-                        if (busy) return@SecondaryButton
-                        busy = true
-                        scope.launch {
-                            val result = vm.joinTeam(inviteCode, memberName)
-                            if (result.isFailure) showError(result.exceptionOrNull()!!)
-                            busy = false
-                        }
-                    },
-                    enabled = !busy && inviteCode.isNotBlank() && memberName.isNotBlank(),
-                    modifier = Modifier.fillMaxWidth(),
-                )
-            }
-        }
+        item { TeamSignInCard(vm = vm, session = null, snackbar = snackbar) }
     }
 }
 
@@ -342,6 +352,9 @@ private fun TeamHomeContent(
     snackbar: SnackbarHostState,
     onOpenCalendar: () -> Unit,
     onOpenCash: () -> Unit,
+    ownJobIds: Map<String, Long>,
+    onNewJob: () -> Unit,
+    onEditOwnJob: (Long) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val context = LocalContext.current
@@ -497,7 +510,7 @@ private fun TeamHomeContent(
                         Spacer(Modifier.height(10.dp))
                         PrimaryButton(
                             text = stringResource(R.string.team_add_job),
-                            onClick = { jobForm = TeamJobFormState() },
+                            onClick = onNewJob,
                             modifier = Modifier.fillMaxWidth(),
                         )
                     }
@@ -508,7 +521,7 @@ private fun TeamHomeContent(
                 item {
                     PrimaryButton(
                         text = stringResource(R.string.team_add_job),
-                        onClick = { jobForm = TeamJobFormState() },
+                        onClick = onNewJob,
                         modifier = Modifier.fillMaxWidth(),
                     )
                 }
@@ -590,7 +603,8 @@ private fun TeamHomeContent(
                             SecondaryButton(
                                 text = stringResource(R.string.team_edit_job),
                                 onClick = {
-                                    jobForm = TeamJobFormState(
+                                    val ownId = ownJobIds[job.id]
+                                    if (ownId != null) onEditOwnJob(ownId) else jobForm = TeamJobFormState(
                                         id = job.id,
                                         title = job.title,
                                         description = job.description,
@@ -609,7 +623,8 @@ private fun TeamHomeContent(
                             )
                         }
                     }
-                    if (session.isOwner) {
+                    // A job from the Jobs screen is deleted there, together with its own record.
+                    if (session.isOwner && job.id !in ownJobIds) {
                         Spacer(Modifier.height(6.dp))
                         DangerButton(
                             text = stringResource(R.string.team_delete_job),

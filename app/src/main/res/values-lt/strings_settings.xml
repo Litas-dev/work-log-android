@@ -123,12 +123,11 @@
     <string name="team_title">Komandos darbas</string>
     <string name="settings_team_desc">Dalinkitės darbais ir valandomis su kolegomis</string>
     <string name="team_intro_title">Dirbkite drauge prie bendrų darbų</string>
-    <string name="team_intro_desc">Bendri darbai ir valandos yra atskirti nuo jūsų privačių darbų, mokėjimų ir sąskaitų. Juos mato tik tos pačios komandos nariai.</string>
+    <string name="team_intro_desc">Sukurkite komandą, pakvieskite darbuotojus ir skirkite jiems darbus. Darbuotojai mato tik jiems skirtus darbus. Įkainiai, pastabos ir sąskaitos lieka jūsų telefone.</string>
     <string name="team_create_title">Sukurti komandą</string>
     <string name="team_create_name">Komandos pavadinimas</string>
     <string name="team_your_name">Jūsų vardas</string>
     <string name="team_create_button">Sukurti komandą</string>
-    <string name="team_join_title">Prisijungti prie komandos</string>
     <string name="team_invite_code">Pakvietimo kodas</string>
     <string name="team_join_button">Prisijungti</string>
     <string name="team_working">Palaukite…</string>
@@ -136,7 +135,7 @@
     <string name="team_role_member">Narys</string>
     <string name="team_you">Jūs: %1$s (%2$s)</string>
     <string name="team_invite_title">Pakvieskite kolegas</string>
-    <string name="team_invite_desc">Duokite šį kodą kolegai. Jis įveda jį formoje „Prisijungti prie komandos“.</string>
+    <string name="team_invite_desc">Duokite šį kodą darbuotojui. Jis įdiegia „Work Log“, atidaro „Komanda“ ir įveda kodą.</string>
     <string name="team_copy_code">Kopijuoti kodą</string>
     <string name="team_code_copied">Pakvietimo kodas nukopijuotas.</string>
     <string name="team_rotate_code">Sukurti naują kodą</string>
@@ -155,7 +154,7 @@
     <string name="team_remove_member_confirm_title">Pašalinti %1$s?</string>
     <string name="team_remove_member_confirm_message">Šis asmuo iš karto netenka prieigos. Bendri duomenys jo telefone bus pašalinti per kitą sinchronizavimą.</string>
     <string name="team_jobs_title">Bendri darbai</string>
-    <string name="team_jobs_empty">Bendrų darbų dar nėra. Pridėkite darbą, prie kurio dirbate jūs ir kolegos.</string>
+    <string name="team_jobs_empty">Komandos darbų dar nėra. Pridėkite darbą ir pasirinkite, kas dirbs.</string>
     <string name="team_add_job">Pridėti darbą</string>
     <string name="team_edit_job">Redaguoti darbą</string>
     <string name="team_delete_job">Ištrinti darbą</string>

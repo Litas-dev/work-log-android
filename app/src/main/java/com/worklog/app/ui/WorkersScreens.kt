@@ -79,7 +79,7 @@ fun WorkersScreen(
     vm: WorkLogViewModel,
     onBack: () -> Unit,
     onOpenWorker: (Long) -> Unit,
-    onNewWorker: () -> Unit,
+    onOpenTeam: () -> Unit,
 ) {
     val workers by vm.workers.collectAsStateWithLifecycle()
     val jobs by vm.jobs.collectAsStateWithLifecycle()
@@ -114,11 +114,11 @@ fun WorkersScreen(
         topBar = { AppTopBar(title = stringResource(R.string.workers_title), onBack = onBack) },
         floatingActionButton = {
             ExtendedFloatingActionButton(
-                onClick = onNewWorker,
+                onClick = onOpenTeam,
                 containerColor = extra.accent,
                 contentColor = extra.onAccent,
                 icon = { Icon(Icons.Default.Add, contentDescription = null) },
-                text = { Text(stringResource(R.string.workers_add), fontWeight = FontWeight.SemiBold) },
+                text = { Text(stringResource(R.string.team_invite_title), fontWeight = FontWeight.SemiBold) },
             )
         },
     ) { padding ->
@@ -148,8 +148,8 @@ fun WorkersScreen(
                         icon = Icons.Default.Person,
                         title = stringResource(R.string.workers_empty_title),
                         message = stringResource(R.string.workers_empty_message),
-                        actionLabel = stringResource(R.string.workers_add),
-                        onAction = onNewWorker,
+                        actionLabel = stringResource(R.string.team_invite_title),
+                        onAction = onOpenTeam,
                     )
                 }
             } else if (filtered.isEmpty()) {
@@ -180,6 +180,11 @@ fun WorkersScreen(
                                         overflow = TextOverflow.Ellipsis,
                                     )
                                 }
+                                Text(
+                                    text = stringResource(if (worker.teamUid.isNotEmpty()) R.string.workers_has_account else R.string.workers_no_account),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = extra.secondaryText,
+                                )
                                 worker.defaultPercentage?.let {
                                     Text(
                                         text = stringResource(R.string.workers_default_share, formatPercent(it, locale)),
@@ -497,7 +502,7 @@ private fun WorkerFormContent(
         containerColor = extra.background,
         topBar = {
             AppTopBar(
-                title = stringResource(if (existing == null) R.string.workers_add_title else R.string.workers_edit_title),
+                title = stringResource(R.string.workers_edit_title),
                 onBack = onBack,
             )
         },

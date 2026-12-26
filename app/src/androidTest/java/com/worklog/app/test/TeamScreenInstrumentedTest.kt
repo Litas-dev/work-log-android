@@ -9,6 +9,7 @@ import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onFirst
+import androidx.compose.ui.test.onLast
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
@@ -84,6 +85,7 @@ class TeamScreenInstrumentedTest {
         app.container.database.withTransaction {
             dao.clearAllTeamEntries()
             dao.clearAllTeamJobs()
+            dao.clearAllTeamPayments()
         }
         dao.upsertSettings(BusinessSettingsEntity(autoCheckUpdates = false))
         app.container.preferences.clearTeamSession()
@@ -91,6 +93,10 @@ class TeamScreenInstrumentedTest {
         InstrumentationRegistry.getInstrumentation().runOnMainSync {
             AppCompatDelegate.setApplicationLocales(LocaleListCompat.forLanguageTags("en"))
         }
+        // The worker app asks for notifications when it opens. Without this the system dialog
+        // covers the app and the test cannot see the worker screens.
+        InstrumentationRegistry.getInstrumentation().uiAutomation
+            .executeShellCommand("pm grant ${context.packageName} android.permission.POST_NOTIFICATIONS").close()
         TeamSyncScheduler.apply(context, false)
         WorkManager.getInstance(context).cancelUniqueWork("team_sync_test").result.get()
             scenario = ActivityScenario.launch(MainActivity::class.java)
@@ -112,6 +118,7 @@ class TeamScreenInstrumentedTest {
                 app.container.database.withTransaction {
                     dao.clearAllTeamEntries()
                     dao.clearAllTeamJobs()
+                    dao.clearAllTeamPayments()
                 }
             }
         }
@@ -204,7 +211,11 @@ class TeamScreenInstrumentedTest {
 
         // Create a team through the real form.
         fillField(text(R.string.team_create_name), "Emulator Team")
-        fillField(text(R.string.team_your_name), "Anna")
+        // "Your name" is also in the invite code form above, so use the one below it.
+        composeRule.onAllNodes(hasSetTextAction() and hasText(text(R.string.team_your_name), substring = true)).onLast().run {
+            performScrollTo()
+            performTextReplacement("Anna")
+        }
         clickButton(text(R.string.team_create_button))
         waitForText("Emulator Team")
         waitForText(text(R.string.team_sync_now), substring = true)
@@ -222,12 +233,11 @@ class TeamScreenInstrumentedTest {
             periodic.any { it.state == WorkInfo.State.ENQUEUED || it.state == WorkInfo.State.RUNNING },
         )
 
-        // Add a shared job and work entry through the UI.
-        scrollListTo(text(R.string.team_add_job))
-        clickButton(text(R.string.team_add_job))
-        fillField(text(R.string.team_job_title), "Office clean")
-        fillField(text(R.string.team_job_description), "Kitchen and stairs")
-        clickButton(text(R.string.team_save))
+        // Add a work entry to a team job through the UI.
+        runBlocking {
+            app.container.teamRepository.saveJob(null, "Office clean", "Kitchen and stairs", "", day, "GBP")
+        }
+        scrollListTo("Office clean")
         waitForText("Office clean")
 
         clickButton(text(R.string.team_add_work))
@@ -322,5 +332,109 @@ class TeamScreenInstrumentedTest {
         waitForText("Ben")
         assertNotNull(owner.inviteCode)
         assertFalse(owner.inviteCode.isBlank())
+    }
+
+    /** The owner gives a job from the Jobs screen to a team member; the worker's Finish completes it. */
+    @Test
+    fun ownerAssignsAJobInTheJobForm_andTheWorkerFinishCompletesIt() {
+        waitForText(text(R.string.dashboard_title))
+        val ben = runBlocking {
+            app.container.database.workLogDao().let { dao ->
+                dao.getTeamLinkedJobs().forEach { dao.deleteJob(it) }
+                dao.getAllWorkers().filter { it.name == "Ben" }.forEach { dao.deleteWorker(it) }
+            }
+            val owner = app.container.teamRepository.createTeam("Bright Clean", "Anna")
+            app.container.repository.saveClient(com.worklog.app.data.repository.ClientInput(name = "Acme Studio", phone = "+44 1"), null)
+            val joined = InMemoryTeamBackend().joinTeam(owner.inviteCode, "Ben")
+            joined.session.toSession(BuildConfig.FIREBASE_PROJECT_ID, joined.token)
+        }
+        composeRule.onNodeWithContentDescription(text(R.string.nav_jobs), useUnmergedTree = true).performClick()
+        composeRule.waitForIdle()
+        clickButton(text(R.string.jobs_new))
+        waitForText(text(R.string.jobs_new_title))
+        // The form syncs when it opens, so the new member is there without opening the Team tab.
+        waitForText("Ben")
+        if (composeRule.onAllNodesWithText("Acme Studio").fetchSemanticsNodes().isEmpty()) {
+            clickText(text(R.string.jobs_select_client))
+            waitForText("Acme Studio")
+            clickText("Acme Studio")
+        }
+        fillField(text(R.string.jobs_description), "Office clean")
+        clickButton("Ben")
+        // The time and money fields appear when the worker is on the job.
+        waitForText(text(R.string.team_job_start_time))
+        fillField(text(R.string.team_job_start_time), "09:00")
+        fillField(text(R.string.team_job_end_time), "11:00")
+        fillField(text(R.string.jobs_hours), "2")
+        fillField(text(R.string.jobs_hourly_rate_currency, "GBP"), "60")
+        clickText(text(R.string.job_worker_collects_amount, "£120.00"))
+        clickButton(text(R.string.jobs_save))
+        waitForText(text(R.string.job_detail_title))
+        waitForText("Ben")
+
+        // Ben gets the job with the time and the amount, but no private data.
+        val benApi = InMemoryTeamBackend(ben)
+        var shared: TeamJobDto? = null
+        waitForServerState {
+            shared = runBlocking { benApi.sync(0, emptyList(), emptyList()) }.jobs.firstOrNull { it.title == "Office clean" }
+            shared != null
+        }
+        assertEquals(12_000L, shared!!.amountToCollectMinor)
+        assertEquals(540, shared!!.startMinute)
+        assertEquals("planned", shared!!.status)
+
+        runBlocking {
+            benApi.sync(0, listOf(shared!!.copy(status = "done", updatedAt = System.currentTimeMillis() + 1000)), emptyList())
+            app.container.teamRepository.sync().let { app.container.teamJobBridge.afterSync(it.members) }
+        }
+        val own = runBlocking { app.container.database.workLogDao().getTeamLinkedJobs().single() }
+        assertEquals("COMPLETED", own.status)
+        waitForText(text(R.string.team_status_done), substring = true)
+    }
+
+    /** The worker's day: join, one button, one finish step, then My money. */
+    @Test
+    fun workerStartsAndFinishesAJobInOneFlow() {
+        waitForText(text(R.string.dashboard_title))
+        val today = LocalDate.now().toEpochDay()
+        runBlocking {
+            val joined = InMemoryTeamBackend().createTeam("Bright Clean", "Anna")
+            val anna = joined.session.toSession(BuildConfig.FIREBASE_PROJECT_ID, joined.token)
+            val worker = app.container.teamRepository.joinTeam(anna.inviteCode, "Ben")
+            InMemoryTeamBackend(anna).sync(
+                0,
+                listOf(
+                    TeamJobDto(
+                        id = "job-1", title = "Office clean", workDate = today, updatedAt = System.currentTimeMillis(),
+                        assignedUids = listOf(worker.memberId), startMinute = 540, endMinute = 660, amountToCollectMinor = 12_000,
+                    ),
+                ),
+                emptyList(),
+            )
+            app.container.teamRepository.sync()
+        }
+        waitForText("Office clean")
+        clickButton(text(R.string.team_job_start))
+        waitForText(text(R.string.team_job_finish))
+        clickButton(text(R.string.team_job_finish))
+        waitForText(text(R.string.team_finish_collect, "£120.00"))
+        // Money must be answered: nothing is saved until the worker chooses.
+        clickButton(text(R.string.team_finish_save))
+        waitForText(text(R.string.team_finish_choose))
+        fillField(text(R.string.team_work_hours), "2")
+        clickButton(text(R.string.team_payment_method_cash))
+        clickButton(text(R.string.team_finish_save))
+        waitForText(text(R.string.team_jobs_finished))
+        val dao = app.container.database.workLogDao()
+        val teamId = runBlocking { app.container.teamRepository.session.filterNotNull().first() }.teamId
+        runBlocking {
+            assertEquals("done", dao.getTeamJob("job-1", teamId)!!.status)
+            assertEquals(listOf(120), dao.getAllTeamEntries(teamId).map { it.minutes })
+            assertEquals(listOf(12_000L), dao.getAllTeamPayments(teamId).map { it.amountMinor })
+        }
+        composeRule.onNodeWithContentDescription(text(R.string.nav_my_money), useUnmergedTree = true).performClick()
+        waitForText(text(R.string.team_money_cash))
+        waitForText("£120.00")
+        waitForText(text(R.string.team_money_hours_value, "2"))
     }
 }

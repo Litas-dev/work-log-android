@@ -81,6 +81,7 @@ class DatabaseBackupAndMigrationInstrumentedTest {
                 WorkLogDatabase.MIGRATION_3_4,
                 WorkLogDatabase.MIGRATION_4_5,
                 WorkLogDatabase.MIGRATION_5_6,
+                WorkLogDatabase.MIGRATION_6_7,
             )
             .build()
         openDatabases += db
@@ -205,6 +206,7 @@ class DatabaseBackupAndMigrationInstrumentedTest {
                 WorkLogDatabase.MIGRATION_3_4,
                 WorkLogDatabase.MIGRATION_4_5,
                 WorkLogDatabase.MIGRATION_5_6,
+                WorkLogDatabase.MIGRATION_6_7,
             )
             .build()
         openDatabases += db
@@ -223,7 +225,7 @@ class DatabaseBackupAndMigrationInstrumentedTest {
         val json = backup.exportBackupJson("1.0.0", 1)
         val root = JSONObject(json)
         assertEquals(2, root.getInt("formatVersion"))
-        assertEquals(6, root.getInt("databaseSchemaVersion"))
+        assertEquals(7, root.getInt("databaseSchemaVersion"))
         assertEquals(1, root.getJSONArray("clients").length())
         assertEquals(1, root.getJSONArray("jobs").length())
         assertEquals(2, root.getJSONArray("jobWorkers").length())
@@ -451,7 +453,7 @@ class DatabaseBackupAndMigrationInstrumentedTest {
         val repo = WorkLogRepository(db)
         repo.initialize()
         val sqlite = db.openHelper.readableDatabase
-        assertEquals(6, sqlite.version)
+        assertEquals(7, sqlite.version)
 
         // The new v6 team payments table works after the migration.
         db.workLogDao().upsertTeamPayments(
@@ -474,6 +476,7 @@ class DatabaseBackupAndMigrationInstrumentedTest {
         assertEquals("Legacy Client", client.name)
         val job = db.workLogDao().getJob(1)!!
         assertEquals("Legacy job", job.description)
+        assertNull("old jobs are not shared with a team", job.teamJobId)
         assertEquals(6000L, job.totalMinor)
         assertTrue("v1 jobs default to including expenses in the split", job.includeExpensesInSplit)
         assertNull("old jobs do not repeat", job.seriesId)

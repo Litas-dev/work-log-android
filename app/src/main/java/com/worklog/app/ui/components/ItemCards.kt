@@ -59,6 +59,16 @@ fun JobSummaryCard(
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
                 )
+                val people = item.workers.filter { !it.isOwner }
+                if (people.isNotEmpty()) {
+                    Text(
+                        text = people.joinToString(", ") { it.workerName },
+                        style = MaterialTheme.typography.bodySmall,
+                        fontWeight = FontWeight.SemiBold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
             }
             // Finished is the normal case, so only show a status that differs from it.
             if (job.status != JobStatus.COMPLETED.name) {

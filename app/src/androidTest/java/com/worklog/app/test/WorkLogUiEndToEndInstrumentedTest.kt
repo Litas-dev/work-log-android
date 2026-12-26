@@ -214,15 +214,17 @@ class WorkLogUiEndToEndInstrumentedTest {
         back()
         waitForText(composeText(R.string.settings_title))
 
-        // 4. Settings -> Colleagues -> add a colleague with default 50% share.
+        // 4. Settings -> Colleagues shows a team member with a default 50% share.
         scrollListTo(composeText(R.string.workers_title))
         clickText(composeText(R.string.workers_title))
         waitForText(composeText(R.string.workers_empty_title))
-        clickButton(composeText(R.string.workers_add))
-        waitForText(composeText(R.string.workers_add_title))
-        fillField(composeText(R.string.workers_name) + " *", "Ruth Cole")
-        fillField(composeText(R.string.workers_default_share_input), "50")
-        clickButton(composeText(R.string.workers_save))
+        // Colleagues come from the team: a member with an account gets a colleague record.
+        runBlocking {
+            androidx.test.core.app.ApplicationProvider.getApplicationContext<com.worklog.app.WorkLogApplication>()
+                .container.database.workLogDao().insertWorker(
+                com.worklog.app.data.database.WorkerEntity(name = "Ruth Cole", defaultPercentage = 50.0, teamUid = "uid-ruth"),
+                )
+        }
         waitForText("Ruth Cole")
         waitForText(composeText(R.string.workers_default_share, "50%"))
         back()
@@ -244,7 +246,7 @@ class WorkLogUiEndToEndInstrumentedTest {
         // Live total: 4 * 30 + 10 = 130.00.
         waitForText(total)
         // Add the colleague: the UI splits 100% into 50% owner + 50% colleague and shows both previews.
-        clickButton(composeText(R.string.jobs_add_worker))
+        clickButton("Ruth Cole")
         waitForText(composeText(R.string.jobs_split_valid, "100"))
         composeRule.waitUntil(15_000) { textCount(half) >= 2 }
         // The split preview must mention both the owner and the colleague.

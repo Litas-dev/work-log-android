@@ -310,6 +310,13 @@ interface WorkLogDao {
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun restorePhotos(items: List<JobPhotoEntity>)
 
+    // ---- Own jobs that are shared with the team ----
+    @Query("SELECT * FROM jobs WHERE teamJobId IS NOT NULL")
+    suspend fun getTeamLinkedJobs(): List<JobEntity>
+
+    @Query("SELECT * FROM jobs WHERE teamJobId IS NULL AND jobDate >= :today AND status IN ('SCHEDULED', 'IN_PROGRESS') ORDER BY jobDate ASC")
+    suspend fun getOpenUnsharedJobs(today: Long): List<JobEntity>
+
     // ---- Shared team data (kept separate from private records) ----
     @Query("SELECT * FROM team_jobs WHERE teamId = :teamId AND deleted = 0 ORDER BY workDate DESC, updatedAt DESC")
     fun observeTeamJobs(teamId: String): Flow<List<TeamJobEntity>>

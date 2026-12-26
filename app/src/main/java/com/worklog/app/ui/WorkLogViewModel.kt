@@ -49,6 +49,7 @@ import com.worklog.app.notifications.TeamAlertPrefs
 import com.worklog.app.notifications.TeamJobAlerts
 import com.worklog.app.team.TeamError
 import com.worklog.app.team.TeamException
+import com.worklog.app.team.TeamJobDetails
 import com.worklog.app.team.TeamJobItem
 import com.worklog.app.team.TeamJobStatus
 import com.worklog.app.data.database.TeamPaymentEntity
@@ -56,6 +57,7 @@ import com.worklog.app.team.TeamMemberDto
 import com.worklog.app.team.TeamPaymentMethod
 import com.worklog.app.team.TeamSession
 import com.worklog.app.team.TeamSyncScheduler
+import com.worklog.app.team.TeamWorkTimer
 import com.worklog.app.update.CachedUpdate
 import com.worklog.app.update.ReleaseInfo
 import com.worklog.app.update.ReleaseSelector
@@ -122,6 +124,7 @@ class WorkLogViewModel(application: Application) : AndroidViewModel(application)
     private val repo = container.repository
     private val prefsRepo = container.preferences
     private val teamRepo = container.teamRepository
+    private val teamBridge = container.teamJobBridge
     private val demoDataService = DemoDataService(repo)
 
     private val _initialized = MutableStateFlow(false)
@@ -265,6 +268,8 @@ class WorkLogViewModel(application: Application) : AndroidViewModel(application)
             // Makes the next planned visits of repeating jobs (up to two weeks ahead).
             runCatching { repo.ensureRepeats() }
             _initialized.value = true
+            // The owner sees new members and finished jobs without opening the Team tab.
+            launch { syncTeam(silent = true) }
             val current = repo.getSettingsOrDefault()
             UpdateScheduler.apply(app, current.autoCheckUpdates)
             if (current.autoCheckUpdates) checkForUpdates(userInitiated = false)
@@ -384,6 +389,7 @@ class WorkLogViewModel(application: Application) : AndroidViewModel(application)
             val result = teamRepo.sync()
             _teamMembers.value = result.members
             _teamSyncError.value = null
+            if (teamBridge.afterSync(result.members)) teamRepo.sync()
             val session = teamRepo.session.first()
             if (session != null) {
                 val prefs = preferences.value
@@ -426,6 +432,7 @@ class WorkLogViewModel(application: Application) : AndroidViewModel(application)
 
     suspend fun leaveTeam(): Result<Unit> = teamResult {
         teamRepo.leaveTeam()
+        TeamWorkTimer.clearAll(app)
         TeamSyncScheduler.apply(app, false)
         _teamMembers.value = emptyList()
         _teamSyncError.value = null
@@ -464,14 +471,25 @@ class WorkLogViewModel(application: Application) : AndroidViewModel(application)
     /** Worker starts an assigned job (offline first; syncs at once when possible). */
     suspend fun startTeamJob(jobId: String): Result<Unit> = teamResult {
         teamRepo.startJob(jobId)
+        TeamWorkTimer.start(app, jobId)
         viewModelScope.launch { syncTeamInternal() }
     }
 
-    /** Worker finishes an assigned job (offline first; syncs at once when possible). */
-    suspend fun finishTeamJob(jobId: String): Result<Unit> = teamResult {
-        teamRepo.finishJob(jobId)
+    /** Worker finishes a job and saves the hours and the collected money together. */
+    suspend fun completeTeamJob(
+        jobId: String,
+        workDate: Long,
+        minutes: Int,
+        paymentMinor: Long,
+        method: String,
+    ): Result<Unit> = teamResult {
+        teamRepo.completeJob(jobId, workDate, minutes, paymentMinor, method)
+        TeamWorkTimer.clear(app, jobId)
         viewModelScope.launch { syncTeamInternal() }
     }
+
+    /** When this phone started the job, or 0. */
+    fun teamJobStartedAt(jobId: String): Long = TeamWorkTimer.startedAt(app, jobId)
 
     fun teamReminderMinutes(): Int = TeamAlertPrefs.reminderMinutes(app)
 
@@ -575,11 +593,34 @@ class WorkLogViewModel(application: Application) : AndroidViewModel(application)
     suspend fun setWorkerArchived(workerId: Long, archived: Boolean): Result<Unit> = result { repo.setWorkerArchived(workerId, archived) }
     suspend fun deleteWorker(workerId: Long): Result<Unit> = result { repo.deleteWorker(workerId) }
 
-    suspend fun saveJob(input: JobInput, jobId: Long?): Result<Long> = result { repo.saveJob(input, jobId) }
-    suspend fun updateJobStatus(jobId: Long, status: JobStatus): Result<Unit> = result { repo.updateJobStatus(jobId, status) }
-    suspend fun duplicateJob(jobId: Long): Result<Long> = result { repo.duplicateJob(jobId) }
-    suspend fun deleteJob(jobId: Long): Result<Unit> = result { repo.deleteJob(jobId) }
-    suspend fun stopRepeating(jobId: Long): Result<Unit> = result { repo.stopRepeating(jobId) }
+    /**
+     * Changes the owner's own jobs and keeps the shared copies for the workers equal. A problem
+     * with the team never blocks the owner's own work; the next sync tries again.
+     */
+    private suspend fun <T> jobChange(details: TeamJobDetails? = null, publishId: (T) -> Long? = { null }, block: suspend () -> T): Result<T> {
+        val before = teamBridge.linkedIds()
+        val outcome = result(block)
+        outcome.onSuccess { value ->
+            val sent = teamResult {
+                val published = publishId(value)?.let { teamBridge.publish(it, details) } ?: false
+                teamBridge.removeOrphans(before) || published
+            }
+            sent.onFailure { _teamSyncError.value = (it as? TeamException)?.error ?: TeamError.NETWORK }
+            // Also sends new copies of repeating and duplicated jobs.
+            viewModelScope.launch { syncTeam(silent = true) }
+        }
+        return outcome
+    }
+
+    suspend fun saveJob(input: JobInput, jobId: Long?, team: TeamJobDetails? = null): Result<Long> =
+        jobChange(team, { it }) { repo.saveJob(input, jobId) }
+
+    suspend fun updateJobStatus(jobId: Long, status: JobStatus): Result<Unit> =
+        jobChange(publishId = { jobId }) { repo.updateJobStatus(jobId, status) }
+
+    suspend fun duplicateJob(jobId: Long): Result<Long> = jobChange(publishId = { it }) { repo.duplicateJob(jobId) }
+    suspend fun deleteJob(jobId: Long): Result<Unit> = jobChange { repo.deleteJob(jobId) }
+    suspend fun stopRepeating(jobId: Long): Result<Unit> = jobChange { repo.stopRepeating(jobId) }
 
     val series: StateFlow<List<JobSeriesEntity>> = repo.observeSeries()
         .stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())

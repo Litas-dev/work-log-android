@@ -36,6 +36,8 @@ data class WorkerEntity(
     val isOwner: Boolean = false,
     val createdAt: Long = System.currentTimeMillis(),
     val updatedAt: Long = System.currentTimeMillis(),
+    /** Team member (Firebase user) id. Empty for old colleagues without an account. */
+    @ColumnInfo(defaultValue = "") val teamUid: String = "",
 )
 
 @Entity(
@@ -75,6 +77,8 @@ data class JobEntity(
     @ColumnInfo(defaultValue = "0") val distance: Double = 0.0,
     @ColumnInfo(defaultValue = "0") val vatRatePercent: Double = 0.0,
     @ColumnInfo(defaultValue = "0") val vatMinor: Long = 0,
+    /** Id of the shared copy that team members see. Null when the job is not shared. */
+    @ColumnInfo(defaultValue = "NULL") val teamJobId: String? = null,
 ) {
     /** Job value without VAT. */
     val netMinor: Long get() = totalMinor - vatMinor

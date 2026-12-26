@@ -1,0 +1,43 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Simple worker mode: My jobs, My money, finish step -->
+    <string name="nav_my_jobs">My jobs</string>
+    <string name="nav_my_money">My money</string>
+    <string name="team_jobs_now">Now</string>
+    <string name="team_jobs_unfinished">Earlier, not finished</string>
+    <string name="team_jobs_next_days">Next days</string>
+    <string name="team_jobs_finished">Finished</string>
+    <string name="team_jobs_none">No jobs yet. When the owner gives you a job, it shows here.</string>
+    <string name="team_job_details">Job</string>
+    <string name="team_add_hours">Add hours or expense</string>
+    <string name="team_no_hours">No hours added yet</string>
+    <string name="team_finish_hours_timed">Filled in from when you tapped Start. Change it if needed.</string>
+    <string name="team_finish_hours_planned">Filled in from the planned time. Change it if needed.</string>
+    <string name="team_finish_hours_existing">You already added %1$s h. Leave this empty if there is nothing more.</string>
+    <string name="team_finish_collect">Did you collect %1$s?</string>
+    <string name="team_finish_not_paid">Not paid</string>
+    <string name="team_finish_choose">Choose how the client paid, or Not paid.</string>
+    <string name="team_finish_save">Save and finish</string>
+    <string name="team_money_cash">Cash to give to the owner</string>
+    <string name="team_money_cash_none">Nothing to give now</string>
+    <string name="team_money_hours_week">My hours this week</string>
+    <string name="team_money_hours_value">%1$s h</string>
+    <string name="team_money_hours_jobs">My hours by job</string>
+    <string name="team_join_with_code">I have an invite code</string>
+    <string name="team_join_hint">For workers. The team owner gives you the code.</string>
+    <!-- Team members in the owner's own jobs -->
+    <string name="job_who_title">Who will work?</string>
+    <string name="job_who_hint">Tap a name. The job goes to that person’s phone.</string>
+    <string name="job_who_no_team">You do this job. To give jobs to other people, create a team and invite them.</string>
+    <string name="job_who_no_members">Nobody has joined your team yet. Send your invite code.</string>
+    <string name="job_who_open_team">Open Team</string>
+    <string name="job_who_nobody">Only you</string>
+    <string name="job_who_choose">Choose</string>
+    <string name="job_who_change">Change</string>
+    <string name="job_who_collected">collected %1$s</string>
+    <string name="job_worker_collects">The worker collects the money</string>
+    <string name="job_worker_collects_amount">The worker collects %1$s</string>
+    <string name="job_split_open">Split the money with them</string>
+    <string name="workers_has_account">In your team</string>
+    <string name="workers_no_account">No account. Only in old jobs.</string>
+</resources>

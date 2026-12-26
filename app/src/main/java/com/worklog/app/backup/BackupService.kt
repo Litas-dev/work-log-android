@@ -603,6 +603,7 @@ class BackupService(
         isOwner = isOwner,
         createdAt = createdAt,
         updatedAt = updatedAt,
+        teamUid = teamUid,
     )
 
     private fun WorkerDto.toEntity() = WorkerEntity(
@@ -615,6 +616,7 @@ class BackupService(
         isOwner = isOwner,
         createdAt = createdAt,
         updatedAt = updatedAt,
+        teamUid = teamUid,
     )
 
     private fun JobEntity.toDto() = JobDto(
@@ -639,6 +641,7 @@ class BackupService(
         distance = distance,
         vatRatePercent = vatRatePercent,
         vatMinor = vatMinor,
+        teamJobId = teamJobId,
     )
 
     private fun JobDto.toEntity() = JobEntity(
@@ -663,6 +666,7 @@ class BackupService(
         distance = distance,
         vatRatePercent = vatRatePercent,
         vatMinor = vatMinor,
+        teamJobId = teamJobId,
     )
 
     private fun JobWorkerEntity.toDto() = JobWorkerDto(

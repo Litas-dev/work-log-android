@@ -9,6 +9,7 @@ import com.worklog.app.pdf.EarningsReportPdfGenerator
 import com.worklog.app.pdf.InvoicePdfGenerator
 import com.worklog.app.team.PreferencesTeamSessionStore
 import com.worklog.app.team.TeamBackends
+import com.worklog.app.team.TeamJobBridge
 import com.worklog.app.team.TeamRepository
 import com.worklog.app.team.firebaseClientHeaders
 import com.worklog.app.update.UpdateCacheStore
@@ -36,4 +37,5 @@ class AppContainer(context: Context) {
         projectId = BuildConfig.FIREBASE_PROJECT_ID,
         apiKey = BuildConfig.FIREBASE_API_KEY,
     )
+    val teamJobBridge: TeamJobBridge = TeamJobBridge(database, teamRepository)
 }

@@ -123,12 +123,11 @@
     <string name="team_title">Совместная работа</string>
     <string name="settings_team_desc">Делиться работами и часами с коллегами</string>
     <string name="team_intro_title">Работайте вместе над общими работами</string>
-    <string name="team_intro_desc">Общие работы и часы отделены от ваших личных работ, платежей и счетов. Их видят только участники одной команды.</string>
+    <string name="team_intro_desc">Создайте команду, пригласите работников и давайте им работу. Работники видят только назначенные им работы. Ваши расценки, заметки и счета остаются в вашем телефоне.</string>
     <string name="team_create_title">Создать команду</string>
     <string name="team_create_name">Название команды</string>
     <string name="team_your_name">Ваше имя</string>
     <string name="team_create_button">Создать команду</string>
-    <string name="team_join_title">Вступить в команду</string>
     <string name="team_invite_code">Код приглашения</string>
     <string name="team_join_button">Вступить в команду</string>
     <string name="team_working">Подождите…</string>
@@ -136,7 +135,7 @@
     <string name="team_role_member">Участник</string>
     <string name="team_you">Вы: %1$s (%2$s)</string>
     <string name="team_invite_title">Пригласить коллег</string>
-    <string name="team_invite_desc">Передайте этот код коллеге. Он вводит его в форме «Вступить в команду».</string>
+    <string name="team_invite_desc">Дайте этот код работнику. Он устанавливает Work Log, открывает раздел команды и вводит код.</string>
     <string name="team_copy_code">Копировать код</string>
     <string name="team_code_copied">Код приглашения скопирован.</string>
     <string name="team_rotate_code">Создать новый код</string>
@@ -155,7 +154,7 @@
     <string name="team_remove_member_confirm_title">Удалить %1$s?</string>
     <string name="team_remove_member_confirm_message">Этот человек сразу потеряет доступ. Общие данные на его телефоне будут удалены при следующей синхронизации.</string>
     <string name="team_jobs_title">Общие работы</string>
-    <string name="team_jobs_empty">Общих работ пока нет. Добавьте работу, над которой работаете вы и ваши коллеги.</string>
+    <string name="team_jobs_empty">Работ команды пока нет. Добавьте работу и выберите, кто будет работать.</string>
     <string name="team_add_job">Добавить работу</string>
     <string name="team_edit_job">Изменить работу</string>
     <string name="team_delete_job">Удалить работу</string>

@@ -7,7 +7,7 @@ import androidx.room.RoomDatabase
 import androidx.room.migration.Migration
 import androidx.sqlite.db.SupportSQLiteDatabase
 
-const val WORKLOG_DATABASE_VERSION = 6
+const val WORKLOG_DATABASE_VERSION = 7
 
 @Database(
     entities = [
@@ -156,6 +156,14 @@ abstract class WorkLogDatabase : RoomDatabase() {
             }
         }
 
+        /** v6 -> v7: links between own records and the team: colleague account and shared job copy. */
+        val MIGRATION_6_7 = object : Migration(6, 7) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE workers ADD COLUMN teamUid TEXT NOT NULL DEFAULT ''")
+                db.execSQL("ALTER TABLE jobs ADD COLUMN teamJobId TEXT DEFAULT NULL")
+            }
+        }
+
         private val seedCallback = object : Callback() {
             override fun onCreate(db: SupportSQLiteDatabase) {
                 super.onCreate(db)
@@ -205,7 +213,7 @@ abstract class WorkLogDatabase : RoomDatabase() {
 
         fun create(context: Context): WorkLogDatabase =
             Room.databaseBuilder(context.applicationContext, WorkLogDatabase::class.java, DATABASE_NAME)
-                .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6)
+                .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7)
                 .addCallback(seedCallback)
                 .build()
     }

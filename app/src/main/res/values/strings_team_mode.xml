@@ -1,9 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <!-- Phase 2: team mode, assigned jobs, Today and Calendar -->
-    <string name="nav_today">Today</string>
-    <string name="nav_calendar">Calendar</string>
-    <string name="nav_my_payments">My payments</string>
     <string name="nav_team">Team</string>
 
     <string name="team_calendar_title">Team calendar</string>
@@ -42,8 +39,6 @@
     <string name="team_call">Call</string>
     <string name="team_my_hours_title">My hours on this job</string>
     <string name="team_my_hours_line">%1$s h · %2$s</string>
-    <string name="team_my_payments_title">My payments</string>
-    <string name="team_my_payments_empty">No work logged yet</string>
     <string name="team_my_payments_job_line">%1$s h · expenses %2$s</string>
     <string name="team_my_work_title">My work</string>
     <string name="team_reminder_section">Reminder before a job</string>

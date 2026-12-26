@@ -120,6 +120,7 @@ data class WorkerDto(
     val isOwner: Boolean,
     val createdAt: Long,
     val updatedAt: Long,
+    val teamUid: String = "",
 )
 
 @Serializable
@@ -145,6 +146,7 @@ data class JobDto(
     val distance: Double = 0.0,
     val vatRatePercent: Double = 0.0,
     val vatMinor: Long = 0,
+    val teamJobId: String? = null,
 )
 
 @Serializable

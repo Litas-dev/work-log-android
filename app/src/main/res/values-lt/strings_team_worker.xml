@@ -1,0 +1,43 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Simple worker mode: My jobs, My money, finish step -->
+    <string name="nav_my_jobs">Mano darbai</string>
+    <string name="nav_my_money">Mano pinigai</string>
+    <string name="team_jobs_now">Dabar</string>
+    <string name="team_jobs_unfinished">Ankstesni, nebaigti</string>
+    <string name="team_jobs_next_days">Artimiausios dienos</string>
+    <string name="team_jobs_finished">Baigti darbai</string>
+    <string name="team_jobs_none">Darbų dar nėra. Kai savininkas paskirs darbą, jis atsiras čia.</string>
+    <string name="team_job_details">Darbas</string>
+    <string name="team_add_hours">Pridėti valandas ar išlaidas</string>
+    <string name="team_no_hours">Valandų dar nėra</string>
+    <string name="team_finish_hours_timed">Apskaičiuota nuo darbo pradžios. Jei reikia, pakeiskite.</string>
+    <string name="team_finish_hours_planned">Įrašyta pagal suplanuotą laiką. Jei reikia, pakeiskite.</string>
+    <string name="team_finish_hours_existing">Jau pridėjote %1$s val. Jei daugiau nėra, palikite tuščią.</string>
+    <string name="team_finish_collect">Ar paėmėte %1$s?</string>
+    <string name="team_finish_not_paid">Nesumokėta</string>
+    <string name="team_finish_choose">Pasirinkite, kaip klientas sumokėjo, arba „Nesumokėta“.</string>
+    <string name="team_finish_save">Išsaugoti ir baigti</string>
+    <string name="team_money_cash">Grynieji, kuriuos reikia atiduoti savininkui</string>
+    <string name="team_money_cash_none">Dabar nieko atiduoti nereikia</string>
+    <string name="team_money_hours_week">Mano valandos šią savaitę</string>
+    <string name="team_money_hours_value">%1$s val.</string>
+    <string name="team_money_hours_jobs">Mano valandos pagal darbus</string>
+    <string name="team_join_with_code">Turiu pakvietimo kodą</string>
+    <string name="team_join_hint">Darbuotojams. Kodą duoda komandos savininkas.</string>
+    <!-- Team members in the owner's own jobs -->
+    <string name="job_who_title">Kas dirbs?</string>
+    <string name="job_who_hint">Paspauskite vardą. Darbas atsiras to žmogaus telefone.</string>
+    <string name="job_who_no_team">Šį darbą atliekate jūs. Norėdami skirti darbus kitiems, sukurkite komandą ir pakvieskite žmones.</string>
+    <string name="job_who_no_members">Prie jūsų komandos dar niekas neprisijungė. Nusiųskite pakvietimo kodą.</string>
+    <string name="job_who_open_team">Atidaryti komandą</string>
+    <string name="job_who_nobody">Tik jūs</string>
+    <string name="job_who_choose">Pasirinkti</string>
+    <string name="job_who_change">Keisti</string>
+    <string name="job_who_collected">paimta %1$s</string>
+    <string name="job_worker_collects">Darbuotojas paima pinigus</string>
+    <string name="job_worker_collects_amount">Darbuotojas paima %1$s</string>
+    <string name="job_split_open">Pasidalyti pinigais</string>
+    <string name="workers_has_account">Jūsų komandoje</string>
+    <string name="workers_no_account">Neturi paskyros. Tik senuose darbuose.</string>
+</resources>

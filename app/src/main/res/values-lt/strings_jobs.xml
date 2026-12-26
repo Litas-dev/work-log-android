@@ -30,7 +30,6 @@
     <string name="jobs_total_preview">Darbo suma</string>
     <string name="jobs_total_preview_invalid">Įveskite valandas ir įkainį</string>
     <string name="jobs_formula_preview">%1$s val. × %2$s + %3$s</string>
-    <string name="jobs_worker">Darbuotojas</string>
     <string name="jobs_select_worker">Pasirinkite darbuotoją</string>
     <string name="jobs_percentage_label">Dalis %</string>
     <string name="jobs_worker_earnings_label">Dalies suma</string>
@@ -39,8 +38,6 @@
     <string name="jobs_split_valid">Dalių suma: %1$s %%.</string>
     <string name="jobs_split_invalid">Dalių suma: %1$s %%. Ji turi būti 100 %%.</string>
     <string name="jobs_split_no_workers">Pridėkite bent vieną darbuotoją uždarbiui padalyti.</string>
-    <string name="jobs_add_worker">Pridėti darbuotoją</string>
-    <string name="jobs_no_more_workers">Visi kolegos jau įtraukti į šį darbą.</string>
     <string name="jobs_no_clients_hint">Pirmiausia pridėkite klientą. Galite sukurti jį dabar ir grįžti į šią formą.</string>
     <string name="jobs_no_workers_recorded">Darbuotojų dalių neįrašyta.</string>
     <string name="jobs_save">Išsaugoti darbą</string>

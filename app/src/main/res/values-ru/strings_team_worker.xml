@@ -1,0 +1,43 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Simple worker mode: My jobs, My money, finish step -->
+    <string name="nav_my_jobs">Мои работы</string>
+    <string name="nav_my_money">Мои деньги</string>
+    <string name="team_jobs_now">Сейчас</string>
+    <string name="team_jobs_unfinished">Раньше, не завершены</string>
+    <string name="team_jobs_next_days">Ближайшие дни</string>
+    <string name="team_jobs_finished">Завершённые</string>
+    <string name="team_jobs_none">Работ пока нет. Когда владелец назначит работу, она появится здесь.</string>
+    <string name="team_job_details">Работа</string>
+    <string name="team_add_hours">Добавить часы или расход</string>
+    <string name="team_no_hours">Часы ещё не добавлены</string>
+    <string name="team_finish_hours_timed">Посчитано с начала работы. При необходимости измените.</string>
+    <string name="team_finish_hours_planned">Заполнено по плану. При необходимости измените.</string>
+    <string name="team_finish_hours_existing">Вы уже добавили %1$s ч. Если больше нет, оставьте пустым.</string>
+    <string name="team_finish_collect">Вы получили %1$s?</string>
+    <string name="team_finish_not_paid">Не оплачено</string>
+    <string name="team_finish_choose">Выберите, как клиент заплатил, или «Не оплачено».</string>
+    <string name="team_finish_save">Сохранить и завершить</string>
+    <string name="team_money_cash">Наличные, которые нужно отдать владельцу</string>
+    <string name="team_money_cash_none">Сейчас отдавать нечего</string>
+    <string name="team_money_hours_week">Мои часы за эту неделю</string>
+    <string name="team_money_hours_value">%1$s ч</string>
+    <string name="team_money_hours_jobs">Мои часы по работам</string>
+    <string name="team_join_with_code">У меня есть код приглашения</string>
+    <string name="team_join_hint">Для работников. Код даёт владелец команды.</string>
+    <!-- Team members in the owner's own jobs -->
+    <string name="job_who_title">Кто будет работать?</string>
+    <string name="job_who_hint">Нажмите на имя. Работа появится в телефоне этого человека.</string>
+    <string name="job_who_no_team">Эту работу делаете вы. Чтобы давать работу другим, создайте команду и пригласите людей.</string>
+    <string name="job_who_no_members">В вашу команду ещё никто не вступил. Отправьте код приглашения.</string>
+    <string name="job_who_open_team">Открыть команду</string>
+    <string name="job_who_nobody">Только вы</string>
+    <string name="job_who_choose">Выбрать</string>
+    <string name="job_who_change">Изменить</string>
+    <string name="job_who_collected">получено %1$s</string>
+    <string name="job_worker_collects">Работник получает деньги</string>
+    <string name="job_worker_collects_amount">Работник получает %1$s</string>
+    <string name="job_split_open">Разделить деньги с ними</string>
+    <string name="workers_has_account">В вашей команде</string>
+    <string name="workers_no_account">Нет аккаунта. Только в старых работах.</string>
+</resources>
