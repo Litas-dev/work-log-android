@@ -242,14 +242,37 @@ class TeamScreenInstrumentedTest {
         val benApi = InMemoryTeamBackend(benSession)
         // Only the owner creates jobs; the owner phone's own backend is used for the background job.
         val ownerApi = InMemoryTeamBackend(owner)
+        // A worker sees only assigned jobs: the owner assigns the job to Ben.
+        val officeJob = runBlocking {
+            app.container.database.workLogDao().getAllTeamJobs(owner.teamId).first { it.title == "Office clean" }
+        }
+        ownerApi.sync(
+            since = 0,
+            jobs = listOf(
+                TeamJobDto(
+                    id = officeJob.id,
+                    title = "Office clean",
+                    description = "Kitchen and stairs",
+                    workDate = officeJob.workDate,
+                    currency = "GBP",
+                    createdBy = owner.memberId,
+                    createdByName = "Anna",
+                    updatedAt = officeJob.updatedAt + 5000,
+                    assignedUids = listOf(benSession.memberId),
+                ),
+            ),
+            entries = emptyList(),
+        )
         waitForServerState {
             val snapshot = benApi.sync(0, emptyList(), emptyList())
             snapshot.jobs.any { it.title == "Office clean" } &&
                 snapshot.entries.sumOf { it.minutes } == 90
         }
 
-        // Leave the Team screen so the screen's own polling cannot do the background pull.
-        back()
+        // Leave the Team tab (a top-level tab has no Back arrow) via the Settings tab so the
+        // Team screen's own polling cannot do the background pull.
+        composeRule.onNodeWithContentDescription(text(R.string.nav_settings), useUnmergedTree = true).performClick()
+        composeRule.waitForIdle()
         // Settings keeps its scroll position, so the Team card is visible but the top card is not.
         waitForText(text(R.string.team_title))
 

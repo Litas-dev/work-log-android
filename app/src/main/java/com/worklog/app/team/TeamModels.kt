@@ -73,7 +73,24 @@ data class TeamJobDto(
     val createdByName: String = "",
     val updatedAt: Long,
     val deleted: Boolean = false,
+    val assignedUids: List<String> = emptyList(),
+    /** Minutes from midnight (0..1440); -1 means not set. */
+    val startMinute: Int = -1,
+    val endMinute: Int = -1,
+    val contactName: String = "",
+    val contactPhone: String = "",
+    val amountToCollectMinor: Long = 0,
+    /** planned, started, done or cancelled. */
+    val status: String = TeamJobStatus.PLANNED,
 )
+
+object TeamJobStatus {
+    const val PLANNED = "planned"
+    const val STARTED = "started"
+    const val DONE = "done"
+    const val CANCELLED = "cancelled"
+    val ALL = listOf(PLANNED, STARTED, DONE, CANCELLED)
+}
 
 @Serializable
 data class TeamEntryDto(
@@ -102,6 +119,8 @@ data class SyncResponse(
     val jobs: List<TeamJobDto> = emptyList(),
     val entries: List<TeamEntryDto> = emptyList(),
     val members: List<TeamMemberDto> = emptyList(),
+    /** True when [jobs] is the complete list of jobs assigned to this worker (full replace). */
+    val jobsFullReplace: Boolean = false,
 )
 
 @Serializable
@@ -119,6 +138,12 @@ fun TeamInfoDto.toSession(serverUrl: String, token: String, lastSeq: Long = 0) =
     lastSeq = lastSeq,
 )
 
+fun TeamJobEntity.assignedList(): List<String> =
+    assignedUids.split(',').map { it.trim() }.filter { it.isNotEmpty() }
+
+fun encodeAssignedUids(uids: List<String>): String =
+    uids.map { it.trim() }.filter { it.isNotEmpty() }.distinct().joinToString(",")
+
 fun TeamJobEntity.toDto() = TeamJobDto(
     id = id,
     title = title,
@@ -130,6 +155,13 @@ fun TeamJobEntity.toDto() = TeamJobDto(
     createdByName = createdByName,
     updatedAt = updatedAt,
     deleted = deleted,
+    assignedUids = assignedList(),
+    startMinute = startMinute,
+    endMinute = endMinute,
+    contactName = contactName,
+    contactPhone = contactPhone,
+    amountToCollectMinor = amountToCollectMinor,
+    status = status,
 )
 
 fun TeamWorkEntryEntity.toDto() = TeamEntryDto(
@@ -145,7 +177,7 @@ fun TeamWorkEntryEntity.toDto() = TeamEntryDto(
     deleted = deleted,
 )
 
-fun TeamJobDto.toEntity(teamId: String, dirty: Boolean = false) = TeamJobEntity(
+fun TeamJobDto.toEntity(teamId: String, dirty: Boolean = false, serverSeq: Long = 0) = TeamJobEntity(
     id = id,
     teamId = teamId,
     title = title,
@@ -158,6 +190,14 @@ fun TeamJobDto.toEntity(teamId: String, dirty: Boolean = false) = TeamJobEntity(
     updatedAt = updatedAt,
     deleted = deleted,
     dirty = dirty,
+    assignedUids = encodeAssignedUids(assignedUids),
+    startMinute = startMinute,
+    endMinute = endMinute,
+    contactName = contactName,
+    contactPhone = contactPhone,
+    amountToCollectMinor = amountToCollectMinor,
+    status = status,
+    serverSeq = serverSeq,
 )
 
 fun TeamEntryDto.toEntity(teamId: String, dirty: Boolean = false) = TeamWorkEntryEntity(
@@ -202,4 +242,7 @@ data class TeamJobItem(
 
 data class TeamSyncResult(
     val members: List<TeamMemberDto> = emptyList(),
+    val newJobs: List<TeamJobDto> = emptyList(),
+    val changedJobs: List<TeamJobDto> = emptyList(),
+    val cancelledJobs: List<TeamJobDto> = emptyList(),
 )

@@ -22,9 +22,11 @@ import {
   getDoc,
   getDocs,
   increment,
+  query,
   serverTimestamp,
   setDoc,
   updateDoc,
+  where,
   writeBatch,
 } from 'firebase/firestore'
 
@@ -95,7 +97,7 @@ const workerMember = (uid, code, name = 'Worker') => ({
   jobsRev: 0,
 })
 
-const jobFields = (id, createdBy, serverSeq = 1, title = 'Office clean') => ({
+const jobFields = (id, createdBy, serverSeq = 1, title = 'Office clean', extra = {}) => ({
   id,
   title,
   description: '',
@@ -107,6 +109,14 @@ const jobFields = (id, createdBy, serverSeq = 1, title = 'Office clean') => ({
   updatedAt: 1000 + serverSeq,
   deleted: false,
   serverSeq,
+  assignedUids: [],
+  startMinute: -1,
+  endMinute: -1,
+  contactName: '',
+  contactPhone: '',
+  amountToCollectMinor: 0,
+  status: 'planned',
+  ...extra,
 })
 
 const entryFields = (id, jobId, memberId, memberName, serverSeq = 1, minutes = 60) => ({
@@ -145,10 +155,10 @@ async function seedMember(uid, name, inviteCode = CODE) {
   })
 }
 
-async function seedJob(id, createdBy = OWNER, title = 'Office clean') {
+async function seedJob(id, createdBy = OWNER, title = 'Office clean', extra = {}) {
   await testEnv.withSecurityRulesDisabled(async (context) => {
     const admin = context.firestore()
-    await setDoc(doc(admin, 'teams', TEAM, 'jobs', id), jobFields(id, createdBy, 1, title))
+    await setDoc(doc(admin, 'teams', TEAM, 'jobs', id), jobFields(id, createdBy, 1, title, extra))
     await updateDoc(doc(admin, 'teams', TEAM), { seq: increment(1) })
   })
 }
@@ -411,18 +421,25 @@ describe('invite code rotation', () => {
 // --- jobs -------------------------------------------------------------------
 
 describe('shared jobs', () => {
-  it('only the owner creates and updates jobs; members can read them', async () => {
+  it('only the owner creates and updates jobs; workers read only assigned jobs', async () => {
     await seedTeam()
     await seedMember(WORKER, 'Ben')
+    await seedMember('worker-dan', 'Dan')
     const owner = db(OWNER)
     const worker = db(WORKER)
     const outsider = db(OUTSIDER)
 
-    // Owner creates and updates a job.
+    // Owner creates and updates a job, including the Phase 2 fields.
     await assertSucceeds(setDoc(doc(owner, 'teams', TEAM, 'jobs', 'job-1'), jobFields('job-1', OWNER)))
     await assertSucceeds(
       updateDoc(doc(owner, 'teams', TEAM, 'jobs', 'job-1'), {
         title: 'Office deep clean',
+        startMinute: 540,
+        endMinute: 660,
+        contactName: 'Jane',
+        contactPhone: '+441234',
+        amountToCollectMinor: 12500,
+        assignedUids: [WORKER],
         updatedAt: 9999,
         serverSeq: 2,
       }),
@@ -432,13 +449,39 @@ describe('shared jobs', () => {
     await assertFails(
       updateDoc(doc(owner, 'teams', TEAM, 'jobs', 'job-1'), { createdBy: OWNER, updatedAt: 20000, serverSeq: 3, title: 'x', createdByName: 'Other' }),
     )
+    // New field limits are enforced for the owner too.
+    const badUpdate = (data) => updateDoc(doc(owner, 'teams', TEAM, 'jobs', 'job-1'), { ...data, updatedAt: 30000, serverSeq: 4 })
+    await assertFails(badUpdate({ status: 'unknown' }))
+    await assertFails(badUpdate({ startMinute: 700, endMinute: 600 }))
+    await assertFails(badUpdate({ startMinute: -2 }))
+    await assertFails(badUpdate({ amountToCollectMinor: -1 }))
+    await assertFails(badUpdate({ amountToCollectMinor: 100000000001 }))
+    await assertFails(badUpdate({ contactName: 'x'.repeat(81) }))
+    await assertFails(badUpdate({ contactPhone: 'x'.repeat(41) }))
+    await assertFails(badUpdate({ assignedUids: 'not-a-list' }))
+    // The owner can set every status, including cancelled.
+    await assertSucceeds(updateDoc(doc(owner, 'teams', TEAM, 'jobs', 'job-1'), { status: 'cancelled', updatedAt: 40000, serverSeq: 5 }))
+    await assertSucceeds(updateDoc(doc(owner, 'teams', TEAM, 'jobs', 'job-1'), { status: 'planned', updatedAt: 41000, serverSeq: 6 }))
 
-    // A member can read jobs but cannot create or edit them.
+    // The assigned worker reads the job directly and through the array-contains list query.
     await assertSucceeds(getDoc(doc(worker, 'teams', TEAM, 'jobs', 'job-1')))
-    await assertSucceeds(getDocs(collection(worker, 'teams', TEAM, 'jobs')))
+    await assertSucceeds(getDocs(query(collection(worker, 'teams', TEAM, 'jobs'), where('assignedUids', 'array-contains', WORKER))))
+    // A member who is not assigned cannot read the job or the whole collection.
+    const dan = db('worker-dan')
+    await assertFails(getDoc(doc(dan, 'teams', TEAM, 'jobs', 'job-1')))
+    // A list must use the array-contains filter: the plain collection list is refused.
+    await assertFails(getDocs(collection(dan, 'teams', TEAM, 'jobs')))
+    const danJobs = await assertSucceeds(
+      getDocs(query(collection(dan, 'teams', TEAM, 'jobs'), where('assignedUids', 'array-contains', 'worker-dan'))),
+    )
+    if (danJobs.size !== 0) throw new Error('Dan must see only jobs assigned to Dan, and has none')
+    // The owner lists every job.
+    await assertSucceeds(getDocs(collection(owner, 'teams', TEAM, 'jobs')))
+
+    // A member cannot create, edit or delete jobs (even when assigned).
     await assertFails(setDoc(doc(worker, 'teams', TEAM, 'jobs', 'job-2'), jobFields('job-2', WORKER)))
     await assertFails(
-      updateDoc(doc(worker, 'teams', TEAM, 'jobs', 'job-1'), { title: 'Changed', updatedAt: 30000, serverSeq: 4 }),
+      updateDoc(doc(worker, 'teams', TEAM, 'jobs', 'job-1'), { title: 'Changed', updatedAt: 30000, serverSeq: 7 }),
     )
     await assertFails(deleteDocSimple(worker, 'teams', TEAM, 'jobs', 'job-1'))
     await assertFails(deleteDocSimple(owner, 'teams', TEAM, 'jobs', 'job-1'))
@@ -448,6 +491,41 @@ describe('shared jobs', () => {
     // Outsiders cannot read or write jobs.
     await assertFails(getDoc(doc(outsider, 'teams', TEAM, 'jobs', 'job-1')))
     await assertFails(setDoc(doc(outsider, 'teams', TEAM, 'jobs', 'job-4'), jobFields('job-4', OUTSIDER)))
+  })
+
+  it('an assigned worker changes only the status and the counters', async () => {
+    await seedTeam()
+    await seedMember(WORKER, 'Ben')
+    await seedMember('worker-dan', 'Dan')
+    await seedJob('job-1', OWNER, 'Assigned job', { assignedUids: [WORKER], startMinute: 540, endMinute: 660 })
+    await seedJob('job-2', OWNER, 'Other job', { assignedUids: ['worker-dan'] })
+    const worker = db(WORKER)
+    const owner = db(OWNER)
+    const unassigned = db('worker-dan')
+
+    // Start: planned -> started.
+    await assertSucceeds(updateDoc(doc(worker, 'teams', TEAM, 'jobs', 'job-1'), { status: 'started', updatedAt: 20000, serverSeq: 2 }))
+    // The worker cannot change any other field, also not together with the status.
+    await assertFails(updateDoc(doc(worker, 'teams', TEAM, 'jobs', 'job-1'), { title: 'Hacked', status: 'done', updatedAt: 20001, serverSeq: 3 }))
+    await assertFails(updateDoc(doc(worker, 'teams', TEAM, 'jobs', 'job-1'), { assignedUids: [WORKER, 'worker-dan'], status: 'done', updatedAt: 20002, serverSeq: 4 }))
+    await assertFails(updateDoc(doc(worker, 'teams', TEAM, 'jobs', 'job-1'), { amountToCollectMinor: 1, updatedAt: 20003, serverSeq: 5 }))
+    await assertFails(updateDoc(doc(worker, 'teams', TEAM, 'jobs', 'job-1'), { startMinute: -1, updatedAt: 20004, serverSeq: 6 }))
+    // Counters must grow.
+    await assertFails(updateDoc(doc(worker, 'teams', TEAM, 'jobs', 'job-1'), { status: 'done', updatedAt: 20000, serverSeq: 7 }))
+    await assertFails(updateDoc(doc(worker, 'teams', TEAM, 'jobs', 'job-1'), { status: 'done', updatedAt: 20005, serverSeq: 2 }))
+    // Status only moves forward.
+    await assertFails(updateDoc(doc(worker, 'teams', TEAM, 'jobs', 'job-1'), { status: 'planned', updatedAt: 20006, serverSeq: 8 }))
+    // Finish: started -> done.
+    await assertSucceeds(updateDoc(doc(worker, 'teams', TEAM, 'jobs', 'job-1'), { status: 'done', updatedAt: 20007, serverSeq: 9 }))
+    await assertFails(updateDoc(doc(worker, 'teams', TEAM, 'jobs', 'job-1'), { status: 'started', updatedAt: 20008, serverSeq: 10 }))
+    await assertFails(updateDoc(doc(worker, 'teams', TEAM, 'jobs', 'job-1'), { status: 'cancelled', updatedAt: 20009, serverSeq: 11 }))
+
+    // A member who is not assigned to the job cannot change its status.
+    await assertFails(updateDoc(doc(unassigned, 'teams', TEAM, 'jobs', 'job-2'), { assignedUids: [WORKER], updatedAt: 20000, serverSeq: 12 }))
+    await assertFails(updateDoc(doc(unassigned, 'teams', TEAM, 'jobs', 'job-1'), { status: 'planned', updatedAt: 20010, serverSeq: 13 }))
+
+    // The owner can still edit the whole job after the worker finish, including a reset.
+    await assertSucceeds(updateDoc(doc(owner, 'teams', TEAM, 'jobs', 'job-1'), { status: 'planned', updatedAt: 30000, serverSeq: 14 }))
   })
 
   it('a member cannot change the team sequence without being a member', async () => {

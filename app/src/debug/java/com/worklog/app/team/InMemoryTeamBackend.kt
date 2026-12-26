@@ -32,7 +32,9 @@ object InMemoryTeamStore {
         val entrySeqs = mutableMapOf<String, Long>()
     }
 
-    class Member(val uid: String, val name: String, val role: String, val joinedAt: Long)
+    class Member(val uid: String, val name: String, val role: String, val joinedAt: Long) {
+        var jobsRev: Long = 0
+    }
 
     fun reset() {
         synchronized(lock) {
@@ -157,12 +159,23 @@ class InMemoryTeamBackend(session: TeamSession? = null) : TeamBackend {
     override fun sync(since: Long, jobs: List<TeamJobDto>, entries: List<TeamEntryDto>): SyncResponse = guarded {
         val (team, userId) = requireMembership()
         val me = team.members.getValue(userId)
+        if (me.role == "owner") return@guarded syncOwner(team, me, userId, since, jobs, entries)
+        return@guarded syncWorker(team, me, userId, since, jobs, entries)
+    }
+
+    /** Owner: push every job and entry change, pull everything changed since the cursor. */
+    private fun syncOwner(
+        team: InMemoryTeamStore.Team,
+        me: InMemoryTeamStore.Member,
+        userId: String,
+        since: Long,
+        jobs: List<TeamJobDto>,
+        entries: List<TeamEntryDto>,
+    ): SyncResponse {
         var seq = team.seq
         val finalJobs = linkedMapOf<String, TeamJobDto>()
         val finalEntries = linkedMapOf<String, TeamEntryDto>()
 
-        // Only the owner creates and edits team jobs (same as the Firestore rules).
-        if (jobs.isNotEmpty() && me.role != "owner") throw TeamException(TeamError.FORBIDDEN)
         for (input in jobs) {
             validateJob(input)
             val existing = team.jobs[input.id]
@@ -175,12 +188,21 @@ class InMemoryTeamBackend(session: TeamSession? = null) : TeamBackend {
                 title = input.title.trim(),
                 description = input.description.trim(),
                 address = input.address.trim(),
+                contactName = input.contactName.trim(),
+                contactPhone = input.contactPhone.trim(),
                 createdBy = existing?.createdBy?.ifBlank { null } ?: userId,
                 createdByName = existing?.createdByName?.ifBlank { null } ?: me.name,
             )
             team.jobs[input.id] = stored
             team.jobSeqs[input.id] = seq
             finalJobs[input.id] = stored
+            // A new assignment bumps the worker's job revision (same as the Firestore rules).
+            val oldAssigned = existing?.assignedUids ?: emptyList()
+            for (uid in stored.assignedUids) {
+                if (uid != userId && uid !in oldAssigned) {
+                    team.members[uid]?.let { it.jobsRev += 1 }
+                }
+            }
         }
 
         for (input in entries) {
@@ -211,7 +233,7 @@ class InMemoryTeamBackend(session: TeamSession? = null) : TeamBackend {
 
         val pulledJobs = team.jobs.filter { (team.jobSeqs[it.key] ?: 0L) > since }
         val pulledEntries = team.entries.filter { (team.entrySeqs[it.key] ?: 0L) > since }
-        SyncResponse(
+        return SyncResponse(
             seq = seq,
             jobs = LinkedHashMap<String, TeamJobDto>().apply {
                 putAll(pulledJobs)
@@ -224,6 +246,80 @@ class InMemoryTeamBackend(session: TeamSession? = null) : TeamBackend {
             members = membersOf(team),
         )
     }
+
+    /** Worker: push own status changes and entries, pull all assigned jobs and changed entries. */
+    private fun syncWorker(
+        team: InMemoryTeamStore.Team,
+        me: InMemoryTeamStore.Member,
+        userId: String,
+        since: Long,
+        jobs: List<TeamJobDto>,
+        entries: List<TeamEntryDto>,
+    ): SyncResponse {
+        var seq = team.seq
+        val finalEntries = linkedMapOf<String, TeamEntryDto>()
+
+        for (input in jobs) {
+            validateJob(input)
+            // A worker cannot create a job; a missing job is refused like the rules do.
+            val existing = team.jobs[input.id] ?: throw TeamException(TeamError.FORBIDDEN)
+            if (userId !in existing.assignedUids) throw TeamException(TeamError.FORBIDDEN)
+            // Only the status (and the counters) may differ, as in the Firestore rules.
+            val normalized = input.copy(status = existing.status, updatedAt = existing.updatedAt)
+            if (normalized != existing) throw TeamException(TeamError.FORBIDDEN)
+            if (input.updatedAt <= existing.updatedAt) continue
+            if (!allowedWorkerStatusChange(existing.status, input.status)) {
+                throw TeamException(TeamError.FORBIDDEN)
+            }
+            seq += 1
+            val stored = existing.copy(status = input.status, updatedAt = input.updatedAt)
+            team.jobs[input.id] = stored
+            team.jobSeqs[input.id] = seq
+        }
+
+        for (input in entries) {
+            validateEntry(input)
+            val existing = team.entries[input.id]
+            if (existing != null && existing.memberId != userId) {
+                throw TeamException(TeamError.FORBIDDEN)
+            }
+            if (existing != null && existing.jobId != input.jobId) throw TeamException(TeamError.INVALID_INPUT)
+            val job = team.jobs[input.jobId]
+            if (existing == null && job == null) throw TeamException(TeamError.NOT_FOUND)
+            if (existing != null && existing.updatedAt >= input.updatedAt) {
+                finalEntries[input.id] = existing
+                continue
+            }
+            seq += 1
+            val stored = input.copy(
+                memberId = existing?.memberId?.ifBlank { null } ?: userId,
+                memberName = existing?.memberName?.ifBlank { null } ?: me.name,
+                note = input.note.trim(),
+                deleted = input.deleted || (existing == null && job?.deleted == true),
+            )
+            team.entries[input.id] = stored
+            team.entrySeqs[input.id] = seq
+            finalEntries[input.id] = stored
+        }
+        team.seq = seq
+
+        val assignedJobs = team.jobs.values.filter { userId in it.assignedUids }
+        val pulledEntries = team.entries.filter { (team.entrySeqs[it.key] ?: 0L) > since }
+        return SyncResponse(
+            seq = seq,
+            jobs = assignedJobs,
+            entries = LinkedHashMap<String, TeamEntryDto>().apply {
+                putAll(pulledEntries)
+                putAll(finalEntries)
+            }.values.toList(),
+            members = membersOf(team),
+            jobsFullReplace = true,
+        )
+    }
+
+    private fun allowedWorkerStatusChange(from: String, to: String): Boolean =
+        (from == TeamJobStatus.PLANNED && (to == TeamJobStatus.STARTED || to == TeamJobStatus.DONE)) ||
+            (from == TeamJobStatus.STARTED && to == TeamJobStatus.DONE)
 
     private inline fun <T> guarded(block: () -> T): T = synchronized(InMemoryTeamStore.lock) {
         if (InMemoryTeamStore.networkDown) throw TeamException(TeamError.NETWORK)
@@ -264,6 +360,23 @@ class InMemoryTeamBackend(session: TeamSession? = null) : TeamBackend {
         if (job.workDate < 0 || job.workDate > 3_000_000) throw TeamException(TeamError.INVALID_INPUT)
         if (job.currency !in setOf("GBP", "EUR", "NOK")) throw TeamException(TeamError.INVALID_INPUT)
         if (job.updatedAt < 0) throw TeamException(TeamError.INVALID_INPUT)
+        if (job.startMinute < -1 || job.startMinute > 1440 || job.endMinute < -1 || job.endMinute > 1440) {
+            throw TeamException(TeamError.INVALID_INPUT)
+        }
+        if (job.startMinute >= 0 && job.endMinute >= 0 && job.endMinute < job.startMinute) {
+            throw TeamException(TeamError.INVALID_INPUT)
+        }
+        if (job.contactName.length > 80 || job.contactPhone.length > 40) {
+            throw TeamException(TeamError.INVALID_INPUT)
+        }
+        if (job.assignedUids.size > 50 || job.assignedUids.any { it.isBlank() || it.length > 128 }) {
+            throw TeamException(TeamError.INVALID_INPUT)
+        }
+        if (job.assignedUids.distinct().size != job.assignedUids.size) throw TeamException(TeamError.INVALID_INPUT)
+        if (job.amountToCollectMinor < 0 || job.amountToCollectMinor > FirebaseTeamApi.MAX_AMOUNT_MINOR) {
+            throw TeamException(TeamError.INVALID_INPUT)
+        }
+        if (job.status !in TeamJobStatus.ALL) throw TeamException(TeamError.INVALID_INPUT)
     }
 
     private fun validateEntry(entry: TeamEntryDto) {

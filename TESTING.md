@@ -1,5 +1,17 @@
 # Testing and release status
 
+## Unreleased: staff app, Phase 2 (assigned jobs and worker mode)
+
+Database schema v5 (Room migration 4→5 adds the new `team_jobs` columns). No release. Rules are **not** published to the production project; the live Firebase project still has the older rules.
+
+### Phase 2 checks
+
+- **Firestore rules tests: 14 pass** on the local Firestore emulator (`firebase/rules-test/rules.test.mjs`). New in Phase 2: owner creates/updates jobs with the new fields (time, contact, amount, assigned workers, status); limits on the new fields; owner can set every status; an assigned worker reads the job directly and with the `assignedUids array-contains uid` query, a plain collection list is refused, an unassigned member reads nothing; an assigned worker changes only `status`, `updatedAt`, `serverSeq`, only forward (planned → started → done), and cannot change any other field; the owner edits all fields after the worker finish; an unassigned member cannot change the status; migration of a 1.3.0 team document still passes.
+- **JVM/Robolectric unit tests: pass** (`:app:testDebugUnitTest`, 107 tests, 1 skipped live test), including the Phase 2 tests in `TeamRepositoryIntegrationTest`: a worker sees only assigned jobs and the sync result lists new jobs; unassigning removes the job from the worker's phone; worker Start/Finish works offline and reaches the owner; the owner cannot call Start; a worker cannot change the title (forced through the backend); a done job cannot start again; an unassigned member cannot start a job; sync reports new, changed and cancelled jobs once and nothing on an unchanged sync.
+- **AndroidTest compile clean** (`:app:compileDebugAndroidTestKotlin`). The migration test now goes v1→v5 and inserts a Phase 2 team job after the upgrade.
+- **Not verified for Phase 2 (not run):** the instrumented emulator tests were not run locally (CI runs them on the pull request), so the v1→v5 migration, the worker UI, the owner job editor, the team calendar, reminders and notifications were not viewed or run on a device or emulator. Notifications and reminders were not tested on a real phone. No physical phone. No two real devices against real Firestore. `firebase/firestore.rules` is not published and was tested only in the emulator. Release build not tested.
+- **Not covered by tests:** the overlap warning helper (`overlappingWorkerNames`) and the time parsing helper are UI code with no unit test; the real notification channel and POST_NOTIFICATIONS request were not run; the live Firestore test (`FIREBASE_LIVE_TEST=1`) was not run for Phase 2 (live project rules are older).
+
 ## Unreleased: staff app, Phase 1 (team roles and security)
 
 No database schema change (Room schema v4). No release. Rules are **not** published to the production project.

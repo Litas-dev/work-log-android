@@ -1,0 +1,68 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="nav_today">Šiandien</string>
+    <string name="nav_calendar">Kalendorius</string>
+    <string name="nav_my_payments">Mano mokėjimai</string>
+    <string name="nav_team">Komanda</string>
+
+    <string name="team_calendar_title">Komandos kalendorius</string>
+    <string name="team_calendar_empty">Šią dieną darbų nėra</string>
+    <string name="team_calendar_previous">Ankstesnė savaitė</string>
+    <string name="team_calendar_next">Kita savaitė</string>
+    <string name="team_calendar_week">%1$s – %2$s</string>
+
+    <string name="team_today_next_job">Kitas darbas</string>
+    <string name="team_today_no_jobs">Šiandien darbų nėra</string>
+    <string name="team_today_other_jobs">Kiti šiandienos darbai</string>
+    <string name="team_offline_banner">Neprisijungta — pakeitimai bus sinchronizuoti, kai telefonas prisijungs</string>
+
+    <string name="team_job_time_label">Laikas</string>
+    <string name="team_job_time_range">%1$s – %2$s</string>
+    <string name="team_job_time_not_set">Laikas nenustatytas</string>
+    <string name="team_job_start_time">Pradžios laikas</string>
+    <string name="team_job_end_time">Pabaigos laikas</string>
+    <string name="team_job_time_hint">HH:MM</string>
+    <string name="team_job_contact_name">Kontaktinis asmuo</string>
+    <string name="team_job_contact_phone">Kontaktinis telefonas</string>
+    <string name="team_job_amount_collect">Suma surinkimui (%1$s)</string>
+    <string name="team_job_amount_none">Nėra sumos surinkimui</string>
+    <string name="team_job_assigned">Paskirti darbuotojai</string>
+    <string name="team_job_assigned_none">Nepaskirta</string>
+    <string name="team_job_status">Būsena</string>
+    <string name="team_job_start">Pradėti darbą</string>
+    <string name="team_job_finish">Baigti darbą</string>
+    <string name="team_job_overlap_warning">Įspėjimas: %1$s šiuo metu turi kitą darbą</string>
+    <string name="team_job_overlap_warning_generic">Įspėjimas: paskirtas darbuotojas šiuo metu turi kitą darbą</string>
+    <string name="team_job_invalid_time">Įveskite laiką kaip HH:MM</string>
+    <string name="team_job_invalid_range">Pabaigos laikas turi būti vėlesnis už pradžios laiką</string>
+    <string name="team_job_invalid_amount">Įveskite tinkamą sumą</string>
+    <string name="team_job_invalid_contact">Kontaktinė informacija per ilga</string>
+    <string name="team_directions">Maršrutas</string>
+    <string name="team_call">Skambinti</string>
+    <string name="team_my_hours_title">Mano valandos šiame darbe</string>
+    <string name="team_my_hours_line">%1$s val. · %2$s</string>
+    <string name="team_my_payments_title">Mano mokėjimai</string>
+    <string name="team_my_payments_empty">Dar nėra įrašyto darbo</string>
+    <string name="team_my_payments_job_line">%1$s val. · išlaidos %2$s</string>
+    <string name="team_my_work_title">Mano darbas</string>
+    <string name="team_reminder_section">Priminimas prieš darbą</string>
+    <string name="team_reminder_option">Prieš %1$d min.</string>
+    <string name="team_notifications_hint">Nauji, pakeisti ir atšaukti darbai ateina su fonine sinchronizacija. Jie gali vėluoti iki 15 minučių.</string>
+    <string name="team_team_mode">Komandos režimas</string>
+
+    <string name="team_status_planned">Suplanuota</string>
+    <string name="team_status_started">Pradėta</string>
+    <string name="team_status_done">Baigta</string>
+    <string name="team_status_cancelled">Atšaukta</string>
+
+    <string name="team_notify_channel_jobs">Komandos darbai</string>
+    <string name="team_notify_channel_reminders">Darbų priminimai</string>
+    <string name="team_notify_channel_desc">Nauji, pakeisti ir atšaukti darbai bei priminimai prieš darbą</string>
+    <string name="team_notify_new_title">Naujas darbas: %1$s</string>
+    <string name="team_notify_changed_title">Darbas pakeistas: %1$s</string>
+    <string name="team_notify_cancelled_title">Darbas atšauktas: %1$s</string>
+    <string name="team_notify_hidden_title">Work Log</string>
+    <string name="team_notify_hidden_text">Turite naują komandos pranešimą</string>
+    <string name="team_reminder_title">Darbas prasideda %1$s</string>
+    <string name="team_reminder_text">%1$s · %2$s</string>
+</resources>

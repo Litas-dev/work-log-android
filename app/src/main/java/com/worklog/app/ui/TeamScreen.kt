@@ -57,11 +57,14 @@ import com.worklog.app.localisation.todayEpochDay
 import com.worklog.app.team.TeamError
 import com.worklog.app.team.TeamException
 import com.worklog.app.team.TeamJobItem
+import com.worklog.app.team.TeamJobStatus
 import com.worklog.app.team.TeamMemberDto
 import com.worklog.app.team.TeamSession
+import com.worklog.app.team.assignedList
 import com.worklog.app.ui.components.AppDateField
 import com.worklog.app.ui.components.AppTextField
 import com.worklog.app.ui.components.AppTopBar
+import com.worklog.app.ui.components.ChoiceChip
 import com.worklog.app.ui.components.DangerButton
 import com.worklog.app.ui.components.PrimaryButton
 import com.worklog.app.ui.components.SecondaryButton
@@ -80,9 +83,16 @@ private data class TeamJobFormState(
     val description: String = "",
     val address: String = "",
     val workDate: Long = todayEpochDay(),
+    val startText: String = "",
+    val endText: String = "",
+    val contactName: String = "",
+    val contactPhone: String = "",
+    val amountText: String = "",
+    val assignedUids: Set<String> = emptySet(),
+    val status: String = TeamJobStatus.PLANNED,
 )
 
-private data class TeamEntryFormState(
+internal data class TeamEntryFormState(
     val id: String? = null,
     val jobId: String,
     val workDate: Long = todayEpochDay(),
@@ -92,7 +102,7 @@ private data class TeamEntryFormState(
 )
 
 @Composable
-fun TeamScreen(vm: WorkLogViewModel, onBack: () -> Unit) {
+fun TeamScreen(vm: WorkLogViewModel, onBack: (() -> Unit)? = null) {
     val session by vm.teamSession.collectAsStateWithLifecycle()
     val jobs by vm.teamJobs.collectAsStateWithLifecycle()
     val members by vm.teamMembers.collectAsStateWithLifecycle()
@@ -101,6 +111,7 @@ fun TeamScreen(vm: WorkLogViewModel, onBack: () -> Unit) {
     val settings by vm.settings.collectAsStateWithLifecycle()
     val snackbar = remember { SnackbarHostState() }
     val extra = LocalWorkLogColors.current
+    var showCalendar by rememberSaveable { mutableStateOf(false) }
 
     LaunchedEffect(session?.teamId) {
         if (session == null) return@LaunchedEffect
@@ -112,6 +123,19 @@ fun TeamScreen(vm: WorkLogViewModel, onBack: () -> Unit) {
         }
     }
 
+    val currentSession = session
+    if (currentSession != null && currentSession.isOwner && showCalendar) {
+        TeamCalendarScreen(
+            title = stringResource(R.string.team_calendar_title),
+            jobs = jobs.map { it.job },
+            members = members,
+            showWorkers = true,
+            onBack = { showCalendar = false },
+            onOpenJob = { showCalendar = false },
+        )
+        return
+    }
+
     Scaffold(
         modifier = Modifier.fillMaxSize(),
         containerColor = extra.background,
@@ -119,7 +143,7 @@ fun TeamScreen(vm: WorkLogViewModel, onBack: () -> Unit) {
         topBar = { AppTopBar(title = stringResource(R.string.team_title), onBack = onBack) },
         snackbarHost = { SnackbarHost(snackbar) },
     ) { padding ->
-        if (session == null) {
+        if (currentSession == null) {
             TeamJoinContent(
                 vm = vm,
                 syncError = syncError,
@@ -129,13 +153,14 @@ fun TeamScreen(vm: WorkLogViewModel, onBack: () -> Unit) {
         } else {
             TeamHomeContent(
                 vm = vm,
-                session = session!!,
+                session = currentSession,
                 jobs = jobs,
                 members = members,
                 syncing = syncing,
                 syncError = syncError,
                 currency = settings.currency,
                 snackbar = snackbar,
+                onOpenCalendar = { showCalendar = true },
                 modifier = Modifier.fillMaxSize().padding(padding),
             )
         }
@@ -270,6 +295,7 @@ private fun TeamHomeContent(
     syncError: TeamError?,
     currency: String,
     snackbar: SnackbarHostState,
+    onOpenCalendar: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val context = LocalContext.current
@@ -399,7 +425,12 @@ private fun TeamHomeContent(
 
         item {
             Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
-                SectionHeading(text = stringResource(R.string.team_jobs_title), modifier = Modifier.weight(1f))
+                SectionHeading(
+                    text = stringResource(R.string.team_jobs_title),
+                    modifier = Modifier.weight(1f),
+                    actionLabel = if (session.isOwner) stringResource(R.string.team_calendar_title) else null,
+                    onAction = if (session.isOwner) onOpenCalendar else null,
+                )
             }
         }
         if (jobs.isEmpty()) {
@@ -426,25 +457,13 @@ private fun TeamHomeContent(
                     )
                 }
             }
+            val memberNames = memberList.associate { it.id to it.name }
             items(jobs, key = { it.job.id }) { item ->
                 val job = item.job
                 SectionCard {
                     Text(job.title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
                     Spacer(Modifier.height(2.dp))
-                    Text(
-                        text = formatDate(job.workDate, DateFormatOption.SYSTEM, locale) +
-                            if (job.createdByName.isNotBlank()) " · ${job.createdByName}" else "",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = extra.secondaryText,
-                    )
-                    if (job.description.isNotBlank()) {
-                        Spacer(Modifier.height(4.dp))
-                        Text(job.description, style = MaterialTheme.typography.bodyMedium)
-                    }
-                    if (job.address.isNotBlank()) {
-                        Spacer(Modifier.height(2.dp))
-                        Text(job.address, style = MaterialTheme.typography.bodySmall, color = extra.secondaryText)
-                    }
+                    TeamJobInfoRows(job, job.currency, memberNames)
                     Spacer(Modifier.height(8.dp))
                     Text(
                         text = stringResource(R.string.team_total_hours) + ": " +
@@ -521,6 +540,13 @@ private fun TeamHomeContent(
                                         description = job.description,
                                         address = job.address,
                                         workDate = job.workDate,
+                                        startText = if (job.startMinute >= 0) formatClock(job.startMinute) else "",
+                                        endText = if (job.endMinute >= 0) formatClock(job.endMinute) else "",
+                                        contactName = job.contactName,
+                                        contactPhone = job.contactPhone,
+                                        amountText = if (job.amountToCollectMinor > 0) moneyToInput(job.amountToCollectMinor) else "",
+                                        assignedUids = job.assignedList().toSet(),
+                                        status = job.status,
                                     )
                                 },
                                 modifier = Modifier.weight(1f),
@@ -543,10 +569,22 @@ private fun TeamHomeContent(
     jobForm?.let { form ->
         TeamJobDialog(
             state = form,
+            currency = currency,
+            members = memberList,
+            allJobs = jobs.map { it.job },
             onDismiss = { jobForm = null },
-            onSave = { title, description, address, workDate ->
+            onSave = { draft ->
                 scope.launch {
-                    val result = vm.saveTeamJob(form.id, title, description, address, workDate, currency)
+                    val result = vm.saveTeamJob(
+                        form.id, draft.title, draft.description, draft.address, draft.workDate, currency,
+                        assignedUids = draft.assignedUids,
+                        startMinute = draft.startMinute,
+                        endMinute = draft.endMinute,
+                        contactName = draft.contactName,
+                        contactPhone = draft.contactPhone,
+                        amountToCollectMinor = draft.amountToCollectMinor,
+                        status = draft.status,
+                    )
                     if (result.isSuccess) jobForm = null else showError(result.exceptionOrNull()!!)
                 }
             },
@@ -669,18 +707,51 @@ private fun TeamHomeContent(
     }
 }
 
+private data class TeamJobDraft(
+    val title: String,
+    val description: String,
+    val address: String,
+    val workDate: Long,
+    val startMinute: Int,
+    val endMinute: Int,
+    val contactName: String,
+    val contactPhone: String,
+    val amountToCollectMinor: Long,
+    val assignedUids: List<String>,
+    val status: String,
+)
+
 @Composable
 private fun TeamJobDialog(
     state: TeamJobFormState,
+    currency: String,
+    members: List<TeamMemberDto>,
+    allJobs: List<TeamJobEntity>,
     onDismiss: () -> Unit,
-    onSave: (title: String, description: String, address: String, workDate: Long) -> Unit,
+    onSave: (TeamJobDraft) -> Unit,
 ) {
     var title by remember(state) { mutableStateOf(state.title) }
     var description by remember(state) { mutableStateOf(state.description) }
     var address by remember(state) { mutableStateOf(state.address) }
     var workDate by remember(state) { mutableStateOf(state.workDate) }
+    var startText by remember(state) { mutableStateOf(state.startText) }
+    var endText by remember(state) { mutableStateOf(state.endText) }
+    var contactName by remember(state) { mutableStateOf(state.contactName) }
+    var contactPhone by remember(state) { mutableStateOf(state.contactPhone) }
+    var amountText by remember(state) { mutableStateOf(state.amountText) }
+    var assigned by remember(state) { mutableStateOf(state.assignedUids) }
+    var status by remember(state) { mutableStateOf(state.status) }
     val context = LocalContext.current
+    val extra = LocalWorkLogColors.current
     var error by remember(state) { mutableStateOf<String?>(null) }
+    val workers = members.filter { it.role != "owner" }
+    val startMinute = parseClock(startText) ?: -1
+    val endMinute = parseClock(endText) ?: -1
+    val overlapNames = if (parseClock(startText) != null && parseClock(endText) != null) {
+        overlappingWorkerNames(state.id, workDate, startMinute, endMinute, status, assigned.toList(), allJobs, members)
+    } else {
+        emptyList()
+    }
 
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -721,15 +792,135 @@ private fun TeamJobDialog(
                     epochDay = workDate,
                     onDateSelected = { workDate = it },
                 )
+                Spacer(Modifier.height(8.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                    AppTextField(
+                        label = stringResource(R.string.team_job_start_time),
+                        value = startText,
+                        onValueChange = { startText = it; error = null },
+                        placeholder = stringResource(R.string.team_job_time_hint),
+                        modifier = Modifier.weight(1f),
+                    )
+                    AppTextField(
+                        label = stringResource(R.string.team_job_end_time),
+                        value = endText,
+                        onValueChange = { endText = it; error = null },
+                        placeholder = stringResource(R.string.team_job_time_hint),
+                        modifier = Modifier.weight(1f),
+                    )
+                }
+                Spacer(Modifier.height(8.dp))
+                AppTextField(
+                    label = stringResource(R.string.team_job_contact_name),
+                    value = contactName,
+                    onValueChange = { contactName = it; error = null },
+                )
+                Spacer(Modifier.height(8.dp))
+                AppTextField(
+                    label = stringResource(R.string.team_job_contact_phone),
+                    value = contactPhone,
+                    onValueChange = { contactPhone = it; error = null },
+                    keyboardType = KeyboardType.Phone,
+                )
+                Spacer(Modifier.height(8.dp))
+                AppTextField(
+                    label = stringResource(R.string.team_job_amount_collect, currency),
+                    value = amountText,
+                    onValueChange = { amountText = it; error = null },
+                    keyboardType = KeyboardType.Decimal,
+                )
+                Spacer(Modifier.height(10.dp))
+                Text(stringResource(R.string.team_job_assigned), style = MaterialTheme.typography.labelLarge)
+                Spacer(Modifier.height(4.dp))
+                if (workers.isEmpty()) {
+                    Text(stringResource(R.string.team_job_assigned_none), style = MaterialTheme.typography.bodySmall, color = extra.secondaryText)
+                } else {
+                    workers.forEach { member ->
+                        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
+                            ChoiceChip(
+                                label = member.name,
+                                selected = member.id in assigned,
+                                onClick = {
+                                    assigned = if (member.id in assigned) assigned - member.id else assigned + member.id
+                                },
+                            )
+                        }
+                    }
+                }
+                if (overlapNames.any { it.isNotBlank() }) {
+                    Spacer(Modifier.height(6.dp))
+                    Text(
+                        text = stringResource(R.string.team_job_overlap_warning, overlapNames.filter { it.isNotBlank() }.joinToString(", ")),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.error,
+                    )
+                } else if (overlapNames.isNotEmpty()) {
+                    Spacer(Modifier.height(6.dp))
+                    Text(
+                        text = stringResource(R.string.team_job_overlap_warning_generic),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.error,
+                    )
+                }
+                Spacer(Modifier.height(10.dp))
+                Text(stringResource(R.string.team_job_status), style = MaterialTheme.typography.labelLarge)
+                Spacer(Modifier.height(4.dp))
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    TeamJobStatus.ALL.chunked(2).forEach { rowStatuses ->
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                            rowStatuses.forEach { option ->
+                                ChoiceChip(
+                                    label = stringResource(teamStatusLabel(option)),
+                                    selected = status == option,
+                                    onClick = { status = option; error = null },
+                                    modifier = Modifier.weight(1f),
+                                )
+                            }
+                        }
+                    }
+                }
             }
         },
         confirmButton = {
             TextButton(onClick = {
                 if (title.isBlank()) {
                     error = context.getString(R.string.team_editor_hint_job)
-                } else {
-                    onSave(title, description, address, workDate)
+                    return@TextButton
                 }
+                val start = parseClock(startText)
+                val end = parseClock(endText)
+                if (start == null || end == null) {
+                    error = context.getString(R.string.team_job_invalid_time)
+                    return@TextButton
+                }
+                if (start >= 0 && end >= 0 && end < start) {
+                    error = context.getString(R.string.team_job_invalid_range)
+                    return@TextButton
+                }
+                val amount = if (amountText.isBlank()) 0L else parseMoneyToMinor(amountText)
+                if (amount == null || amount < 0 || amount > com.worklog.app.team.FirebaseTeamApi.MAX_AMOUNT_MINOR) {
+                    error = context.getString(R.string.team_job_invalid_amount)
+                    return@TextButton
+                }
+                if (contactName.trim().length > 80 || contactPhone.trim().length > 40) {
+                    error = context.getString(R.string.team_job_invalid_contact)
+                    return@TextButton
+                }
+                onSave(
+                    TeamJobDraft(
+                        title = title,
+                        description = description,
+                        address = address,
+                        workDate = workDate,
+                        startMinute = start,
+                        endMinute = end,
+                        contactName = contactName,
+                        contactPhone = contactPhone,
+                        amountToCollectMinor = amount,
+                        assignedUids = assigned.toList(),
+                        status = status,
+                    ),
+                )
             }) { Text(stringResource(R.string.team_save)) }
         },
         dismissButton = {
@@ -739,7 +930,7 @@ private fun TeamJobDialog(
 }
 
 @Composable
-private fun TeamEntryDialog(
+internal fun TeamEntryDialog(
     state: TeamEntryFormState,
     currency: String,
     onDismiss: () -> Unit,
@@ -833,7 +1024,7 @@ private fun TeamEntryDialog(
     )
 }
 
-private fun teamErrorRes(error: TeamError): Int = when (error) {
+internal fun teamErrorRes(error: TeamError): Int = when (error) {
     TeamError.INVALID_INPUT -> R.string.team_error_invalid_input
     TeamError.INVITE_INVALID -> R.string.team_error_invite_invalid
     TeamError.UNAUTHORIZED -> R.string.team_error_unauthorized

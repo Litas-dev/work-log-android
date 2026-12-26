@@ -1,0 +1,68 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="nav_today">Сегодня</string>
+    <string name="nav_calendar">Календарь</string>
+    <string name="nav_my_payments">Мои выплаты</string>
+    <string name="nav_team">Команда</string>
+
+    <string name="team_calendar_title">Календарь команды</string>
+    <string name="team_calendar_empty">В этот день работы нет</string>
+    <string name="team_calendar_previous">Предыдущая неделя</string>
+    <string name="team_calendar_next">Следующая неделя</string>
+    <string name="team_calendar_week">%1$s – %2$s</string>
+
+    <string name="team_today_next_job">Следующая работа</string>
+    <string name="team_today_no_jobs">На сегодня работы нет</string>
+    <string name="team_today_other_jobs">Другие работы на сегодня</string>
+    <string name="team_offline_banner">Нет сети — изменения синхронизируются, когда телефон будет онлайн</string>
+
+    <string name="team_job_time_label">Время</string>
+    <string name="team_job_time_range">%1$s – %2$s</string>
+    <string name="team_job_time_not_set">Время не задано</string>
+    <string name="team_job_start_time">Время начала</string>
+    <string name="team_job_end_time">Время окончания</string>
+    <string name="team_job_time_hint">ЧЧ:ММ</string>
+    <string name="team_job_contact_name">Контактное лицо</string>
+    <string name="team_job_contact_phone">Контактный телефон</string>
+    <string name="team_job_amount_collect">Сумма к получению (%1$s)</string>
+    <string name="team_job_amount_none">Нет суммы к получению</string>
+    <string name="team_job_assigned">Назначенные работники</string>
+    <string name="team_job_assigned_none">Не назначено</string>
+    <string name="team_job_status">Статус</string>
+    <string name="team_job_start">Начать работу</string>
+    <string name="team_job_finish">Завершить работу</string>
+    <string name="team_job_overlap_warning">Внимание: у %1$s в это время другая работа</string>
+    <string name="team_job_overlap_warning_generic">Внимание: у назначенного работника в это время другая работа</string>
+    <string name="team_job_invalid_time">Введите время как ЧЧ:ММ</string>
+    <string name="team_job_invalid_range">Время окончания должно быть позже времени начала</string>
+    <string name="team_job_invalid_amount">Введите корректную сумму</string>
+    <string name="team_job_invalid_contact">Контактные данные слишком длинные</string>
+    <string name="team_directions">Маршрут</string>
+    <string name="team_call">Позвонить</string>
+    <string name="team_my_hours_title">Мои часы на этой работе</string>
+    <string name="team_my_hours_line">%1$s ч · %2$s</string>
+    <string name="team_my_payments_title">Мои выплаты</string>
+    <string name="team_my_payments_empty">Работа ещё не записана</string>
+    <string name="team_my_payments_job_line">%1$s ч · расходы %2$s</string>
+    <string name="team_my_work_title">Моя работа</string>
+    <string name="team_reminder_section">Напоминание перед работой</string>
+    <string name="team_reminder_option">За %1$d мин</string>
+    <string name="team_notifications_hint">Новые, изменённые и отменённые работы приходят с фоновой синхронизацией. Задержка может быть до 15 минут.</string>
+    <string name="team_team_mode">Режим команды</string>
+
+    <string name="team_status_planned">Запланировано</string>
+    <string name="team_status_started">Начато</string>
+    <string name="team_status_done">Завершено</string>
+    <string name="team_status_cancelled">Отменено</string>
+
+    <string name="team_notify_channel_jobs">Работы команды</string>
+    <string name="team_notify_channel_reminders">Напоминания о работе</string>
+    <string name="team_notify_channel_desc">Новые, изменённые и отменённые работы и напоминания перед работой</string>
+    <string name="team_notify_new_title">Новая работа: %1$s</string>
+    <string name="team_notify_changed_title">Работа изменена: %1$s</string>
+    <string name="team_notify_cancelled_title">Работа отменена: %1$s</string>
+    <string name="team_notify_hidden_title">Work Log</string>
+    <string name="team_notify_hidden_text">У вас новое обновление команды</string>
+    <string name="team_reminder_title">Работа начинается в %1$s</string>
+    <string name="team_reminder_text">%1$s · %2$s</string>
+</resources>

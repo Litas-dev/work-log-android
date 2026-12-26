@@ -3,6 +3,7 @@ package com.worklog.app.team
 import android.content.Context
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
+import com.worklog.app.BuildConfig
 import com.worklog.app.data.database.WorkLogDatabase
 import com.worklog.app.data.repository.WorkLogRepository
 import kotlinx.coroutines.flow.Flow
@@ -70,8 +71,10 @@ class FirebaseLiveTest {
     fun realFirestoreTeamLifecycle() = runBlocking {
         val storeA = LiveSessionStore()
         val storeB = LiveSessionStore()
-        val repoA = TeamRepository(dbA, storeA)
-        val repoB = TeamRepository(dbB, storeB)
+        // The live key comes from FIREBASE_API_KEY (environment or Gradle property) via BuildConfig.
+        assumeTrue("Set FIREBASE_API_KEY to run the live Firebase test", BuildConfig.FIREBASE_API_KEY.isNotBlank())
+        val repoA = TeamRepository(dbA, storeA, apiKey = BuildConfig.FIREBASE_API_KEY)
+        val repoB = TeamRepository(dbB, storeB, apiKey = BuildConfig.FIREBASE_API_KEY)
 
         val owner = repoA.createTeam("Live test team", "Anna")
         assertEquals("kostas-coding-ai", owner.serverUrl)

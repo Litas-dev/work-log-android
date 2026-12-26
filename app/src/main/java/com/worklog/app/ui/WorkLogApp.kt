@@ -17,6 +17,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Home
+import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -122,6 +123,7 @@ private fun isTopLevelRoute(route: String?): Boolean = route == Routes.DASHBOARD
     route == Routes.JOBS_ROUTE ||
     route == Routes.PAYMENTS_ROUTE ||
     route == Routes.INVOICES_ROUTE ||
+    route == Routes.TEAM ||
     route == Routes.SETTINGS
 
 private data class BottomItem(
@@ -155,7 +157,13 @@ fun WorkLogApp(vm: WorkLogViewModel, lockRequired: Boolean = false, onUnlock: ()
                 if (!currentPrefs.onboardingComplete) {
                     OnboardingScreen(onSelect = vm::completeOnboarding)
                 } else {
-                    MainScaffold(vm)
+                    val teamSession by vm.teamSession.collectAsStateWithLifecycle()
+                    val session = teamSession
+                    if (session != null && !session.isOwner) {
+                        WorkerTeamApp(vm)
+                    } else {
+                        MainScaffold(vm)
+                    }
                 }
             }
             if (locked) LockScreen(onUnlock = onUnlock)
@@ -658,7 +666,7 @@ private fun MainScaffold(vm: WorkLogViewModel) {
             }
 
             composable(Routes.TEAM) {
-                TeamScreen(vm = vm, onBack = { navController.popBackStack() })
+                TeamScreen(vm = vm, onBack = null)
             }
         }
     }
@@ -672,6 +680,7 @@ private fun AppBottomBar(currentRoute: String?, onNavigate: (String) -> Unit) {
         BottomItem(Routes.JOBS_ROUTE, R.string.nav_jobs, painterResource(R.drawable.ic_work), Routes.jobs()),
         BottomItem(Routes.PAYMENTS_ROUTE, R.string.nav_payments, painterResource(R.drawable.ic_wallet), Routes.payments()),
         BottomItem(Routes.INVOICES_ROUTE, R.string.nav_invoices, painterResource(R.drawable.ic_receipt), Routes.invoices()),
+        BottomItem(Routes.TEAM, R.string.nav_team, rememberVectorPainter(Icons.Default.Person), Routes.TEAM),
         BottomItem(Routes.SETTINGS, R.string.nav_settings, rememberVectorPainter(Icons.Default.Settings), Routes.SETTINGS),
     )
     NavigationBar(containerColor = extra.card, tonalElevation = 0.dp) {
