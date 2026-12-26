@@ -230,9 +230,6 @@ class TeamRepository(
         if (workDate < 0 || workDate > 3_000_000) throw TeamException(TeamError.INVALID_INPUT)
         if (currency !in CURRENCIES) throw TeamException(TeamError.INVALID_INPUT)
         val existing = jobId?.let { dao.getTeamJob(it, current.teamId) ?: throw TeamException(TeamError.NOT_FOUND) }
-        if (existing != null && existing.createdBy != current.memberId && !current.isOwner) {
-            throw TeamException(TeamError.FORBIDDEN)
-        }
         val id = existing?.id ?: UUID.randomUUID().toString()
         val updatedAt = nextTimestamp(existing?.updatedAt)
         val row = TeamJobEntity(
@@ -257,7 +254,6 @@ class TeamRepository(
         val current = requireSession()
         if (!current.isOwner) throw TeamException(TeamError.FORBIDDEN)
         val existing = dao.getTeamJob(jobId, current.teamId) ?: throw TeamException(TeamError.NOT_FOUND)
-        if (existing.createdBy != current.memberId && !current.isOwner) throw TeamException(TeamError.FORBIDDEN)
         if (existing.deleted) return
         dao.upsertTeamJobs(listOf(existing.copy(deleted = true, dirty = true, updatedAt = nextTimestamp(existing.updatedAt))))
     }

@@ -190,7 +190,7 @@ class FirebaseTeamApi(
         val team = getDoc("teams/$sessionTeamId", allowMissing = true)
             ?: throw TeamException(TeamError.UNAUTHORIZED)
         val role = member.str("role")
-        val owner = team.str("ownerUid") == userId || role == "owner"
+        val owner = team.str("ownerUid") == userId
         return TeamInfoResponse(
             session = TeamInfoDto(
                 teamId = sessionTeamId,
@@ -382,20 +382,14 @@ class FirebaseTeamApi(
         val finalEntries = linkedMapOf<String, TeamEntryDto>()
 
         // Jobs first, so a new entry can point to a job in the same sync.
+        // Only the owner creates and edits team jobs (enforced here and in the rules).
+        if (jobs.isNotEmpty() && myRole != "owner") throw TeamException(TeamError.FORBIDDEN)
         for (input in jobs) {
             validateJob(input)
-            // Only the owner creates and edits team jobs (enforced here and in the rules).
-            if (myRole != "owner") throw TeamException(TeamError.FORBIDDEN)
             val path = "teams/$sessionTeamId/jobs/${input.id}"
             val existingState = readJob(input.id)
             val existing = existingState.doc
             val existingJob = existingState.pair?.first
-            if (existing != null &&
-                myRole != "owner" &&
-                existing.str("createdBy") != userId
-            ) {
-                throw TeamException(TeamError.FORBIDDEN)
-            }
             if (existingJob != null && existingState.pair != null && existingJob.updatedAt >= input.updatedAt) {
                 finalJobs[input.id] = existingJob
                 continue

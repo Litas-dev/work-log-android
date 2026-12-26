@@ -161,14 +161,11 @@ class InMemoryTeamBackend(session: TeamSession? = null) : TeamBackend {
         val finalJobs = linkedMapOf<String, TeamJobDto>()
         val finalEntries = linkedMapOf<String, TeamEntryDto>()
 
+        // Only the owner creates and edits team jobs (same as the Firestore rules).
+        if (jobs.isNotEmpty() && me.role != "owner") throw TeamException(TeamError.FORBIDDEN)
         for (input in jobs) {
             validateJob(input)
-            // Only the owner creates and edits team jobs (same as the Firestore rules).
-            if (me.role != "owner") throw TeamException(TeamError.FORBIDDEN)
             val existing = team.jobs[input.id]
-            if (existing != null && me.role != "owner" && existing.createdBy != userId) {
-                throw TeamException(TeamError.FORBIDDEN)
-            }
             if (existing != null && existing.updatedAt >= input.updatedAt) {
                 finalJobs[input.id] = existing
                 continue

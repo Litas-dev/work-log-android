@@ -220,8 +220,11 @@ describe('team creation and invite code privacy', () => {
     await assertFails(
       setDoc(doc(worker, 'teams', TEAM, 'members', WORKER), workerMember(WORKER, 'WRONG234', 'Ben')),
     )
-    // Member document without the memberCount change is still a valid member write, so test
-    // the reverse: memberCount + 1 alone is rejected.
+    // A member document without the memberCount change is rejected.
+    await assertFails(
+      setDoc(doc(worker, 'teams', TEAM, 'members', WORKER), workerMember(WORKER, CODE, 'Ben')),
+    )
+    // The memberCount + 1 alone is rejected.
     await assertFails(updateDoc(doc(worker, 'teams', TEAM), { memberCount: increment(1) }))
     // A member cannot be created for another user.
     await assertFails(
@@ -274,6 +277,8 @@ describe('memberCount changes', () => {
     // A member cannot change the count by a larger amount.
     await assertFails(updateDoc(doc(worker, 'teams', TEAM), { memberCount: 0 }))
 
+    // The own member document cannot be deleted without lowering the count in the same batch.
+    await assertFails(deleteDocSimple(worker, 'teams', TEAM, 'members', WORKER))
     // The member leaves: own member document deleted + count - 1 in the same batch.
     const leave = writeBatch(worker)
     leave.delete(doc(worker, 'teams', TEAM, 'members', WORKER))
@@ -289,6 +294,7 @@ describe('memberCount changes', () => {
 
     // The owner removes a member: delete the member document + count - 1.
     await seedMember(WORKER, 'Ben')
+    await assertFails(deleteDocSimple(owner, 'teams', TEAM, 'members', WORKER))
     const remove = writeBatch(owner)
     remove.delete(doc(owner, 'teams', TEAM, 'members', WORKER))
     remove.update(doc(owner, 'teams', TEAM), { memberCount: increment(-1) })
@@ -297,6 +303,15 @@ describe('memberCount changes', () => {
     // A member cannot delete another member.
     await seedMember(WORKER, 'Ben')
     await assertFails(deleteDocSimple(worker, 'teams', TEAM, 'members', OWNER))
+  })
+
+  it('an existing member cannot raise the count', async () => {
+    await seedTeam()
+    await seedMember(WORKER, 'Ben')
+    const worker = db(WORKER)
+    // The member already has a member document with a valid inviteCode field.
+    await assertFails(updateDoc(doc(worker, 'teams', TEAM), { memberCount: increment(1) }))
+    await assertFails(updateDoc(doc(worker, 'teams', TEAM), { memberCount: 3 }))
   })
 
   it('keeps the count at one or more', async () => {
@@ -351,6 +366,9 @@ describe('invite code rotation', () => {
     // An owner cannot create a code for a team they do not own.
     await seedTeam()
     await assertFails(setDoc(doc(db(OWNER), 'inviteCodes', NEW_CODE), { teamId: 'other-team', ownerUid: OWNER }))
+
+    // The private copy cannot point to a code that does not exist for this team.
+    await assertFails(setDoc(doc(owner, 'teams', TEAM, 'private', 'invite'), { code: 'UNKNOWN9' }))
 
     // Owner rotates: new code, private copy, delete the old code.
     await assertSucceeds(setDoc(doc(owner, 'inviteCodes', NEW_CODE), { teamId: TEAM, ownerUid: OWNER }))
@@ -539,10 +557,18 @@ describe('migration of a 1.3.0 team document', () => {
     await assertSucceeds(getDoc(doc(worker, 'teams', TEAM)))
     await assertFails(getDoc(doc(worker, 'teams', TEAM, 'private', 'invite')))
 
-    // Owner migration: create private/invite and remove the legacy field in one commit.
+    // Owner migration: create private/invite and rewrite the team without the legacy field
+    // in one commit (same write as FirebaseTeamApi.ownerInviteCode: the kept fields keep
+    // their values, so only inviteCode is affected).
     const migrate = writeBatch(owner)
     migrate.set(doc(owner, 'teams', TEAM, 'private', 'invite'), { code: CODE })
-    migrate.update(doc(owner, 'teams', TEAM), { inviteCode: deleteField() })
+    migrate.set(doc(owner, 'teams', TEAM), {
+      name: 'Team',
+      ownerUid: OWNER,
+      seq: 0,
+      memberCount: 2,
+      createdAt: 1,
+    })
     await assertSucceeds(migrate.commit())
 
     await testEnv.withSecurityRulesDisabled(async (context) => {
@@ -557,6 +583,9 @@ describe('migration of a 1.3.0 team document', () => {
     // Members still cannot remove fields or add the legacy shape.
     await assertFails(updateDoc(doc(worker, 'teams', TEAM), { inviteCode: deleteField() }))
     await assertFails(updateDoc(doc(worker, 'teams', TEAM), { inviteCode: CODE }))
+    // Other private documents stay closed even to the owner.
+    await assertFails(getDoc(doc(owner, 'teams', TEAM, 'private', 'other')))
+    await assertFails(setDoc(doc(owner, 'teams', TEAM, 'private', 'other'), { code: CODE }))
     // The legacy member document (no jobsRev) can still be updated by the owner.
     await assertSucceeds(updateDoc(doc(owner, 'teams', TEAM, 'members', WORKER), { jobsRev: increment(1) }))
   })

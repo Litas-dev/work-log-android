@@ -12,7 +12,7 @@ No database schema change (Room schema v4). No release yet.
 - The invite code moved from the team document to the owner-only `teams/{teamId}/private/invite` document. Members can no longer read it, so a removed member cannot read the current code. Joining resolves `inviteCodes/{code}` only; invite codes cannot be listed. Teams created by 1.3.0 are migrated by the owner on the first refresh or rotation.
 - `memberCount` can go up only in the same commit that adds the joining member with a valid code. It can go down only when a member leaves (own member document deleted in the same commit) or when the owner removes a member. Non-members can no longer change it.
 - Team screen: the invite card and the job buttons (add, edit, delete) are shown to the owner only. A worker keeps Add work / edit own work and Leave team. The repository also blocks job writes from a worker before it reaches the server.
-- New Firestore emulator rules tests in `firebase/rules-test` (12 tests: owner, worker, removed member, outsider, migration of a 1.3.0 team). The in-memory test backend follows the same rules.
+- New Firestore emulator rules tests in `firebase/rules-test` (13 tests: owner, worker, removed member, outsider, migration of a 1.3.0 team). The in-memory test backend follows the same rules.
 
 ## v1.3.0 - 2026-12-26 (pre-release)
 
