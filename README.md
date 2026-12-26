@@ -5,17 +5,17 @@ Offline-first Android app for self-employed workers, independent contractors, tr
 **Repository:** https://github.com/Litas-dev/work-log-android  
 **Latest release:** https://github.com/Litas-dev/work-log-android/releases/latest
 
-Version 1.2.1 · Android 8.0+ (API 26) · English, Lithuanian and Russian
+Version 1.2.2 · Android 8.0+ (API 26) · English, Lithuanian and Russian
 
-> **Release status: pre-release, not acceptance-ready.** v1.2.1 is the current pre-release: full Russian language, a language dropdown in setup, Settings and invoices, and editing an invoice before it is sent, on top of the repeating jobs, one invoice for several jobs, week planner, richer client page, optional VAT, mileage, job photos and app lock of v1.2.0. The release workflow runs all automated tests before it publishes the signed APK, but real-device acceptance checks are still pending. See [TESTING.md](TESTING.md) and [CHANGELOG.md](CHANGELOG.md).
+> **Release status: pre-release, not acceptance-ready.** v1.2.2 is the current pre-release: it fixes dropdown menus that opened too low (below the helper text), on top of the full Russian language, language dropdowns and invoice editing of v1.2.1, and the repeating jobs, one invoice for several jobs, week planner, richer client page, optional VAT, mileage, job photos and app lock of v1.2.0. The release workflow runs all automated tests before it publishes the signed APK, but real-device acceptance checks are still pending. See [TESTING.md](TESTING.md) and [CHANGELOG.md](CHANGELOG.md).
 
 ---
 
 ## Download and install (users)
 
-1. Open [Releases](https://github.com/Litas-dev/work-log-android/releases) on your Android phone. The current v1.2.1 item is a pre-release; do not treat it as the accepted production build.
-2. Download `work-log-1.2.1.apk` (testers/pre-release only).
-3. Optionally verify the file against the `SHA-256` value in the release notes or the `work-log-1.2.1.apk.sha256` asset.
+1. Open [Releases](https://github.com/Litas-dev/work-log-android/releases) on your Android phone. The current v1.2.2 item is a pre-release; do not treat it as the accepted production build.
+2. Download `work-log-1.2.2.apk` (testers/pre-release only).
+3. Optionally verify the file against the `SHA-256` value in the release notes or the `work-log-1.2.2.apk.sha256` asset.
 4. Open the downloaded APK. Android will ask you to allow installing apps from your browser or file manager the first time. Allow it for that app, then confirm the installation.
 5. Open **Work Log**, choose **English** or **Lietuvių**, and start adding clients and jobs.
 
@@ -326,8 +326,8 @@ Top-level structure:
 ```json
 {
   "formatVersion": 2,
-  "appVersion": "1.2.1",
-  "appVersionCode": 10,
+  "appVersion": "1.2.2",
+  "appVersionCode": 11,
   "databaseSchemaVersion": 4,
   "createdAt": "2026-12-26T11:45:00Z",
   "counts": { "clients": 1, "workers": 2, "jobs": 1, "jobWorkers": 2, "payments": 1, "invoices": 1, "invoiceItems": 2, "jobSeries": 0 },

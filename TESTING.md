@@ -1,8 +1,15 @@
 # Testing and release status
 
-## Current status: v1.2.1 is a pre-release and NOT acceptance-ready
+## Current status: v1.2.2 is a pre-release and NOT acceptance-ready
 
-v1.2.1 (versionCode 10) adds the Russian language, a language dropdown during setup, in Settings and in invoices, and invoice editing before sending. It includes all v1.2.0 changes: repeating jobs, one invoice for several unpaid jobs, a Monday-to-Sunday week planner, a richer client page, optional VAT, mileage, before/after job photos and an app lock. There is no database schema change (Room schema v4); backups use format version 2 and format version 1 backups still restore. The automated tests pass, but real-device acceptance checks are still pending, so v1.2.1 is a pre-release and not the accepted production build.
+v1.2.2 (versionCode 11) fixes dropdown menus so they open directly under their field instead of below the helper text. There is no database schema or backup change (Room schema v4, backup format v2). It includes all v1.2.1 changes (Russian language, language dropdowns in setup, Settings and invoices, and invoice editing before sending) and all v1.2.0 changes. The automated tests pass, but real-device acceptance checks are still pending, so v1.2.2 is a pre-release and not the accepted production build.
+
+### v1.2.2 source checks
+
+- **99 JVM/Robolectric unit tests: pass** (`:app:testDebugUnitTest`).
+- **2 Node.js server tests: pass** (`node --test server/test/server.test.mjs`).
+- **Instrumented tests compile clean** (`:app:compileDebugAndroidTestKotlin`, 11 tests). They run on an Android emulator in the tag-driven release workflow.
+- **Not verified for v1.2.2:** the dropdown position on a physical phone (the menu now anchors to the field box, not to the field plus helper text), a physical phone in general, the Russian layout on a small screen, the invoice edit flow on a real device, a real HTTPS team server, two phones in one team, real camera and gallery apps, the real fingerprint/PIN prompt and release-build team sync.
 
 ### v1.2.1 source checks
 
@@ -230,3 +237,8 @@ These items still need a real Android phone (ideally API 26/29/34+) and are the 
 2. **Onboarding language dropdown:** fresh install shows a language dropdown and a Continue button; pick each language and confirm the onboarding text follows, then continue.
 3. **Edit invoice:** create an invoice for a completed job (draft or ready), tap Edit invoice and change the date, due date, amount, language, notes and payment instructions; save and confirm the invoice detail, preview, PDF and the job's billed amount show the new values. Edit a combined invoice and confirm the amount is read-only while dates, language, notes and instructions can change. Record a payment, edit again and confirm payments and the balance stay. Mark the invoice sent and confirm the Edit button is gone and a note explains that sent invoices cannot be edited.
 4. **Upgrade:** install 1.2.0, add data, then install 1.2.1 over it; confirm all data stays.
+
+### v1.2.2 additions
+
+1. **Dropdown position:** in Settings → Language, open the dropdown and confirm the menu starts directly under the field border, not under the helper text. Check the same on onboarding, invoice language, currency, date format, client, colleague, job, status, repeat and payment dropdowns, in light and dark mode and in all three languages.
+2. **Upgrade:** install 1.2.1, add data, then install 1.2.2 over it; confirm all data stays.
