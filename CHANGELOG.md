@@ -2,6 +2,25 @@
 
 All notable changes to Work Log are recorded here. Versions follow semantic versioning and GitHub release tags use the `vX.Y.Z` format.
 
+## Unreleased — staff app, Phase 2: assigned jobs and worker mode
+
+Room schema v5 (new columns on `team_jobs`). Backup format v2 is unchanged; old backups still restore. No release yet.
+
+### Added
+
+- Team jobs have assigned workers, start and end time (HH:MM), contact name and phone, amount to collect (integer minor units + currency) and a status: planned, started, done, cancelled. The owner edits all fields; the job editor warns when an assigned worker already has another job at the same time.
+- Worker team mode: when the signed-in member is a worker (`role = member`), the app shows Today (next job with Directions, Call, Start, Finish), Calendar (day and week), My payments (own hours and expenses per job), and Settings (reminder time, language, theme, Leave team). The owner keeps the full app and gets a Team tab with a team calendar.
+- Worker sync pulls only jobs assigned to that worker (`assignedUids array-contains uid`) and replaces the worker's job list, so an unassigned job leaves the phone. Start and Finish save offline and reach the owner at the next sync.
+- Job alerts: a local reminder before a job (15, 30 or 60 minutes before the start time) and notifications for new, changed and cancelled jobs. They run from foreground sync and background sync (`TeamSyncWorker`). No push service: alerts depend on the phone's background work and can be delayed.
+- Room v4→v5 migration adds the new `team_jobs` columns with safe defaults. Existing team jobs and private data are kept.
+- New text in English, Lithuanian and Russian.
+
+### Changed
+
+- Firestore rules: a worker reads a job only when it is assigned to them, and may change only `status`, `updatedAt` and `serverSeq`, with status moving forward only (planned → started → done). The owner edits all fields, including `cancelled`. Owner job writes bump `jobsRev` of newly assigned workers.
+- Firestore emulator rules tests: 14 tests, including assigned-job read/list, worker status transitions, worker field limits and owner-only job edits.
+- **Rules and app must be published together:** the Phase 2 rules require the new job fields, so an old app build (1.4.0 or older) cannot write team jobs after the new rules are published. The live Firebase project still has the older rules; they were not published.
+
 ## Unreleased — staff app, Phase 1: team roles and security
 
 No database schema change (Room schema v4). No release yet.

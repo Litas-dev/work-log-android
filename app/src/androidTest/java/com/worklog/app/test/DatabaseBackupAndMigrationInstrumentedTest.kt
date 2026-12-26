@@ -74,7 +74,7 @@ class DatabaseBackupAndMigrationInstrumentedTest {
         dbNames += name
         val db = Room.databaseBuilder(context, WorkLogDatabase::class.java, name)
             .allowMainThreadQueries()
-            .addMigrations(WorkLogDatabase.MIGRATION_1_2, WorkLogDatabase.MIGRATION_2_3, WorkLogDatabase.MIGRATION_3_4)
+            .addMigrations(WorkLogDatabase.MIGRATION_1_2, WorkLogDatabase.MIGRATION_2_3, WorkLogDatabase.MIGRATION_3_4, WorkLogDatabase.MIGRATION_4_5)
             .build()
         openDatabases += db
         return db
@@ -192,7 +192,7 @@ class DatabaseBackupAndMigrationInstrumentedTest {
     private fun newFileDatabaseAfterReopen(name: String): WorkLogDatabase {
         val db = Room.databaseBuilder(context, WorkLogDatabase::class.java, name)
             .allowMainThreadQueries()
-            .addMigrations(WorkLogDatabase.MIGRATION_1_2, WorkLogDatabase.MIGRATION_2_3, WorkLogDatabase.MIGRATION_3_4)
+            .addMigrations(WorkLogDatabase.MIGRATION_1_2, WorkLogDatabase.MIGRATION_2_3, WorkLogDatabase.MIGRATION_3_4, WorkLogDatabase.MIGRATION_4_5)
             .build()
         openDatabases += db
         return db
@@ -210,7 +210,7 @@ class DatabaseBackupAndMigrationInstrumentedTest {
         val json = backup.exportBackupJson("1.0.0", 1)
         val root = JSONObject(json)
         assertEquals(2, root.getInt("formatVersion"))
-        assertEquals(4, root.getInt("databaseSchemaVersion"))
+        assertEquals(5, root.getInt("databaseSchemaVersion"))
         assertEquals(1, root.getJSONArray("clients").length())
         assertEquals(1, root.getJSONArray("jobs").length())
         assertEquals(2, root.getJSONArray("jobWorkers").length())
@@ -438,7 +438,7 @@ class DatabaseBackupAndMigrationInstrumentedTest {
         val repo = WorkLogRepository(db)
         repo.initialize()
         val sqlite = db.openHelper.readableDatabase
-        assertEquals(4, sqlite.version)
+        assertEquals(5, sqlite.version)
 
         // Existing v1 rows survive the migration.
         val client = db.workLogDao().getClient(1)!!
@@ -488,5 +488,33 @@ class DatabaseBackupAndMigrationInstrumentedTest {
         assertFalse(repo.dao.getJob(newJob)!!.includeExpensesInSplit)
         assertEquals(4200L, repo.dao.getJob(newJob)!!.totalMinor)
         assertEquals(newClient, db.workLogDao().getClient(newClient)!!.id)
+
+        // The v5 team job table takes the Phase 2 fields (assignment, time, contact, amount, status).
+        db.workLogDao().upsertTeamJobs(
+            listOf(
+                com.worklog.app.data.database.TeamJobEntity(
+                    id = "migrated-job",
+                    teamId = "team-1",
+                    title = "Phase 2 job",
+                    createdBy = "owner-1",
+                    createdByName = "Anna",
+                    workDate = day2,
+                    updatedAt = now,
+                    assignedUids = "worker-1",
+                    startMinute = 540,
+                    endMinute = 600,
+                    contactName = "Jane",
+                    contactPhone = "123",
+                    amountToCollectMinor = 500L,
+                    status = "planned",
+                ),
+            ),
+        )
+        val migratedJob = db.workLogDao().getTeamJob("migrated-job", "team-1")!!
+        assertEquals("worker-1", migratedJob.assignedUids)
+        assertEquals(540, migratedJob.startMinute)
+        assertEquals(600, migratedJob.endMinute)
+        assertEquals(500L, migratedJob.amountToCollectMinor)
+        assertEquals("planned", migratedJob.status)
     }
 }

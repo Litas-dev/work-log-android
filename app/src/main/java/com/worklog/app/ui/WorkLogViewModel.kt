@@ -45,9 +45,12 @@ import com.worklog.app.domain.usecase.BuildEarningsReportUseCase
 import com.worklog.app.domain.usecase.NextStep
 import com.worklog.app.domain.usecase.NextSteps
 import com.worklog.app.notifications.InvoiceReminderScheduler
+import com.worklog.app.notifications.TeamAlertPrefs
+import com.worklog.app.notifications.TeamJobAlerts
 import com.worklog.app.team.TeamError
 import com.worklog.app.team.TeamException
 import com.worklog.app.team.TeamJobItem
+import com.worklog.app.team.TeamJobStatus
 import com.worklog.app.team.TeamMemberDto
 import com.worklog.app.team.TeamSession
 import com.worklog.app.team.TeamSyncScheduler
@@ -372,6 +375,18 @@ class WorkLogViewModel(application: Application) : AndroidViewModel(application)
             val result = teamRepo.sync()
             _teamMembers.value = result.members
             _teamSyncError.value = null
+            val session = teamRepo.session.first()
+            if (session != null) {
+                val prefs = preferences.value
+                TeamJobAlerts.afterSync(
+                    context = app,
+                    session = session,
+                    result = result,
+                    jobs = container.database.workLogDao().getAllTeamJobs(session.teamId),
+                    languageTag = prefs?.languageTag ?: AppLanguage.ENGLISH.tag,
+                    hideDetails = prefs?.appLock ?: false,
+                )
+            }
         } catch (error: TeamException) {
             _teamSyncError.value = error.error
             if (error.error == TeamError.UNAUTHORIZED) _teamMembers.value = emptyList()
@@ -421,11 +436,37 @@ class WorkLogViewModel(application: Application) : AndroidViewModel(application)
         address: String,
         workDate: Long,
         currency: String,
+        assignedUids: List<String> = emptyList(),
+        startMinute: Int = -1,
+        endMinute: Int = -1,
+        contactName: String = "",
+        contactPhone: String = "",
+        amountToCollectMinor: Long = 0,
+        status: String = TeamJobStatus.PLANNED,
     ): Result<String> = teamResult {
-        val id = teamRepo.saveJob(jobId, title, description, address, workDate, currency)
+        val id = teamRepo.saveJob(
+            jobId, title, description, address, workDate, currency,
+            assignedUids, startMinute, endMinute, contactName, contactPhone, amountToCollectMinor, status,
+        )
         viewModelScope.launch { syncTeamInternal() }
         id
     }
+
+    /** Worker starts an assigned job (offline first; syncs at once when possible). */
+    suspend fun startTeamJob(jobId: String): Result<Unit> = teamResult {
+        teamRepo.startJob(jobId)
+        viewModelScope.launch { syncTeamInternal() }
+    }
+
+    /** Worker finishes an assigned job (offline first; syncs at once when possible). */
+    suspend fun finishTeamJob(jobId: String): Result<Unit> = teamResult {
+        teamRepo.finishJob(jobId)
+        viewModelScope.launch { syncTeamInternal() }
+    }
+
+    fun teamReminderMinutes(): Int = TeamAlertPrefs.reminderMinutes(app)
+
+    fun setTeamReminderMinutes(minutes: Int) = TeamAlertPrefs.setReminderMinutes(app, minutes)
 
     suspend fun deleteTeamJob(jobId: String): Result<Unit> = teamResult {
         teamRepo.deleteJob(jobId)

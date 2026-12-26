@@ -338,7 +338,13 @@ class FirebaseTeamApi(
 
         repeat(MAX_CONFLICT_RETRIES) { attempt ->
             try {
-                return syncOnce(sessionTeamId, userId, myRole, myName, since, jobs, entries)
+                // Workers push only their own status changes and entries, and pull only the
+                // jobs assigned to them. The owner pushes and pulls all jobs.
+                return if (myRole == "owner") {
+                    syncOnce(sessionTeamId, userId, myRole, myName, since, jobs, entries)
+                } else {
+                    syncWorker(sessionTeamId, userId, myName, since, jobs, entries)
+                }
             } catch (conflict: RetryConflict) {
                 if (attempt == MAX_CONFLICT_RETRIES - 1) throw TeamException(TeamError.SERVER)
             }
@@ -411,6 +417,14 @@ class FirebaseTeamApi(
             }
             jobCache[input.id] = JobState(null, stored to seq)
             finalJobs[input.id] = stored
+            // A new assignment bumps the worker's job revision so their next sync refreshes.
+            val oldAssigned = existingJob?.assignedUids ?: emptyList()
+            val addedUids = stored.assignedUids.filter { it != userId && it !in oldAssigned }
+            for (uid in addedUids) {
+                if (getDoc("teams/$sessionTeamId/members/$uid", allowMissing = true) != null) {
+                    writes += writeIncrement("teams/$sessionTeamId/members/$uid", "jobsRev", 1)
+                }
+            }
         }
 
         for (input in entries) {
@@ -491,6 +505,117 @@ class FirebaseTeamApi(
         )
     }
 
+    /**
+     * Worker sync: push entries and own job status changes (Start / Finish), then pull the
+     * complete list of jobs assigned to this worker and the entries changed since [since].
+     */
+    private fun syncWorker(
+        sessionTeamId: String,
+        userId: String,
+        myName: String,
+        since: Long,
+        jobs: List<TeamJobDto>,
+        entries: List<TeamEntryDto>,
+    ): SyncResponse {
+        val team = getDoc("teams/$sessionTeamId", allowMissing = true)
+            ?: throw TeamException(TeamError.UNAUTHORIZED)
+        var seq = team.long("seq")
+        val writes = mutableListOf<JSONObject>()
+        val finalEntries = linkedMapOf<String, TeamEntryDto>()
+
+        // Start / Finish: only the status may change on a job assigned to this worker.
+        for (input in jobs) {
+            validateJob(input)
+            val path = "teams/$sessionTeamId/jobs/${input.id}"
+            // A worker cannot create a job; a missing job is refused like the rules do.
+            val existing = getDoc(path, allowMissing = true) ?: throw TeamException(TeamError.FORBIDDEN)
+            val old = jobFromDoc(existing).first
+            if (userId !in old.assignedUids) throw TeamException(TeamError.FORBIDDEN)
+            if (input.updatedAt <= old.updatedAt) continue
+            if (!allowedWorkerStatusChange(old.status, input.status)) {
+                throw TeamException(TeamError.FORBIDDEN)
+            }
+            seq += 1
+            val stored = old.copy(status = input.status, updatedAt = input.updatedAt)
+            val fields = jobFields(stored, seq)
+            writes += writeUpdate(
+                path,
+                fields,
+                fields.keys().asSequence().toList(),
+                updateTime = existing.updateTime,
+            )
+        }
+
+        // Work entries use the same rules as the owner path.
+        for (input in entries) {
+            validateEntry(input)
+            val path = "teams/$sessionTeamId/entries/${input.id}"
+            val existing = getDoc(path, allowMissing = true)
+            if (existing != null && existing.str("memberId") != userId) {
+                throw TeamException(TeamError.FORBIDDEN)
+            }
+            if (existing != null && existing.str("jobId") != input.jobId) {
+                throw TeamException(TeamError.INVALID_INPUT)
+            }
+            val jobDoc = getDoc("teams/$sessionTeamId/jobs/${input.jobId}", allowMissing = true)
+            if (existing == null && jobDoc == null) throw TeamException(TeamError.NOT_FOUND)
+            val jobDeleted = jobDoc?.bool("deleted") ?: false
+            val existingEntry = existing?.let { entryFromDoc(it).first }
+            if (existingEntry != null && existingEntry.updatedAt >= input.updatedAt) {
+                finalEntries[input.id] = existingEntry
+                continue
+            }
+            seq += 1
+            val deleted = input.deleted || (existing == null && jobDeleted)
+            val stored = input.copy(
+                memberId = existing?.str("memberId")?.ifBlank { null } ?: userId,
+                memberName = existing?.str("memberName")?.ifBlank { null } ?: myName,
+                note = input.note.trim(),
+                deleted = deleted,
+            )
+            val fields = entryFields(stored, seq)
+            val keys = fields.keys().asSequence().toList()
+            writes += if (existing == null) {
+                writeUpdate(path, fields, keys, mustNotExist = true)
+            } else {
+                writeUpdate(path, fields, keys, updateTime = existing.updateTime)
+            }
+            finalEntries[input.id] = stored
+        }
+
+        if (writes.isNotEmpty()) {
+            writes += writeUpdate(
+                "teams/$sessionTeamId",
+                fields("seq" to seq),
+                listOf("seq"),
+                updateTime = team.updateTime,
+            )
+        }
+        commit(writes)
+
+        // Assigned jobs: a full list, so an unassigned job disappears from this phone.
+        val assigned = queryAssignedJobs(sessionTeamId, userId)
+        val pulledEntries = queryServerSeqGt(sessionTeamId, "entries", since).associate { doc ->
+            val (entry, _) = entryFromDoc(doc)
+            entry.id to entry
+        }
+        val mergedEntries = LinkedHashMap<String, TeamEntryDto>().apply {
+            putAll(pulledEntries)
+            putAll(finalEntries)
+        }
+        return SyncResponse(
+            seq = seq,
+            jobs = assigned,
+            entries = mergedEntries.values.toList(),
+            members = listMembers(sessionTeamId),
+            jobsFullReplace = true,
+        )
+    }
+
+    private fun allowedWorkerStatusChange(from: String, to: String): Boolean =
+        (from == TeamJobStatus.PLANNED && (to == TeamJobStatus.STARTED || to == TeamJobStatus.DONE)) ||
+            (from == TeamJobStatus.STARTED && to == TeamJobStatus.DONE)
+
     // ------------------------------------------------------------------
     // Validation
     // ------------------------------------------------------------------
@@ -504,6 +629,23 @@ class FirebaseTeamApi(
         if (job.workDate < 0 || job.workDate > 3_000_000) throw TeamException(TeamError.INVALID_INPUT)
         if (job.currency !in CURRENCIES) throw TeamException(TeamError.INVALID_INPUT)
         if (job.updatedAt < 0) throw TeamException(TeamError.INVALID_INPUT)
+        if (job.startMinute < -1 || job.startMinute > 1440 || job.endMinute < -1 || job.endMinute > 1440) {
+            throw TeamException(TeamError.INVALID_INPUT)
+        }
+        if (job.startMinute >= 0 && job.endMinute >= 0 && job.endMinute < job.startMinute) {
+            throw TeamException(TeamError.INVALID_INPUT)
+        }
+        if (job.contactName.length > 80 || job.contactPhone.length > 40) {
+            throw TeamException(TeamError.INVALID_INPUT)
+        }
+        if (job.assignedUids.size > 50 || job.assignedUids.any { it.isBlank() || it.length > 128 }) {
+            throw TeamException(TeamError.INVALID_INPUT)
+        }
+        if (job.assignedUids.distinct().size != job.assignedUids.size) throw TeamException(TeamError.INVALID_INPUT)
+        if (job.amountToCollectMinor < 0 || job.amountToCollectMinor > MAX_AMOUNT_MINOR) {
+            throw TeamException(TeamError.INVALID_INPUT)
+        }
+        if (job.status !in TeamJobStatus.ALL) throw TeamException(TeamError.INVALID_INPUT)
     }
 
     private fun validateEntry(entry: TeamEntryDto) {
@@ -570,6 +712,43 @@ class FirebaseTeamApi(
             }
             pageToken = page.optString("nextPageToken").takeIf { it.isNotBlank() }
             if (pageToken == null) break
+        }
+        return out
+    }
+
+    /** Jobs assigned to this worker. The query matches the rules (array-contains uid). */
+    private fun queryAssignedJobs(sessionTeamId: String, uid: String): List<TeamJobDto> {
+        val out = mutableListOf<TeamJobDto>()
+        var offset = 0
+        val pageSize = 300
+        var guard = 0
+        while (guard++ < 30) {
+            val structured = JSONObject()
+                .put("from", JSONArray().put(JSONObject().put("collectionId", "jobs")))
+                .put(
+                    "where",
+                    JSONObject().put(
+                        "fieldFilter",
+                        JSONObject()
+                            .put("field", JSONObject().put("fieldPath", "assignedUids"))
+                            .put("op", "ARRAY_CONTAINS")
+                            .put("value", JSONObject().put("stringValue", uid)),
+                    ),
+                )
+                .put("limit", pageSize)
+                .put("offset", offset)
+            val body = JSONObject().put("structuredQuery", structured)
+            val response = firestoreRawArray("POST", "/teams/$sessionTeamId:runQuery", body)
+            var count = 0
+            for (index in 0 until response.length()) {
+                val item = response.optJSONObject(index) ?: continue
+                val doc = item.optJSONObject("document") ?: continue
+                val parsed = FirestoreDoc(doc)
+                out += jobFromDoc(parsed).first
+                count += 1
+            }
+            if (count < pageSize) break
+            offset += pageSize
         }
         return out
     }
@@ -825,6 +1004,13 @@ class FirebaseTeamApi(
         "createdByName" to job.createdByName,
         "updatedAt" to job.updatedAt,
         "deleted" to job.deleted,
+        "assignedUids" to job.assignedUids,
+        "startMinute" to job.startMinute,
+        "endMinute" to job.endMinute,
+        "contactName" to job.contactName.trim(),
+        "contactPhone" to job.contactPhone.trim(),
+        "amountToCollectMinor" to job.amountToCollectMinor,
+        "status" to job.status,
         "serverSeq" to serverSeq,
     )
 
@@ -853,6 +1039,13 @@ class FirebaseTeamApi(
         createdByName = doc.str("createdByName"),
         updatedAt = doc.long("updatedAt"),
         deleted = doc.bool("deleted"),
+        assignedUids = doc.strList("assignedUids"),
+        startMinute = doc.intOr("startMinute", -1),
+        endMinute = doc.intOr("endMinute", -1),
+        contactName = doc.str("contactName"),
+        contactPhone = doc.str("contactPhone"),
+        amountToCollectMinor = doc.long("amountToCollectMinor"),
+        status = doc.str("status").ifBlank { TeamJobStatus.PLANNED },
     ) to doc.long("serverSeq")
 
     private fun entryFromDoc(doc: FirestoreDoc): Pair<TeamEntryDto, Long> = TeamEntryDto(
@@ -879,6 +1072,13 @@ class FirebaseTeamApi(
                     is Boolean -> JSONObject().put("booleanValue", value)
                     is Int -> JSONObject().put("integerValue", value.toString())
                     is Long -> JSONObject().put("integerValue", value.toString())
+                    is List<*> -> JSONObject().put(
+                        "arrayValue",
+                        JSONObject().put(
+                            "values",
+                            JSONArray().also { array -> value.forEach { item -> array.put(JSONObject().put("stringValue", item.toString())) } },
+                        ),
+                    )
                     else -> JSONObject().put("stringValue", value.toString())
                 },
             )
@@ -936,6 +1136,20 @@ class FirebaseTeamApi(
             fields.optJSONObject(key)?.optString("integerValue")?.toLongOrNull() ?: 0L
 
         fun bool(key: String): Boolean = fields.optJSONObject(key)?.optBoolean("booleanValue") ?: false
+
+        fun intOr(key: String, fallback: Int): Int =
+            fields.optJSONObject(key)?.optString("integerValue")?.toIntOrNull() ?: fallback
+
+        fun strList(key: String): List<String> {
+            val values = fields.optJSONObject(key)?.optJSONObject("arrayValue")?.optJSONArray("values") ?: return emptyList()
+            val out = mutableListOf<String>()
+            for (index in 0 until values.length()) {
+                val item = values.optJSONObject(index) ?: continue
+                val text = item.optString("stringValue")
+                if (text.isNotBlank()) out += text
+            }
+            return out
+        }
     }
 
     /** A job read from Firestore, or the state written by this sync when the job is new. */
@@ -956,6 +1170,7 @@ class FirebaseTeamApi(
         const val DEFAULT_PROJECT_ID = "kostas-coding-ai"
         const val DEFAULT_API_KEY = "AIzaSyDy2gLpY1OwOeGO4iaE7kpTJ-xf2PPdu9I"
         const val MAX_TEAM_MEMBERS = 50L
+        const val MAX_AMOUNT_MINOR = 100_000_000_000L
         private const val MAX_CONFLICT_RETRIES = 4
         private const val INVITE_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"
         private val CURRENCIES = setOf("GBP", "EUR", "NOK")

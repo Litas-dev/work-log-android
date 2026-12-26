@@ -302,6 +302,18 @@ data class TeamJobEntity(
     val updatedAt: Long,
     val deleted: Boolean = false,
     val dirty: Boolean = false,
+    /** Comma-separated member IDs of the workers assigned to this job. */
+    @ColumnInfo(defaultValue = "") val assignedUids: String = "",
+    /** Local start and end time, minutes from midnight (0..1440); -1 means not set. */
+    @ColumnInfo(defaultValue = "-1") val startMinute: Int = -1,
+    @ColumnInfo(defaultValue = "-1") val endMinute: Int = -1,
+    @ColumnInfo(defaultValue = "") val contactName: String = "",
+    @ColumnInfo(defaultValue = "") val contactPhone: String = "",
+    @ColumnInfo(defaultValue = "0") val amountToCollectMinor: Long = 0,
+    /** planned, started, done or cancelled. */
+    @ColumnInfo(defaultValue = "'planned'") val status: String = "planned",
+    /** Last server sequence seen for this job (0 when never synced). */
+    @ColumnInfo(defaultValue = "0") val serverSeq: Long = 0,
 )
 
 @Entity(

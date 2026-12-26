@@ -66,9 +66,11 @@ service cloud.firestore {
 
     function validJob(d) {
       return d.keys().hasAll(['id', 'title', 'description', 'address', 'workDate', 'currency',
-            'createdBy', 'createdByName', 'updatedAt', 'deleted', 'serverSeq'])
+            'createdBy', 'createdByName', 'updatedAt', 'deleted', 'serverSeq', 'assignedUids',
+            'startMinute', 'endMinute', 'contactName', 'contactPhone', 'amountToCollectMinor', 'status'])
         && d.keys().hasOnly(['id', 'title', 'description', 'address', 'workDate', 'currency',
-            'createdBy', 'createdByName', 'updatedAt', 'deleted', 'serverSeq'])
+            'createdBy', 'createdByName', 'updatedAt', 'deleted', 'serverSeq', 'assignedUids',
+            'startMinute', 'endMinute', 'contactName', 'contactPhone', 'amountToCollectMinor', 'status'])
         && d.id is string && d.id.size() > 0 && d.id.size() <= 100
         && d.title is string && d.title.size() > 0 && d.title.size() <= 200
         && d.description is string && d.description.size() <= 4000
@@ -79,7 +81,21 @@ service cloud.firestore {
         && d.createdByName is string && d.createdByName.size() <= 80
         && d.updatedAt is int && d.updatedAt >= 0
         && d.deleted is bool
-        && d.serverSeq is int && d.serverSeq > 0;
+        && d.serverSeq is int && d.serverSeq > 0
+        && d.assignedUids is list && d.assignedUids.size() <= 50
+        && d.startMinute is int && d.startMinute >= -1 && d.startMinute <= 1440
+        && d.endMinute is int && d.endMinute >= -1 && d.endMinute <= 1440
+        && (d.startMinute < 0 || d.endMinute < 0 || d.endMinute >= d.startMinute)
+        && d.contactName is string && d.contactName.size() <= 80
+        && d.contactPhone is string && d.contactPhone.size() <= 40
+        && d.amountToCollectMinor is int && d.amountToCollectMinor >= 0 && d.amountToCollectMinor <= 100000000000
+        && d.status in ['planned', 'started', 'done', 'cancelled'];
+    }
+
+    // A worker may only move a status forward: planned -> started -> done.
+    function workerStatusChange(from, to) {
+      return (from == 'planned' && to in ['started', 'done'])
+        || (from == 'started' && to == 'done');
     }
 
     function validEntry(d) {
@@ -245,20 +261,33 @@ service cloud.firestore {
     // ------------------------------------------------------------------
 
     match /teams/{teamId}/jobs/{jobId} {
-      allow read: if isMember(teamId) || isOwner(teamId);
+      // The owner reads every team job. A worker reads only jobs assigned to them (the app
+      // queries with `assignedUids array-contains uid`).
+      allow read: if isOwner(teamId)
+        || (isMember(teamId) && request.auth.uid in resource.data.assignedUids);
 
       allow create: if isOwner(teamId)
         && request.resource.data.id == jobId
         && request.resource.data.createdBy == request.auth.uid
         && validJob(request.resource.data);
 
-      allow update: if isOwner(teamId)
-        && validJob(request.resource.data)
-        && request.resource.data.id == resource.data.id
-        && request.resource.data.createdBy == resource.data.createdBy
-        && request.resource.data.createdByName == resource.data.createdByName
-        && request.resource.data.updatedAt > resource.data.updatedAt
-        && request.resource.data.serverSeq > resource.data.serverSeq;
+      allow update: if
+        // The owner edits every field of the job.
+        (isOwner(teamId)
+          && validJob(request.resource.data)
+          && request.resource.data.id == resource.data.id
+          && request.resource.data.createdBy == resource.data.createdBy
+          && request.resource.data.createdByName == resource.data.createdByName
+          && request.resource.data.updatedAt > resource.data.updatedAt
+          && request.resource.data.serverSeq > resource.data.serverSeq)
+        // An assigned worker changes only the status (Start / Finish) and the counters.
+        || (isMember(teamId)
+          && request.auth.uid in resource.data.assignedUids
+          && request.auth.uid in request.resource.data.assignedUids
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'updatedAt', 'serverSeq'])
+          && workerStatusChange(resource.data.status, request.resource.data.status)
+          && request.resource.data.updatedAt > resource.data.updatedAt
+          && request.resource.data.serverSeq > resource.data.serverSeq);
 
       allow delete: if false;
     }

@@ -181,8 +181,9 @@ class TeamRepository(
             if (error.error == TeamError.UNAUTHORIZED) runCatching { forgetTeamLocked() }
             throw error
         }
+        val beforeJobs = dao.getAllTeamJobs(current.teamId).associateBy { it.id }
         database.withTransaction {
-            val localJobs = dao.getAllTeamJobs(current.teamId).associateBy { it.id }
+            val localJobs = beforeJobs
             val jobsToSave = response.jobs.mapNotNull { remote ->
                 val local = localJobs[remote.id]
                 val sentAt = sentJobTimes[remote.id]
@@ -190,6 +191,27 @@ class TeamRepository(
                 else remote.toEntity(current.teamId, dirty = false)
             }
             if (jobsToSave.isNotEmpty()) dao.upsertTeamJobs(jobsToSave)
+
+            // A worker's job list is the complete set of assigned jobs: a job that is no longer
+            // in it was unassigned (or removed) and leaves this phone.
+            val removedJobIds = if (response.jobsFullReplace) {
+                val remoteIds = response.jobs.map { it.id }.toSet()
+                localJobs.keys.filter { it !in remoteIds }
+            } else {
+                emptyList()
+            }
+            for (jobId in removedJobIds) {
+                dao.deleteTeamJobRow(jobId, current.teamId)
+                for (entry in dao.getAllTeamEntries(current.teamId).filter { it.jobId == jobId }) {
+                    val sentAt = sentEntryTimes[entry.id]
+                    if (entry.dirty && sentAt == entry.updatedAt) {
+                        // An unsynced entry for a job the worker no longer has: send a tombstone.
+                        dao.upsertTeamEntries(listOf(entry.copy(deleted = true, dirty = true)))
+                    } else if (!entry.dirty) {
+                        dao.deleteTeamEntryRow(entry.id, current.teamId)
+                    }
+                }
+            }
 
             val localEntries = dao.getAllTeamEntries(current.teamId).associateBy { it.id }
             val entriesToSave = response.entries.mapNotNull { remote ->
@@ -200,6 +222,13 @@ class TeamRepository(
             }
             if (entriesToSave.isNotEmpty()) dao.upsertTeamEntries(entriesToSave)
         }
+        // What changed on the server, for job notifications.
+        val newJobs = response.jobs.filter { it.id !in beforeJobs && !it.deleted }
+        val cancelledJobs = response.jobs.filter { remote -> remote.deleted && beforeJobs[remote.id]?.deleted != true }
+        val changedJobs = response.jobs.filter { remote ->
+            val local = beforeJobs[remote.id]
+            !remote.deleted && local != null && !local.deleted && local.updatedAt != remote.updatedAt
+        }
         store.updateLastSeq(current.teamId, response.seq)
         // Firebase rotates the refresh token; keep the latest one.
         val freshToken = api.refreshToken
@@ -209,7 +238,12 @@ class TeamRepository(
                 store.save(latest.copy(token = freshToken))
             }
         }
-        TeamSyncResult(members = response.members)
+        return TeamSyncResult(
+            members = response.members,
+            newJobs = newJobs,
+            changedJobs = changedJobs,
+            cancelledJobs = cancelledJobs,
+        )
     }
 
     suspend fun saveJob(
@@ -219,16 +253,40 @@ class TeamRepository(
         address: String,
         workDate: Long,
         currency: String,
+        assignedUids: List<String> = emptyList(),
+        startMinute: Int = -1,
+        endMinute: Int = -1,
+        contactName: String = "",
+        contactPhone: String = "",
+        amountToCollectMinor: Long = 0,
+        status: String = TeamJobStatus.PLANNED,
     ): String {
         val current = requireSession()
         val cleanTitle = title.trim()
         val cleanDescription = description.trim()
         val cleanAddress = address.trim()
+        val cleanContact = contactName.trim()
+        val cleanPhone = contactPhone.trim()
         if (!current.isOwner) throw TeamException(TeamError.FORBIDDEN)
         if (cleanTitle.isEmpty() || cleanTitle.length > 200) throw TeamException(TeamError.INVALID_INPUT)
         if (cleanDescription.length > 4000 || cleanAddress.length > 500) throw TeamException(TeamError.INVALID_INPUT)
         if (workDate < 0 || workDate > 3_000_000) throw TeamException(TeamError.INVALID_INPUT)
         if (currency !in CURRENCIES) throw TeamException(TeamError.INVALID_INPUT)
+        if (startMinute < -1 || startMinute > 1440 || endMinute < -1 || endMinute > 1440) {
+            throw TeamException(TeamError.INVALID_INPUT)
+        }
+        if (startMinute >= 0 && endMinute >= 0 && endMinute < startMinute) {
+            throw TeamException(TeamError.INVALID_INPUT)
+        }
+        if (cleanContact.length > 80 || cleanPhone.length > 40) throw TeamException(TeamError.INVALID_INPUT)
+        if (amountToCollectMinor < 0 || amountToCollectMinor > FirebaseTeamApi.MAX_AMOUNT_MINOR) {
+            throw TeamException(TeamError.INVALID_INPUT)
+        }
+        if (status !in TeamJobStatus.ALL) throw TeamException(TeamError.INVALID_INPUT)
+        val cleanAssigned = assignedUids.map { it.trim() }.filter { it.isNotEmpty() }.distinct()
+        if (cleanAssigned.size > 50 || cleanAssigned.any { it.length > 128 }) {
+            throw TeamException(TeamError.INVALID_INPUT)
+        }
         val existing = jobId?.let { dao.getTeamJob(it, current.teamId) ?: throw TeamException(TeamError.NOT_FOUND) }
         val id = existing?.id ?: UUID.randomUUID().toString()
         val updatedAt = nextTimestamp(existing?.updatedAt)
@@ -245,9 +303,46 @@ class TeamRepository(
             updatedAt = updatedAt,
             deleted = false,
             dirty = true,
+            assignedUids = encodeAssignedUids(cleanAssigned),
+            startMinute = startMinute,
+            endMinute = endMinute,
+            contactName = cleanContact,
+            contactPhone = cleanPhone,
+            amountToCollectMinor = amountToCollectMinor,
+            status = status,
+            serverSeq = existing?.serverSeq ?: 0,
         )
         dao.upsertTeamJobs(listOf(row))
         return id
+    }
+
+    /** A worker starts an assigned job (planned -> started). Works offline. */
+    suspend fun startJob(jobId: String) = setWorkerJobStatus(jobId, TeamJobStatus.STARTED)
+
+    /** A worker finishes an assigned job (planned/started -> done). Works offline. */
+    suspend fun finishJob(jobId: String) = setWorkerJobStatus(jobId, TeamJobStatus.DONE)
+
+    private suspend fun setWorkerJobStatus(jobId: String, target: String) {
+        val current = requireSession()
+        if (current.isOwner) throw TeamException(TeamError.FORBIDDEN)
+        val existing = dao.getTeamJob(jobId, current.teamId) ?: throw TeamException(TeamError.NOT_FOUND)
+        if (existing.deleted) throw TeamException(TeamError.NOT_FOUND)
+        if (current.memberId !in existing.assignedList()) throw TeamException(TeamError.FORBIDDEN)
+        val allowed = when (existing.status) {
+            TeamJobStatus.PLANNED -> target == TeamJobStatus.STARTED || target == TeamJobStatus.DONE
+            TeamJobStatus.STARTED -> target == TeamJobStatus.DONE
+            else -> false
+        }
+        if (!allowed) throw TeamException(TeamError.FORBIDDEN)
+        dao.upsertTeamJobs(
+            listOf(
+                existing.copy(
+                    status = target,
+                    updatedAt = nextTimestamp(existing.updatedAt),
+                    dirty = true,
+                ),
+            ),
+        )
     }
 
     suspend fun deleteJob(jobId: String) {

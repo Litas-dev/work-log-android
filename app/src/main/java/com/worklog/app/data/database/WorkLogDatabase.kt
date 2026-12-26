@@ -7,7 +7,7 @@ import androidx.room.RoomDatabase
 import androidx.room.migration.Migration
 import androidx.sqlite.db.SupportSQLiteDatabase
 
-const val WORKLOG_DATABASE_VERSION = 4
+const val WORKLOG_DATABASE_VERSION = 5
 
 @Database(
     entities = [
@@ -110,6 +110,25 @@ abstract class WorkLogDatabase : RoomDatabase() {
             }
         }
 
+        /**
+         * v4 -> v5: assigned workers, time window, instructions contact, amount to collect,
+         * status and server sequence on shared team jobs. Existing team jobs keep their data
+         * with defaults (planned, no time, no amount, no assigned workers). Private tables are
+         * not changed.
+         */
+        val MIGRATION_4_5 = object : Migration(4, 5) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE team_jobs ADD COLUMN assignedUids TEXT NOT NULL DEFAULT ''")
+                db.execSQL("ALTER TABLE team_jobs ADD COLUMN startMinute INTEGER NOT NULL DEFAULT -1")
+                db.execSQL("ALTER TABLE team_jobs ADD COLUMN endMinute INTEGER NOT NULL DEFAULT -1")
+                db.execSQL("ALTER TABLE team_jobs ADD COLUMN contactName TEXT NOT NULL DEFAULT ''")
+                db.execSQL("ALTER TABLE team_jobs ADD COLUMN contactPhone TEXT NOT NULL DEFAULT ''")
+                db.execSQL("ALTER TABLE team_jobs ADD COLUMN amountToCollectMinor INTEGER NOT NULL DEFAULT 0")
+                db.execSQL("ALTER TABLE team_jobs ADD COLUMN status TEXT NOT NULL DEFAULT 'planned'")
+                db.execSQL("ALTER TABLE team_jobs ADD COLUMN serverSeq INTEGER NOT NULL DEFAULT 0")
+            }
+        }
+
         private val seedCallback = object : Callback() {
             override fun onCreate(db: SupportSQLiteDatabase) {
                 super.onCreate(db)
@@ -159,7 +178,7 @@ abstract class WorkLogDatabase : RoomDatabase() {
 
         fun create(context: Context): WorkLogDatabase =
             Room.databaseBuilder(context.applicationContext, WorkLogDatabase::class.java, DATABASE_NAME)
-                .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4)
+                .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5)
                 .addCallback(seedCallback)
                 .build()
     }

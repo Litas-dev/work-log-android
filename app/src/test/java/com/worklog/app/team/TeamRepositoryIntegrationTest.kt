@@ -90,7 +90,10 @@ class TeamRepositoryIntegrationTest {
         assertFalse(member.isOwner)
 
         // Owner shares a job. It is local at once and reaches the colleague after sync.
-        val jobId = repoA.saveJob(null, "Office clean", "Kitchen and stairs", "1 Main Street", day, "GBP")
+        val jobId = repoA.saveJob(
+            null, "Office clean", "Kitchen and stairs", "1 Main Street", day, "GBP",
+            assignedUids = listOf(member.memberId),
+        )
         val localJob = databaseA.workLogDao().getTeamJob(jobId, owner.teamId)!!
         assertTrue("A new local job is dirty until sync", localJob.dirty)
         repoA.sync()
@@ -188,8 +191,13 @@ class TeamRepositoryIntegrationTest {
         repoA.sync()
         assertFalse(databaseA.workLogDao().getTeamJob(jobId, owner.teamId)!!.dirty)
 
-        // A second device joins after the job exists and pulls the full history.
+        // A second device joins after the job exists. An unassigned job stays off that phone.
         val member = repoB.joinTeam(owner.inviteCode, "Ben")
+        repoB.sync()
+        assertTrue(repoB.observeJobs(member.teamId).first().isEmpty())
+        // The owner assigns the job to Ben; the next sync brings it to Ben's phone.
+        repoA.saveJob(jobId, "Offline job", "", "", day, "GBP", assignedUids = listOf(member.memberId))
+        repoA.sync()
         repoB.sync()
         assertEquals(listOf("Offline job"), repoB.observeJobs(member.teamId).first().map { it.title })
     }
@@ -216,6 +224,8 @@ class TeamRepositoryIntegrationTest {
         repoA.sync()
         assertFalse(databaseA.workLogDao().getTeamJob(jobId, owner.teamId)!!.dirty)
         val member = repoB.joinTeam(owner.inviteCode, "Ben")
+        repoA.saveJob(jobId, "Changed by Anna", "", "", day, "GBP", assignedUids = listOf(member.memberId))
+        repoA.sync()
         repoB.sync()
         assertEquals("Changed by Anna", databaseB.workLogDao().getTeamJob(jobId, member.teamId)!!.title)
     }
@@ -421,5 +431,180 @@ class TeamRepositoryIntegrationTest {
         // After the stale session is gone, a new team can be created.
         val owner = repoA.createTeam("New Team", "Anna")
         assertEquals(projectId, owner.serverUrl)
+    }
+
+    @Test
+    fun workerSeesOnlyAssignedJobs_andUnassignRemovesTheJobFromThePhone() = runBlocking {
+        val owner = repoA.createTeam("Assigned Team", "Anna")
+        val member = repoB.joinTeam(owner.inviteCode, "Ben")
+        val mine = repoA.saveJob(
+            null, "My job", "Clean", "1 Main Street", day, "GBP",
+            assignedUids = listOf(member.memberId),
+            startMinute = 540,
+            endMinute = 660,
+            contactName = "Jane",
+            contactPhone = "+441234",
+            amountToCollectMinor = 12_500,
+        )
+        repoA.saveJob(null, "Owner only", "", "", day, "GBP")
+        repoA.sync()
+
+        val first = repoB.sync()
+        assertEquals(listOf("My job"), repoB.observeJobs(member.teamId).first().map { it.title })
+        assertEquals(listOf("My job"), first.newJobs.map { it.title })
+        val onPhone = repoB.observeJobs(member.teamId).first().single()
+        assertEquals(540, onPhone.startMinute)
+        assertEquals(660, onPhone.endMinute)
+        assertEquals("Jane", onPhone.contactName)
+        assertEquals("+441234", onPhone.contactPhone)
+        assertEquals(12_500L, onPhone.amountToCollectMinor)
+        assertEquals(TeamJobStatus.PLANNED, onPhone.status)
+
+        // The owner unassigns the job: the next worker sync drops the row from that phone.
+        repoA.saveJob(
+            mine, "My job", "Clean", "1 Main Street", day, "GBP",
+            assignedUids = emptyList(),
+            startMinute = 540,
+            endMinute = 660,
+            contactName = "Jane",
+            contactPhone = "+441234",
+            amountToCollectMinor = 12_500,
+        )
+        repoA.sync()
+        repoB.sync()
+        assertTrue(repoB.observeJobs(member.teamId).first().isEmpty())
+        assertTrue(databaseB.workLogDao().getAllTeamJobs(member.teamId).isEmpty())
+        // The owner still has it.
+        assertEquals(listOf("My job", "Owner only"), repoA.observeJobs(owner.teamId).first().map { it.title }.sorted())
+    }
+
+    @Test
+    fun workerStartsAndFinishesAssignedJob_andCannotChangeOtherFields() = runBlocking {
+        val owner = repoA.createTeam("Status Team", "Anna")
+        val member = repoB.joinTeam(owner.inviteCode, "Ben")
+        val jobId = repoA.saveJob(
+            null, "Status job", "", "", day, "GBP",
+            assignedUids = listOf(member.memberId),
+            startMinute = 480,
+            endMinute = 600,
+        )
+        repoA.sync()
+        repoB.sync()
+
+        // The owner does not use the worker Start action.
+        try {
+            repoA.startJob(jobId)
+            fail("Expected FORBIDDEN for the owner calling Start")
+        } catch (error: TeamException) {
+            assertEquals(TeamError.FORBIDDEN, error.error)
+        }
+
+        // Start works offline and reaches the owner at the next sync.
+        repoB.startJob(jobId)
+        assertTrue(databaseB.workLogDao().getTeamJob(jobId, member.teamId)!!.dirty)
+        repoB.sync()
+        repoA.sync()
+        assertEquals(TeamJobStatus.STARTED, databaseA.workLogDao().getTeamJob(jobId, owner.teamId)!!.status)
+
+        // A worker cannot change any other job field; the backend refuses it like the rules do.
+        try {
+            InMemoryTeamBackend(member).sync(
+                since = 0,
+                jobs = listOf(
+                    TeamJobDto(
+                        id = jobId,
+                        title = "Hacked",
+                        createdBy = member.memberId,
+                        createdByName = "Ben",
+                        workDate = day,
+                        currency = "GBP",
+                        updatedAt = System.currentTimeMillis() + 60_000,
+                        assignedUids = listOf(member.memberId),
+                        startMinute = 480,
+                        endMinute = 600,
+                        status = TeamJobStatus.DONE,
+                    ),
+                ),
+                entries = emptyList(),
+            )
+            fail("Expected FORBIDDEN for a worker changing the title")
+        } catch (error: TeamException) {
+            assertEquals(TeamError.FORBIDDEN, error.error)
+        }
+
+        repoB.finishJob(jobId)
+        repoB.sync()
+        repoA.sync()
+        assertEquals(TeamJobStatus.DONE, databaseA.workLogDao().getTeamJob(jobId, owner.teamId)!!.status)
+        assertEquals("Status job", databaseA.workLogDao().getTeamJob(jobId, owner.teamId)!!.title)
+
+        // A done job cannot be started again.
+        try {
+            repoB.startJob(jobId)
+            fail("Expected FORBIDDEN for a done job")
+        } catch (error: TeamException) {
+            assertEquals(TeamError.FORBIDDEN, error.error)
+        }
+
+        // A member who is not assigned to the job cannot start it.
+        val otherStore = MemoryTeamSessionStore()
+        val otherContext = ApplicationProvider.getApplicationContext<Context>()
+        val otherDb = Room.inMemoryDatabaseBuilder(otherContext, WorkLogDatabase::class.java).allowMainThreadQueries().build()
+        try {
+            val otherRepo = TeamRepository(otherDb, otherStore, projectId, FirebaseTeamApi.DEFAULT_API_KEY)
+            val other = otherRepo.joinTeam(owner.inviteCode, "Chris")
+            otherRepo.sync()
+            assertTrue(otherDb.workLogDao().getAllTeamJobs(other.teamId).isEmpty())
+            try {
+                otherRepo.startJob(jobId)
+                fail("Expected NOT_FOUND for an unassigned member")
+            } catch (error: TeamException) {
+                assertEquals(TeamError.NOT_FOUND, error.error)
+            }
+        } finally {
+            otherDb.close()
+        }
+    }
+
+    @Test
+    fun syncReportsNewChangedAndCancelledJobsForTheWorker() = runBlocking {
+        val owner = repoA.createTeam("Notify Team", "Anna")
+        val member = repoB.joinTeam(owner.inviteCode, "Ben")
+        val jobId = repoA.saveJob(
+            null, "Notify job", "", "", day, "GBP",
+            assignedUids = listOf(member.memberId),
+            startMinute = 600,
+        )
+        repoA.sync()
+
+        val first = repoB.sync()
+        assertEquals(listOf("Notify job"), first.newJobs.map { it.title })
+        assertTrue(first.changedJobs.isEmpty())
+        assertTrue(first.cancelledJobs.isEmpty())
+
+        // A second sync with no change raises nothing.
+        val second = repoB.sync()
+        assertTrue(second.newJobs.isEmpty())
+        assertTrue(second.changedJobs.isEmpty())
+        assertTrue(second.cancelledJobs.isEmpty())
+
+        // Owner changes the time and the title.
+        repoA.saveJob(
+            jobId, "Notify job moved", "Bring keys", "", day, "GBP",
+            assignedUids = listOf(member.memberId),
+            startMinute = 660,
+            endMinute = 720,
+        )
+        repoA.sync()
+        val changed = repoB.sync()
+        assertEquals(listOf("Notify job moved"), changed.changedJobs.map { it.title })
+        assertEquals(660, changed.changedJobs.single().startMinute)
+
+        // Owner cancels (deletes) the job.
+        repoA.deleteJob(jobId)
+        repoA.sync()
+        val cancelled = repoB.sync()
+        assertEquals(listOf("Notify job moved"), cancelled.cancelledJobs.map { it.title })
+        assertTrue(repoB.observeJobs(member.teamId).first().isEmpty())
     }
 }

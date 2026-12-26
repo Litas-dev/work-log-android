@@ -9,6 +9,8 @@ import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.WorkManager
 import androidx.work.WorkerParameters
 import com.worklog.app.WorkLogApplication
+import com.worklog.app.notifications.TeamJobAlerts
+import kotlinx.coroutines.flow.first
 import java.util.concurrent.TimeUnit
 
 class TeamSyncWorker(
@@ -19,7 +21,19 @@ class TeamSyncWorker(
         val app = applicationContext as? WorkLogApplication ?: return Result.success()
         val repository = app.container.teamRepository
         return try {
-            if (repository.hasSession()) repository.sync()
+            val session = repository.session.first()
+            if (session != null) {
+                val result = repository.sync()
+                val prefs = app.container.preferences.snapshot()
+                TeamJobAlerts.afterSync(
+                    context = applicationContext,
+                    session = session,
+                    result = result,
+                    jobs = app.container.database.workLogDao().getAllTeamJobs(session.teamId),
+                    languageTag = prefs.languageTag,
+                    hideDetails = prefs.appLock,
+                )
+            }
             Result.success()
         } catch (error: TeamException) {
             // A rejected membership clears the local session in sync(); stop the periodic work too.

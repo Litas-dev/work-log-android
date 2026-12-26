@@ -1,0 +1,69 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Phase 2: team mode, assigned jobs, Today and Calendar -->
+    <string name="nav_today">Today</string>
+    <string name="nav_calendar">Calendar</string>
+    <string name="nav_my_payments">My payments</string>
+    <string name="nav_team">Team</string>
+
+    <string name="team_calendar_title">Team calendar</string>
+    <string name="team_calendar_empty">No jobs on this day</string>
+    <string name="team_calendar_previous">Previous week</string>
+    <string name="team_calendar_next">Next week</string>
+    <string name="team_calendar_week">%1$s – %2$s</string>
+
+    <string name="team_today_next_job">Next job</string>
+    <string name="team_today_no_jobs">No jobs for today</string>
+    <string name="team_today_other_jobs">Today\'s other jobs</string>
+    <string name="team_offline_banner">Offline — changes sync when the phone is online</string>
+
+    <string name="team_job_time_label">Time</string>
+    <string name="team_job_time_range">%1$s – %2$s</string>
+    <string name="team_job_time_not_set">No time set</string>
+    <string name="team_job_start_time">Start time</string>
+    <string name="team_job_end_time">End time</string>
+    <string name="team_job_time_hint">HH:MM</string>
+    <string name="team_job_contact_name">Contact name</string>
+    <string name="team_job_contact_phone">Contact phone</string>
+    <string name="team_job_amount_collect">Amount to collect (%1$s)</string>
+    <string name="team_job_amount_none">No amount to collect</string>
+    <string name="team_job_assigned">Assigned workers</string>
+    <string name="team_job_assigned_none">Not assigned</string>
+    <string name="team_job_status">Status</string>
+    <string name="team_job_start">Start job</string>
+    <string name="team_job_finish">Finish job</string>
+    <string name="team_job_overlap_warning">Warning: %1$s has another job at this time</string>
+    <string name="team_job_overlap_warning_generic">Warning: an assigned worker has another job at this time</string>
+    <string name="team_job_invalid_time">Enter a time as HH:MM</string>
+    <string name="team_job_invalid_range">End time must be after start time</string>
+    <string name="team_job_invalid_amount">Enter a valid amount</string>
+    <string name="team_job_invalid_contact">Contact details are too long</string>
+    <string name="team_directions">Directions</string>
+    <string name="team_call">Call</string>
+    <string name="team_my_hours_title">My hours on this job</string>
+    <string name="team_my_hours_line">%1$s h · %2$s</string>
+    <string name="team_my_payments_title">My payments</string>
+    <string name="team_my_payments_empty">No work logged yet</string>
+    <string name="team_my_payments_job_line">%1$s h · expenses %2$s</string>
+    <string name="team_my_work_title">My work</string>
+    <string name="team_reminder_section">Reminder before a job</string>
+    <string name="team_reminder_option">%1$d min before</string>
+    <string name="team_notifications_hint">New, changed and cancelled jobs arrive with background sync. They can be up to 15 minutes late.</string>
+    <string name="team_team_mode">Team mode</string>
+
+    <string name="team_status_planned">Planned</string>
+    <string name="team_status_started">Started</string>
+    <string name="team_status_done">Done</string>
+    <string name="team_status_cancelled">Cancelled</string>
+
+    <string name="team_notify_channel_jobs">Team jobs</string>
+    <string name="team_notify_channel_reminders">Job reminders</string>
+    <string name="team_notify_channel_desc">New, changed and cancelled jobs, and reminders before a job</string>
+    <string name="team_notify_new_title">New job: %1$s</string>
+    <string name="team_notify_changed_title">Job changed: %1$s</string>
+    <string name="team_notify_cancelled_title">Job cancelled: %1$s</string>
+    <string name="team_notify_hidden_title">Work Log</string>
+    <string name="team_notify_hidden_text">You have a new team update</string>
+    <string name="team_reminder_title">Job starts at %1$s</string>
+    <string name="team_reminder_text">%1$s · %2$s</string>
+</resources>

@@ -341,6 +341,15 @@ interface WorkLogDao {
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsertTeamEntries(rows: List<TeamWorkEntryEntity>)
 
+    @Query("DELETE FROM team_jobs WHERE id = :id AND teamId = :teamId")
+    suspend fun deleteTeamJobRow(id: String, teamId: String)
+
+    @Query("DELETE FROM team_work_entries WHERE id = :id AND teamId = :teamId")
+    suspend fun deleteTeamEntryRow(id: String, teamId: String)
+
+    @Query("UPDATE team_work_entries SET deleted = 1, dirty = 1 WHERE jobId = :jobId AND teamId = :teamId")
+    suspend fun tombstoneTeamEntriesForJob(jobId: String, teamId: String)
+
     @Query("DELETE FROM team_jobs WHERE teamId = :teamId")
     suspend fun clearTeamJobs(teamId: String)
 
