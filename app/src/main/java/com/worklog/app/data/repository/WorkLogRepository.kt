@@ -7,6 +7,8 @@ import com.worklog.app.data.database.InvoiceEntity
 import com.worklog.app.data.database.InvoiceItemEntity
 import com.worklog.app.data.database.JobEntity
 import com.worklog.app.data.database.JobInvoiceTotals
+import com.worklog.app.data.database.JobPhotoEntity
+import com.worklog.app.data.database.JobSeriesEntity
 import com.worklog.app.data.database.JobWorkerEntity
 import com.worklog.app.data.database.PaymentEntity
 import com.worklog.app.data.database.WorkLogDatabase
@@ -23,6 +25,7 @@ import com.worklog.app.domain.model.InvoiceItem
 import com.worklog.app.domain.model.JobItem
 import com.worklog.app.domain.model.JobStatus
 import com.worklog.app.domain.model.PaymentMethod
+import com.worklog.app.domain.model.RepeatRule
 import com.worklog.app.domain.model.SUPPORTED_CURRENCIES
 import com.worklog.app.domain.model.WorkedWith
 import com.worklog.app.domain.model.asInvoiceBaseStatus
@@ -84,12 +87,19 @@ class WorkLogRepository(val database: WorkLogDatabase) {
     fun observeJobItems(): Flow<List<JobItem>> =
         combine(dao.observeJobs(), dao.observeClients(), dao.observeInvoices()) { jobs, clients, invoices ->
             val clientById = clients.associateBy { it.id }
-            val invoiceTotals = invoices
-                .filter { it.invoice.jobId != null }
-                .groupBy { it.invoice.jobId!! }
-                .map { (jobId, rows) ->
-                    JobInvoiceTotals(jobId, rows.size, rows.sumOf { it.invoice.totalMinor })
+            val jobTotals = jobs.associate { it.job.id to it.job.totalMinor }
+            // One-job invoices bill their own amount. Invoices for several jobs bill each job in full.
+            val billedRows = invoices.flatMap { details ->
+                val single = details.invoice.jobId
+                if (single != null) {
+                    listOf(single to details.invoice.totalMinor)
+                } else {
+                    details.items.mapNotNull { it.jobId }.distinct().map { id -> id to (jobTotals[id] ?: 0L) }
                 }
+            }
+            val invoiceTotals = billedRows
+                .groupBy({ it.first }, { it.second })
+                .map { (jobId, amounts) -> JobInvoiceTotals(jobId, amounts.size, amounts.sum()) }
                 .associateBy { it.jobId }
             jobs.map { record ->
                 val totals = invoiceTotals[record.job.id]
@@ -258,6 +268,7 @@ class WorkLogRepository(val database: WorkLogDatabase) {
         if (input.additionalExpensesMinor < 0 || input.additionalExpensesMinor > maxMoneyMinor) {
             fail(AppError.INVALID_EXPENSES)
         }
+        if (!input.distance.isFinite() || input.distance < 0.0 || input.distance > 100_000.0) fail(AppError.INVALID_DISTANCE)
         val existing = jobId?.let { dao.getJob(it) ?: fail(AppError.JOB_NOT_FOUND) }
         if (existing != null && existing.status == JobStatus.COMPLETED.name && input.status != JobStatus.COMPLETED) {
             val hasPayments = dao.getPaymentsForJobNow(existing.id).isNotEmpty()
@@ -273,12 +284,21 @@ class WorkLogRepository(val database: WorkLogDatabase) {
             PercentageError.NEGATIVE, PercentageError.EXCEEDS_100 -> fail(AppError.INVALID_PERCENTAGE)
             PercentageError.NOT_100 -> fail(AppError.PERCENTAGES_NOT_100)
         }
-        val total = FinancialCalculator.calculateJobTotalMinor(input.hours, input.hourlyRateMinor, input.additionalExpensesMinor)
-        if (total <= 0) fail(AppError.JOB_TOTAL_ZERO)
-        if (total > maxMoneyMinor) fail(AppError.INVALID_RATE)
-        val splitBase = FinancialCalculator.splitBaseMinor(total, input.additionalExpensesMinor, input.includeExpensesInSplit)
-        val shares = FinancialCalculator.allocateEarnings(splitBase, percentages)
+        val net = FinancialCalculator.calculateJobTotalMinor(input.hours, input.hourlyRateMinor, input.additionalExpensesMinor)
+        if (net <= 0) fail(AppError.JOB_TOTAL_ZERO)
+        if (net > maxMoneyMinor / 2) fail(AppError.INVALID_RATE)
         val settings = getSettingsOrDefault()
+        // VAT is added on top of the net value. It is never split between workers.
+        val vatRate = when {
+            !input.addVat -> 0.0
+            existing != null && existing.vatRatePercent > 0.0 -> existing.vatRatePercent
+            settings.vatRegistered -> settings.vatRatePercent
+            else -> 0.0
+        }
+        val vat = FinancialCalculator.vatMinor(net, vatRate)
+        val total = net + vat
+        val splitBase = FinancialCalculator.splitBaseMinor(net, input.additionalExpensesMinor, input.includeExpensesInSplit)
+        val shares = FinancialCalculator.allocateEarnings(splitBase, percentages)
         val now = System.currentTimeMillis()
 
         var newId: Long
@@ -301,6 +321,9 @@ class WorkLogRepository(val database: WorkLogDatabase) {
                     splitBaseMinor = splitBase,
                     createdAt = now,
                     updatedAt = now,
+                    distance = input.distance,
+                    vatRatePercent = vatRate,
+                    vatMinor = vat,
                 ),
             )
         } else {
@@ -323,6 +346,9 @@ class WorkLogRepository(val database: WorkLogDatabase) {
                     totalMinor = total,
                     splitBaseMinor = splitBase,
                     updatedAt = now,
+                    distance = input.distance,
+                    vatRatePercent = vatRate,
+                    vatMinor = vat,
                 ),
             )
             dao.deleteJobWorkers(existing.id)
@@ -347,7 +373,100 @@ class WorkLogRepository(val database: WorkLogDatabase) {
             )
         }
         dao.insertJobWorkers(allocations)
+        applyRepeat(newId, input.repeat)
         newId
+    }
+
+    // ---------------------------------------------------------------------
+    // Repeating jobs
+    // ---------------------------------------------------------------------
+
+    /** How far ahead repeating jobs are created, in days. */
+    private val repeatHorizonDays = 14L
+
+    fun observeSeries(): Flow<List<JobSeriesEntity>> = dao.observeSeries()
+
+    /**
+     * Starts, changes or stops the repeat rule of the series that [jobId] belongs to.
+     * Changing or stopping removes later planned copies that have no payments or invoices.
+     */
+    private suspend fun applyRepeat(jobId: Long, rule: RepeatRule) {
+        val job = dao.getJob(jobId) ?: return
+        val series = job.seriesId?.let { dao.getSeries(it) }
+        val currentRule = series?.let { RepeatRule.fromName(it.rule) } ?: RepeatRule.NONE
+        if (rule == currentRule) {
+            ensureRepeats()
+            return
+        }
+        if (series != null) {
+            removePlannedCopiesAfter(series.id, job.jobDate)
+            if (rule == RepeatRule.NONE) {
+                dao.deleteSeries(series.id)
+                return
+            }
+            dao.upsertSeries(
+                series.copy(rule = rule.name, nextDay = rule.nextAfter(job.jobDate, job.jobDate), anchorDay = job.jobDate),
+            )
+        } else {
+            if (rule == RepeatRule.NONE) return
+            val id = java.util.UUID.randomUUID().toString()
+            dao.updateJob(job.copy(seriesId = id))
+            dao.upsertSeries(JobSeriesEntity(id = id, rule = rule.name, nextDay = rule.nextAfter(job.jobDate, job.jobDate), anchorDay = job.jobDate))
+        }
+        ensureRepeats()
+    }
+
+    private suspend fun removePlannedCopiesAfter(seriesId: String, day: Long) {
+        for (other in dao.getJobsInSeries(seriesId)) {
+            if (other.jobDate <= day || other.status != JobStatus.SCHEDULED.name) continue
+            if (dao.getPaymentsForJobNow(other.id).isNotEmpty() || dao.getInvoicesForJob(other.id).isNotEmpty()) continue
+            deletePhotoFilesFor(other.id)
+            dao.deleteJob(other)
+        }
+    }
+
+    /** Stops a repeating job. Planned copies after [jobId] that have no payments or invoices are removed. */
+    suspend fun stopRepeating(jobId: Long) = database.withTransaction {
+        applyRepeat(jobId, RepeatRule.NONE)
+    }
+
+    /**
+     * Creates the planned copies of repeating jobs up to two weeks ahead. Missed dates in the
+     * past are skipped, so a user who opens the app after a long break does not get old jobs.
+     */
+    suspend fun ensureRepeats(today: Long = LocalDate.now().toEpochDay()): Int = database.withTransaction {
+        var created = 0
+        val horizon = today + repeatHorizonDays
+        for (series in dao.getAllSeries()) {
+            val rule = RepeatRule.fromName(series.rule)
+            val jobs = dao.getJobsInSeries(series.id)
+            val template = jobs.maxWithOrNull(compareBy<JobEntity> { it.jobDate }.thenBy { it.id })
+            if (rule == RepeatRule.NONE || template == null) {
+                dao.deleteSeries(series.id)
+                continue
+            }
+            val workers = dao.getJobWorkers(template.id)
+            var next = series.nextDay
+            var guard = 0
+            while (next <= horizon && guard < 400) {
+                guard += 1
+                if (next >= today && jobs.none { it.jobDate == next }) {
+                    val now = System.currentTimeMillis()
+                    val copyId = dao.insertJob(
+                        template.copy(id = 0, jobDate = next, status = JobStatus.SCHEDULED.name, createdAt = now, updatedAt = now),
+                    )
+                    val rows = workers.map { row ->
+                        val stillExists = row.workerId?.let { dao.getWorker(it) } != null
+                        row.copy(id = 0, jobId = copyId, workerId = if (stillExists) row.workerId else null)
+                    }
+                    if (rows.isNotEmpty()) dao.insertJobWorkers(rows)
+                    created += 1
+                }
+                next = rule.nextAfter(next, series.anchorDay)
+            }
+            if (next != series.nextDay) dao.upsertSeries(series.copy(nextDay = next))
+        }
+        created
     }
 
     suspend fun updateJobStatus(jobId: Long, status: JobStatus) = database.withTransaction {
@@ -369,6 +488,7 @@ class WorkLogRepository(val database: WorkLogDatabase) {
             status = JobStatus.SCHEDULED.name,
             createdAt = now,
             updatedAt = now,
+            seriesId = null,
         )
         val newId = dao.insertJob(copy)
         val workers = dao.getJobWorkers(jobId).map { row ->
@@ -384,7 +504,11 @@ class WorkLogRepository(val database: WorkLogDatabase) {
         if (dao.getInvoicesForJob(jobId).isNotEmpty() || dao.getPaymentsForJobNow(jobId).isNotEmpty()) {
             fail(AppError.JOB_HAS_FINANCIAL_RECORDS)
         }
+        deletePhotoFilesFor(existing.id)
         dao.deleteJob(existing)
+        existing.seriesId?.let { seriesId ->
+            if (dao.getJobsInSeries(seriesId).isEmpty()) dao.deleteSeries(seriesId)
+        }
     }
 
     // ---------------------------------------------------------------------
@@ -403,7 +527,9 @@ class WorkLogRepository(val database: WorkLogDatabase) {
             val invoiceId = input.invoiceId
             if (invoiceId != null) {
                 val invoice = dao.getInvoice(invoiceId) ?: fail(AppError.INVALID_PAYMENT_INVOICE)
-                if (invoice.jobId != jobId) fail(AppError.INVALID_PAYMENT_INVOICE)
+                if (invoice.jobId != jobId && jobId !in dao.getJobIdsForInvoice(invoiceId)) {
+                    fail(AppError.INVALID_PAYMENT_INVOICE)
+                }
             }
             val reference = input.reference.trim()
             val duplicate = dao.findDuplicatePayment(jobId, input.date, input.amountMinor, input.method.name, reference)
@@ -469,22 +595,23 @@ class WorkLogRepository(val database: WorkLogDatabase) {
         if (input.billingAmountMinor <= 0) fail(AppError.INVALID_INVOICE_AMOUNT)
         if (input.billingAmountMinor > remaining) fail(AppError.AMOUNT_EXCEEDS_UNBILLED)
 
-        val usedNumbers = dao.getAllInvoiceNumbers().toSet()
-        var sequence = settings.nextInvoiceNumber.coerceAtLeast(1)
-        fun formatNumber(n: Int) = settings.defaultInvoicePrefix + n.toString().padStart(3, '0')
-        var number = formatNumber(sequence)
-        var guard = 0
-        while (number in usedNumbers) {
-            sequence += 1
-            number = formatNumber(sequence)
-            guard += 1
-            if (guard > 1_000_000) fail(AppError.INVALID_SEQUENCE)
-        }
-        if (sequence > 999_999_999) fail(AppError.INVALID_SEQUENCE)
+        val (number, sequence) = nextInvoiceNumber(settings)
 
         val now = System.currentTimeMillis()
         val baseStatus = if (input.saveAsDraft) InvoiceBaseStatus.DRAFT else InvoiceBaseStatus.READY
+        // The VAT share of this invoice. A part invoice carries the same share of VAT as the job.
+        val invoiceVat = when {
+            job.vatMinor <= 0 -> 0L
+            input.billingAmountMinor == job.totalMinor -> job.vatMinor
+            else -> BigDecimal.valueOf(input.billingAmountMinor)
+                .multiply(BigDecimal.valueOf(job.vatMinor))
+                .divide(BigDecimal.valueOf(job.totalMinor), 0, java.math.RoundingMode.HALF_UP)
+                .longValueExact()
+        }
         val invoice = InvoiceEntity(
+            vatRatePercent = if (invoiceVat > 0) job.vatRatePercent else 0.0,
+            vatMinor = invoiceVat,
+            sellerVatNumber = if (settings.vatRegistered || invoiceVat > 0) settings.vatNumber.trim() else "",
             jobId = job.id,
             clientId = client.id,
             invoiceNumber = number,
@@ -524,7 +651,7 @@ class WorkLogRepository(val database: WorkLogDatabase) {
 
         val items = mutableListOf<InvoiceItemEntity>()
         if (existing.isEmpty() && input.billingAmountMinor == job.totalMinor) {
-            val labourTotal = job.totalMinor - job.additionalExpensesMinor
+            val labourTotal = job.netMinor - job.additionalExpensesMinor
             items += InvoiceItemEntity(
                 invoiceId = invoiceId,
                 kind = "LABOUR",
@@ -551,8 +678,8 @@ class WorkLogRepository(val database: WorkLogDatabase) {
                 kind = "PARTIAL",
                 description = job.description,
                 quantity = 1.0,
-                unitRateMinor = input.billingAmountMinor,
-                totalMinor = input.billingAmountMinor,
+                unitRateMinor = input.billingAmountMinor - invoiceVat,
+                totalMinor = input.billingAmountMinor - invoiceVat,
                 sortOrder = 0,
             )
         }
@@ -563,6 +690,206 @@ class WorkLogRepository(val database: WorkLogDatabase) {
 
         dao.upsertSettings(settings.copy(nextInvoiceNumber = sequence + 1))
         invoiceId
+    }
+
+    private suspend fun nextInvoiceNumber(settings: BusinessSettingsEntity): Pair<String, Int> {
+        val usedNumbers = dao.getAllInvoiceNumbers().toSet()
+        var sequence = settings.nextInvoiceNumber.coerceAtLeast(1)
+        fun formatNumber(n: Int) = settings.defaultInvoicePrefix + n.toString().padStart(3, '0')
+        var number = formatNumber(sequence)
+        var guard = 0
+        while (number in usedNumbers) {
+            sequence += 1
+            number = formatNumber(sequence)
+            guard += 1
+            if (guard > 1_000_000) fail(AppError.INVALID_SEQUENCE)
+        }
+        if (sequence > 999_999_999) fail(AppError.INVALID_SEQUENCE)
+        return number to sequence
+    }
+
+    /**
+     * Makes one invoice for several finished jobs of one client. Each job is billed in full.
+     * With one job this is the same as a normal job invoice.
+     */
+    suspend fun createClientInvoice(input: ClientInvoiceInput): Long = database.withTransaction {
+        val jobIds = input.jobIds.distinct()
+        if (jobIds.isEmpty()) fail(AppError.NO_JOBS_SELECTED)
+        if (!validEpochDay(input.invoiceDate) || !validEpochDay(input.dueDate)) fail(AppError.INVALID_DATE)
+        if (input.dueDate < input.invoiceDate) fail(AppError.INVALID_INVOICE_DATES)
+        val client = dao.getClient(input.clientId) ?: fail(AppError.CLIENT_REQUIRED)
+        if (client.name.isBlank()) fail(AppError.CLIENT_NAME_REQUIRED)
+        val jobs = jobIds.map { dao.getJob(it) ?: fail(AppError.JOB_NOT_FOUND) }
+            .sortedWith(compareBy<JobEntity> { it.jobDate }.thenBy { it.id })
+        for (job in jobs) {
+            if (job.clientId != client.id || job.status != JobStatus.COMPLETED.name || job.totalMinor <= 0) {
+                fail(AppError.INVOICE_JOBS_INVALID)
+            }
+            if (dao.getInvoicesForJob(job.id).isNotEmpty()) fail(AppError.INVOICE_JOBS_INVALID)
+        }
+        if (jobs.map { it.currency }.distinct().size != 1) fail(AppError.INVOICE_JOBS_INVALID)
+        if (jobs.size == 1) {
+            val job = jobs.single()
+            return@withTransaction createInvoice(
+                InvoiceInput(
+                    jobId = job.id,
+                    invoiceDate = input.invoiceDate,
+                    dueDate = input.dueDate,
+                    language = input.language,
+                    billingAmountMinor = job.totalMinor,
+                    notes = input.notes,
+                    paymentInstructions = input.paymentInstructions,
+                ),
+            )
+        }
+        val settings = getSettingsOrDefault()
+        if (settings.businessName.isBlank()) fail(AppError.SELLER_NAME_REQUIRED)
+        val total = jobs.sumOf { it.totalMinor }
+        if (total > maxMoneyMinor) fail(AppError.INVALID_INVOICE_AMOUNT)
+        val vat = jobs.sumOf { it.vatMinor }
+        // One rate is stored only when every job with VAT uses the same rate.
+        val vatRate = jobs.filter { it.vatMinor > 0 }.map { it.vatRatePercent }.distinct().singleOrNull() ?: 0.0
+        val locale = java.util.Locale.forLanguageTag(input.language.tag)
+        val dateFormat = DateFormatOption.fromName(settings.dateFormat)
+        fun day(epochDay: Long) = com.worklog.app.localisation.formatDate(epochDay, dateFormat, locale)
+        val summary = jobs.map { it.description.trim() }.distinct().joinToString(", ").let {
+            if (it.length > 200) it.take(197).trimEnd() + "…" else it
+        }
+        val sharedAddress = jobs.map { it.address.trim() }.distinct().singleOrNull().orEmpty()
+        val (number, sequence) = nextInvoiceNumber(settings)
+        val now = System.currentTimeMillis()
+        val invoiceId = dao.insertInvoice(
+            InvoiceEntity(
+                jobId = null,
+                clientId = client.id,
+                invoiceNumber = number,
+                invoiceDate = input.invoiceDate,
+                dueDate = input.dueDate,
+                language = input.language.tag,
+                currency = jobs.first().currency,
+                baseStatus = InvoiceBaseStatus.READY.name,
+                sellerName = settings.businessName.trim(),
+                sellerOwnerName = settings.ownerName.trim(),
+                sellerAddress = settings.address.trim(),
+                sellerEmail = settings.email.trim(),
+                sellerPhone = settings.phone.trim(),
+                sellerOrgNumber = settings.orgNumber.trim(),
+                sellerBankAccount = settings.bankAccount.trim(),
+                clientName = client.name.trim(),
+                clientCompanyName = client.companyName.trim(),
+                clientContactPerson = client.contactPerson.trim(),
+                clientEmail = client.email.trim(),
+                clientPhone = client.phone.trim(),
+                clientBillingAddress = client.billingAddress.trim(),
+                clientOrgNumber = client.orgNumber.trim(),
+                jobDescription = summary.ifBlank { client.name.trim() },
+                jobAddress = sharedAddress,
+                totalMinor = total,
+                paymentsAtIssueMinor = jobs.sumOf { job -> dao.getPaymentsForJobNow(job.id).sumOf { it.amountMinor } },
+                notes = input.notes.trim(),
+                paymentInstructions = input.paymentInstructions.trim(),
+                createdAt = now,
+                updatedAt = now,
+                vatRatePercent = vatRate,
+                vatMinor = vat,
+                sellerVatNumber = if (settings.vatRegistered || vat > 0) settings.vatNumber.trim() else "",
+            ),
+        )
+        val items = mutableListOf<InvoiceItemEntity>()
+        jobs.forEach { job ->
+            val prefix = if (sharedAddress.isBlank() && job.address.isNotBlank()) " – ${job.address.trim()}" else ""
+            items += InvoiceItemEntity(
+                invoiceId = invoiceId,
+                kind = "LABOUR",
+                description = "${day(job.jobDate)} · ${job.description.trim()}$prefix",
+                quantity = job.hours,
+                unitRateMinor = job.hourlyRateMinor,
+                totalMinor = job.netMinor - job.additionalExpensesMinor,
+                sortOrder = items.size,
+                jobId = job.id,
+            )
+            if (job.additionalExpensesMinor > 0) {
+                items += InvoiceItemEntity(
+                    invoiceId = invoiceId,
+                    kind = "EXPENSES",
+                    description = "${day(job.jobDate)} · ${job.description.trim()}",
+                    quantity = 1.0,
+                    unitRateMinor = job.additionalExpensesMinor,
+                    totalMinor = job.additionalExpensesMinor,
+                    sortOrder = items.size,
+                    jobId = job.id,
+                )
+            }
+        }
+        dao.insertInvoiceItems(items)
+        jobs.forEach { dao.attachUnlinkedPayments(it.id, invoiceId) }
+        dao.upsertSettings(settings.copy(nextInvoiceNumber = sequence + 1))
+        invoiceId
+    }
+
+    /**
+     * Records one payment for a whole invoice. On an invoice for several jobs the amount fills
+     * the oldest unpaid job first. Anything left over is kept on the last job as credit.
+     */
+    suspend fun recordInvoicePayment(input: InvoicePaymentInput): List<Long> = database.withTransaction {
+        val invoice = dao.getInvoice(input.invoiceId) ?: fail(AppError.INVOICE_NOT_FOUND)
+        if (input.amountMinor <= 0 || input.amountMinor > maxMoneyMinor) fail(AppError.INVALID_PAYMENT_AMOUNT)
+        if (!validEpochDay(input.date)) fail(AppError.INVALID_DATE)
+        val jobIds = invoice.jobId?.let { listOf(it) } ?: dao.getJobIdsForInvoice(invoice.id)
+        val jobs = jobIds.mapNotNull { dao.getJob(it) }.sortedWith(compareBy<JobEntity> { it.jobDate }.thenBy { it.id })
+        if (jobs.isEmpty()) fail(AppError.JOB_NOT_FOUND)
+        var remaining = input.amountMinor
+        val shares = mutableListOf<Pair<JobEntity, Long>>()
+        jobs.forEachIndexed { index, job ->
+            if (remaining <= 0) return@forEachIndexed
+            val outstanding = (job.totalMinor - dao.getPaymentsForJobNow(job.id).sumOf { it.amountMinor }).coerceAtLeast(0L)
+            val share = if (index == jobs.lastIndex) remaining else minOf(remaining, outstanding)
+            if (share > 0) {
+                shares += job to share
+                remaining -= share
+            }
+        }
+        shares.map { (job, amount) ->
+            savePayment(
+                PaymentInput(
+                    jobId = job.id,
+                    invoiceId = invoice.id,
+                    date = input.date,
+                    amountMinor = amount,
+                    method = input.method,
+                    reference = input.reference,
+                ),
+                allowDuplicate = true,
+            )
+        }
+    }
+
+    // ---------------------------------------------------------------------
+    // Job photos
+    // ---------------------------------------------------------------------
+
+    /** Private folder for job photos. Set by the app container; null in plain unit tests. */
+    var photosDir: java.io.File? = null
+
+    fun observePhotos(jobId: Long): Flow<List<JobPhotoEntity>> = dao.observePhotos(jobId)
+
+    fun photoFile(photo: JobPhotoEntity): java.io.File? = photosDir?.let { java.io.File(it, photo.fileName) }
+
+    /** Adds a photo file that is already in [photosDir] to a job. */
+    suspend fun addPhoto(jobId: Long, fileName: String): Long = database.withTransaction {
+        dao.getJob(jobId) ?: fail(AppError.JOB_NOT_FOUND)
+        if (!Regex("^[A-Za-z0-9_.-]{1,80}$").matches(fileName)) fail(AppError.PHOTO_FAILED)
+        dao.insertPhoto(JobPhotoEntity(jobId = jobId, fileName = fileName))
+    }
+
+    suspend fun deletePhoto(photoId: Long) = database.withTransaction {
+        val photo = dao.getPhoto(photoId) ?: return@withTransaction
+        dao.deletePhoto(photo)
+        photoFile(photo)?.delete()
+    }
+
+    private suspend fun deletePhotoFilesFor(jobId: Long) {
+        dao.getPhotosForJob(jobId).forEach { photoFile(it)?.delete() }
     }
 
     suspend fun updateInvoiceStatus(invoiceId: Long, newStatus: InvoiceBaseStatus) = database.withTransaction {
@@ -686,6 +1013,7 @@ class WorkLogRepository(val database: WorkLogDatabase) {
 
         jobIds.forEach { id ->
             dao.getJob(id)?.let { job ->
+                deletePhotoFilesFor(job.id)
                 dao.deleteJob(job)
                 jobsRemoved += 1
             }
@@ -764,8 +1092,14 @@ class WorkLogRepository(val database: WorkLogDatabase) {
             currency = candidate.currency.trim().uppercase(),
             defaultInvoicePrefix = candidate.defaultInvoicePrefix.trim(),
             paymentInstructions = candidate.paymentInstructions.trim(),
+            vatNumber = candidate.vatNumber.trim(),
         )
         if (next.currency !in SUPPORTED_CURRENCIES) fail(AppError.UNSUPPORTED_CURRENCY)
+        if (!next.vatRatePercent.isFinite() || next.vatRatePercent < 0.0 || next.vatRatePercent > 100.0) {
+            fail(AppError.INVALID_VAT_RATE)
+        }
+        if (next.mileageRateMinor < 0 || next.mileageRateMinor > 100_000) fail(AppError.INVALID_MILEAGE_RATE)
+        if (next.distanceUnit !in setOf("MI", "KM")) fail(AppError.INVALID_SETTINGS)
         if (next.currency != current.currency &&
             (dao.countJobs() + dao.countInvoices() + dao.countPayments()) > 0
         ) {
@@ -779,6 +1113,11 @@ class WorkLogRepository(val database: WorkLogDatabase) {
         if (PaymentMethod.entries.none { it.name == next.defaultPaymentMethod }) fail(AppError.INVALID_SETTINGS)
         if (DateFormatOption.entries.none { it.name == next.dateFormat }) fail(AppError.INVALID_SETTINGS)
 
+        if (next.distanceUnit != current.distanceUnit) {
+            // Keep saved jobs in the chosen unit, so old jobs keep their meaning when the unit changes.
+            val milesToKm = 1.609344
+            dao.convertJobDistances(if (next.distanceUnit == "KM") milesToKm else 1.0 / milesToKm)
+        }
         dao.upsertSettings(next)
         val owner = dao.getOwnerWorker()
         if (owner != null) {

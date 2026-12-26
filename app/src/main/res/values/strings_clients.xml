@@ -26,7 +26,6 @@
     <string name="clients_phone">Phone</string>
     <string name="clients_billing_address">Billing address</string>
     <string name="clients_org_number">Organisation number</string>
-    <string name="clients_default_rate">Default hourly rate</string>
     <string name="clients_default_rate_currency">Default hourly rate (%1$s)</string>
     <string name="clients_name">Client name</string>
     <string name="clients_company">Company name</string>
@@ -37,11 +36,7 @@
     <string name="clients_has_records_title">Client has records</string>
     <string name="clients_has_records_message">This client has jobs or invoices and cannot be deleted. Archive the client to hide it from new jobs while keeping the history?</string>
     <string name="clients_archived_done">Client archived.</string>
-    <string name="client_financial_summary">Financial summary</string>
     <string name="client_jobs_completed">Completed jobs</string>
-    <string name="client_total_value">Total job value</string>
-    <string name="client_outstanding">Outstanding</string>
-    <string name="client_invoices_count">Invoices</string>
     <string name="client_job_history">Job history</string>
     <string name="client_no_jobs">No jobs for this client yet.</string>
     <string name="client_invoice_history">Invoice history</string>

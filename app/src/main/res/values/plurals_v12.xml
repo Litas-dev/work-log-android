@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <plurals name="client_pays_days">
+        <item quantity="one">Within %1$d day</item>
+        <item quantity="other">Within %1$d days</item>
+    </plurals>
+</resources>

@@ -5,17 +5,17 @@ Offline-first Android app for self-employed workers, independent contractors, tr
 **Repository:** https://github.com/Litas-dev/work-log-android  
 **Latest release:** https://github.com/Litas-dev/work-log-android/releases/latest
 
-Version 1.1.1 · Android 8.0+ (API 26) · English and Lithuanian
+Version 1.2.0 · Android 8.0+ (API 26) · English and Lithuanian
 
-> **Release status: pre-release, not acceptance-ready.** v1.1.1 is the current pre-release: a more professional look, an easier Home screen with next steps, faster job entry, a new look and optional team work. The release workflow runs all automated tests before it publishes the signed APK, but real-device acceptance checks are still pending. See [TESTING.md](TESTING.md) and [CHANGELOG.md](CHANGELOG.md).
+> **Release status: pre-release, not acceptance-ready.** v1.2.0 is the current pre-release: repeating jobs, one invoice for several jobs, a week planner, a richer client page, optional VAT, mileage, job photos and an app lock, on top of the more professional look of 1.1.x. The release workflow runs all automated tests before it publishes the signed APK, but real-device acceptance checks are still pending. See [TESTING.md](TESTING.md) and [CHANGELOG.md](CHANGELOG.md).
 
 ---
 
 ## Download and install (users)
 
-1. Open [Releases](https://github.com/Litas-dev/work-log-android/releases) on your Android phone. The current v1.1.1 item is a pre-release; do not treat it as the accepted production build.
-2. Download `work-log-1.1.1.apk` (testers/pre-release only).
-3. Optionally verify the file against the `SHA-256` value in the release notes or the `work-log-1.1.1.apk.sha256` asset.
+1. Open [Releases](https://github.com/Litas-dev/work-log-android/releases) on your Android phone. The current v1.2.0 item is a pre-release; do not treat it as the accepted production build.
+2. Download `work-log-1.2.0.apk` (testers/pre-release only).
+3. Optionally verify the file against the `SHA-256` value in the release notes or the `work-log-1.2.0.apk.sha256` asset.
 4. Open the downloaded APK. Android will ask you to allow installing apps from your browser or file manager the first time. Allow it for that app, then confirm the installation.
 5. Open **Work Log**, choose **English** or **Lietuvių**, and start adding clients and jobs.
 
@@ -51,17 +51,18 @@ Earlier v1.0.5 pre-release facts:
 ## Features
 
 - **Home** — the amount clients still owe you, and "What to do next": late invoices, invoices to send, unpaid jobs, jobs to finish and missing business details. Your figures show earnings, payments received and unpaid invoices for today, this week, this month, this year or a custom range. Tap anything to open it.
-- **Jobs** — quick entry with Today/Yesterday, one-tap hours, the usual rate and suggestions from earlier jobs for the same client; a "Not paid" filter; create, edit, duplicate, view and delete jobs; new jobs start as Completed (status can be changed to scheduled, in progress or cancelled); hours, hourly rate, expenses and optional notes; automatic total preview; "Add client" inside the job form; the earnings split appears only when colleagues exist, with live validation that percentages total exactly 100%; "Also split the expenses" shows with two or more workers; block deletion when payments or invoices exist.
-- **Clients** — full contact and billing details, optional default hourly rate, search, archive/restore, job history, invoices, completed job count, total value and outstanding balance. Clients with financial records cannot be deleted, only archived.
+- **Jobs** — quick entry with Today/Yesterday, one-tap hours, the usual rate and suggestions from earlier jobs for the same client; a "Not paid" filter; create, edit, duplicate, view and delete jobs; new jobs start as Completed (status can be changed to scheduled, in progress or cancelled); hours, hourly rate, expenses and optional notes; automatic total preview; "Add client" inside the job form; the earnings split appears only when colleagues exist, with live validation that percentages total exactly 100%; "Also split the expenses" shows with two or more workers; block deletion when payments or invoices exist. A **List / Week** switch shows a simple week planner (Monday to Sunday, week total, a "+" button on each day to add a job on that date). **Repeating jobs** can repeat every week, every 2 weeks or every month: the app adds the next visits as planned jobs up to 2 weeks ahead, and "Stop repeating" removes only untouched planned visits. **More options** holds the job address, **miles or kilometres driven** (for tax records, not shown on invoices), status and notes. When VAT is on, each job has "Add VAT". Before and after **photos** can be taken with the camera or picked from the gallery.
+- **Clients** — full contact and billing details, optional default hourly rate, search, archive/restore, job history, invoices, completed job count, total value and outstanding balance. The client page shows **owed now**, **paid so far**, usual rate and usual payment time, with **Call, Text, Email and Directions** buttons and a **One invoice for unpaid jobs** shortcut. Clients with financial records cannot be deleted, only archived.
 - **Colleagues** — separate worker database with contact, default share and notes; archive/restore; earnings history, monthly earnings and completed job shares. Historical earnings are stored snapshots and never change when a colleague's name or default share is edited.
 - **Team work (optional)** — create a team or join one with an invite code. Members share jobs and each member adds their own hours and expenses. The job card shows the combined hours and expenses and who added each entry. Shared data is separate from private jobs, payments and invoices. The server keeps each team apart and tokens are revoked when a member is removed. Changes save offline and sync in the background, when the Team screen is open, and on **Sync now**.
 - **Payments** — separate dated transaction per payment; the invoice is picked automatically when the job has one; bank transfer, cash, card or other; reference and notes under "More options"; unpaid, partially paid, fully paid and overpaid states with credit shown; duplicate-payment warning; edit/delete with automatic recalculation.
-- **Earnings overview** — totals for generated value, my share and colleagues' share, broken down by worker, client, month and job; private to the app; CSV and PDF report export.
-- **Invoices** — built from actual completed jobs; new invoices start in the app language, with an English or Lithuanian choice per invoice under "More options"; the list filters are All, Unpaid and Paid; automatic unique numbers (`INV-001` style) with configurable prefix and next number; full or partial/staged invoices with explicit confirmation; labour and expense line items; automatic payment history and remaining balance; draft, ready, sent, partially paid, paid and overdue states; snapshot of seller, client and job so later edits never change an issued invoice.
-- **PDF invoices** — native `android.graphics.pdf` A4 documents with selectable text, navy header, green balance highlight and consistent spacing; English or Lithuanian independently of the app language (new invoices start in the app language); save, share, print and reopen. Colleague names and earnings are **never** included.
+- **Earnings overview** — totals for generated value, my share and colleagues' share, broken down by worker, client, month and job; a **Tax** section with VAT collected, distance driven and mileage allowance; private to the app; CSV and PDF report export (both include the tax section).
+- **Invoices** — built from actual completed jobs; **One invoice for unpaid jobs** on a client page puts several finished unpaid jobs (one client, one currency) on one invoice, one line per job; payments for an invoice are shared over its jobs, oldest first; an **Add payment** button on the invoice records money received for the whole invoice, pre-filled with the amount left to pay; new invoices start in the app language, with an English or Lithuanian choice per invoice; the list filters are All, Unpaid and Paid; automatic unique numbers (`INV-001` style) with configurable prefix and next number; full or partial/staged invoices with explicit confirmation; labour and expense line items; when VAT is added, the invoice shows subtotal, VAT and the VAT number; automatic payment history and remaining balance; draft, ready, sent, partially paid, paid and overdue states; snapshot of seller, client and job so later edits never change an issued invoice.
+- **PDF invoices** — native `android.graphics.pdf` A4 documents with selectable text, navy header, green balance highlight and consistent spacing; subtotal, VAT line and VAT number when VAT is added; English or Lithuanian independently of the app language (new invoices start in the app language); save, share, print and reopen. Colleague names and earnings are **never** included.
 - **Email invoices** — generates the PDF and opens Android's email chooser pre-filled with recipient, subject, body and attachment. The invoice is not marked sent automatically; the user marks it sent manually.
-- **Settings** — business details, bank account, currency (GBP, NOK or EUR), payment terms, default rate, demo data (load and remove), manage links (clients, colleagues, earnings, backup, updates), language and light/dark/system theme. Invoice prefix and next number, date format, payment method, expense-split default, automatic update checks and test-version toggle sit under "Advanced settings".
-- **Backup and restore** — versioned JSON backup with strict validation and transactional restore; CSV earnings report; PDF earnings report. Export and import use Android's Storage Access Framework. The **Google Drive backup** shortcuts open the same file picker; choose Google Drive there to save or restore. Google Drive must be installed and signed in on the device. Work Log does not sign in to Google or connect to Drive directly.
+- **Settings** — business details, bank account, currency (GBP, NOK or EUR), payment terms, default rate, **Tax and mileage** (VAT registered, VAT number, VAT rate, miles or kilometres, rate per mile or km), **App lock** (fingerprint, face or phone screen lock), payment reminders, demo data (load and remove), manage links (clients, colleagues, earnings, backup, updates), language and light/dark/system theme. Invoice prefix and next number, date format, payment method, expense-split default, automatic update checks and test-version toggle sit under "Advanced settings".
+- **App lock** — optional fingerprint, face or phone screen lock when the app opens and again after one minute away. While it is on, the app hides its preview in the recent apps list, and invoice reminders show no client or amount. The app stores no PIN; it uses the phone's own screen lock.
+- **Backup and restore** — versioned JSON backup (format v2; format v1 files still restore) with strict validation and transactional restore; the backup includes repeating job series and combined-invoice job links; job photos stay on the phone and are not in the backup file. CSV earnings report; PDF earnings report. Export and import use Android's Storage Access Framework. The **Google Drive backup** shortcuts open the same file picker; choose Google Drive there to save or restore. Google Drive must be installed and signed in on the device. Work Log does not sign in to Google or connect to Drive directly.
 - **GitHub updates** — WorkManager periodic check, optional check at app start, manual check, release notes, download size, progress and installation status.
 
 ### Privacy and money rules
@@ -69,7 +70,8 @@ Earlier v1.0.5 pre-release facts:
 - Private data is stored locally in a Room database. No analytics, ads or third-party SDKs. Shared team jobs and work entries sync only after you create or join a team, and only to the team server address you enter. Team data is not part of the JSON backup.
 - Android cloud backup is disabled for the app (`allowBackup=false`) so financial data is not copied to Google backups without the user's action. Use the built-in backup export, including Google Drive through Android's file picker.
 - Work Log has no account and does not use Google Sign-In or a Google Drive SDK. A Drive backup is copied only when the user chooses Google Drive in the system file picker.
-- Money is stored as integer minor units plus its currency code; hours and percentages use `BigDecimal`. No floating-point money arithmetic is used.
+- Money is stored as integer minor units plus its currency code; hours and percentages use `BigDecimal`. No floating-point money arithmetic is used. VAT is computed on the net amount (HALF_UP), added on top, and kept out of the earnings split. Each job and invoice keeps the VAT rate it was created with. Job distances are stored as plain numbers in the chosen unit (miles or kilometres) and converted when the unit changes.
+- Job photos are copied into the app's private files folder, scaled down, and never leave the phone (not in the backup, not in invoices).
 - The app never converts between currencies. Each job, payment and invoice stores its own currency. Currency can be changed only before the first job, invoice or payment exists; after that it is locked with an explanation.
 - Colleague earnings are private internal data and are excluded from invoice entities, PDFs and email templates.
 
@@ -80,7 +82,7 @@ Earlier v1.0.5 pre-release facts:
 - **Language:** Kotlin 2.2.21
 - **UI:** Jetpack Compose, Material 3, custom navy/green theme, Compose BOM 2025.12.01, Navigation Compose
 - **Architecture:** MVVM with a single app-scoped `WorkLogViewModel`, Repository pattern, clean separation of domain/data/UI
-- **Database:** Room 2.8.3 (schema v3, exported schema, `MIGRATION_1_2`, `MIGRATION_2_3`, seed callback, foreign keys, transactions). v3 adds phone-local shared team tables.
+- **Database:** Room 2.8.3 (schema v4, exported schema, `MIGRATION_1_2`, `MIGRATION_2_3`, `MIGRATION_3_4`, seed callback, foreign keys, transactions). v3 adds phone-local team tables. v4 adds repeating job series, VAT fields, job distance, job links on invoice items and job photos.
 - **Async:** Kotlin Coroutines and Flow
 - **Preferences:** DataStore Preferences
 - **Background work:** WorkManager 2.11.0
@@ -131,7 +133,8 @@ app/src/androidTest/             Instrumented tests (PDF, DB/backup, intents/pri
 - Foreign keys protect referential integrity: jobs reference clients (`RESTRICT`), payments reference jobs (`RESTRICT`) and invoices (`SET_NULL`), invoice items cascade from invoices, job worker snapshots keep a nullable link to workers (`SET_NULL`).
 - Deleting a job with payments/invoices is blocked. Deleting a client or colleague with financial history is blocked and the UI offers archiving instead.
 - Only completed jobs can receive payments or invoices. Only draft invoices can be deleted.
-- Backup restore validates the whole file, percentages, earnings, foreign keys, invoice totals/items and payment links before clearing and replacing data in a single transaction.
+- Backup restore validates the whole file, percentages, earnings, foreign keys, invoice totals/items, VAT amounts, repeat series and payment links before clearing and replacing data in a single transaction.
+- Combined invoices need finished, uninvoiced jobs of one client and one currency; jobs on an invoice can no longer be deleted or invoiced again. Repeated jobs never duplicate a visit date, and planned copies are created only up to two weeks ahead.
 
 ---
 
@@ -314,18 +317,18 @@ The resource files and PDF font support are Latin-extended (complete Lithuanian 
 
 ## Backup format
 
-Backups are UTF-8 JSON produced by `BackupService`, with `formatVersion: 1`. The file is documented by its version and validated strictly before restore.
+Backups are UTF-8 JSON produced by `BackupService`, with `formatVersion: 2` and `databaseSchemaVersion: 4`. Format version 1 files (from 1.1.x) still restore; their new fields get safe defaults (no series, no VAT, no distance). The file is documented by its version and validated strictly before restore.
 
 Top-level structure:
 
 ```json
 {
-  "formatVersion": 1,
-  "appVersion": "1.0.0",
-  "appVersionCode": 1,
-  "databaseSchemaVersion": 2,
-  "createdAt": "2026-12-23T11:45:00Z",
-  "counts": { "clients": 1, "workers": 2, "jobs": 1, "jobWorkers": 2, "payments": 1, "invoices": 1, "invoiceItems": 2 },
+  "formatVersion": 2,
+  "appVersion": "1.2.0",
+  "appVersionCode": 9,
+  "databaseSchemaVersion": 4,
+  "createdAt": "2026-12-26T11:45:00Z",
+  "counts": { "clients": 1, "workers": 2, "jobs": 1, "jobWorkers": 2, "payments": 1, "invoices": 1, "invoiceItems": 2, "jobSeries": 0 },
   "settings": { "...": "business settings row" },
   "preferences": { "languageTag": "en", "themeKey": "system", "onboardingComplete": true },
   "clients": [],
@@ -334,11 +337,12 @@ Top-level structure:
   "jobWorkers": [],
   "payments": [],
   "invoices": [],
-  "invoiceItems": []
+  "invoiceItems": [],
+  "jobSeries": []
 }
 ```
 
-- All tables are exported with their original IDs, timestamps, currency snapshots, invoice snapshots and links.
+- All tables are exported with their original IDs, timestamps, currency snapshots, invoice snapshots and links. New in v2: repeating series, job VAT rate/amount and distance, VAT rate/amount on invoices, and the job link on each invoice item (used by one invoice for several jobs). Photos are device files and are not exported.
 - Restore checks the format version, schema version, required fields, counts, enums, money/percentage ranges, worker percentages totaling 100, recomputed job totals/earnings, share allocations, invoice totals/items/payment links and foreign keys.
 - If any check fails, nothing is changed. If all checks pass, the current tables and preferences are replaced inside one Room transaction, and the backup's IDs are reused.
 - Backups are **not encrypted**. Store them securely. The file picker is used for export/restore via the Storage Access Framework. Google Drive is one of the locations the picker can offer when the Google Drive app is installed and signed in.
@@ -351,6 +355,8 @@ Top-level structure:
 - APK verification before installation: SHA-256 checksum (constant-time compare), ZIP/APK parsing, package name equals `com.worklog.app`, version code strictly greater than installed, and signing-certificate set equals the installed app's certificate set. The download is written to a `.part` file and renamed only after verification.
 - Cleartext traffic is disabled; only HTTPS GitHub URLs are used.
 - Update installation opens Android's package installer through FileProvider; the app does not attempt to bypass Android security.
+- Job photos live in the app's private files folder; the camera receives a FileProvider URI for one temporary file and copies are scaled down.
+- With the app lock on, the app window sets `FLAG_SECURE` (no screenshots or recent-apps preview) and reminder notifications show only neutral text (no client, invoice number or amount).
 - Errors use stable `AppError` codes mapped to localised messages in the UI, while repository/domain code stays free of Android dependencies.
 - Database schema is exported and migrations are explicit; `MIGRATION_1_2` preserves existing rows.
 - Release keystore and signing properties are ignored by Git; CI signing material exists only as encrypted GitHub Actions secrets and a temporary file removed after the build.
@@ -359,13 +365,13 @@ Top-level structure:
 
 ## Testing
 
-See [TESTING.md](TESTING.md) for the full status matrix (tested / partial / not verified), how to run both test suites, and the manual device checklist that must pass before 1.0.1 is promoted from pre-release.
+See [TESTING.md](TESTING.md) for the full status matrix (tested / partial / not verified), how to run both test suites, and the manual device checklist that must pass before a release is promoted from pre-release.
 
 ```bash
-# 66 JVM/Robolectric tests
+# 94 JVM/Robolectric tests
 ./gradlew --no-daemon :app:testDebugUnitTest
 
-# 10 instrumented tests on a running API 34 emulator/device
+# 11 instrumented tests on a running API 34 emulator/device
 ./gradlew --no-daemon :app:installDebug :app:installDebugAndroidTest
 adb shell appops set com.worklog.app.debug REQUEST_INSTALL_PACKAGES allow
 adb shell am instrument -w -r com.worklog.app.debug.test/androidx.test.runner.AndroidJUnitRunner

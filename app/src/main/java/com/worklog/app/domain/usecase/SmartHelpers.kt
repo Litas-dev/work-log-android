@@ -34,7 +34,7 @@ object NextSteps {
         overdue.sortedBy { it.invoice.dueDate }.mapTo(steps) { it.toStep(NextStepKind.INVOICE_OVERDUE) }
         unsent.sortedBy { it.invoice.invoiceDate }.mapTo(steps) { it.toStep(NextStepKind.SEND_INVOICE) }
 
-        val invoicedJobs = open.mapNotNull { it.invoice.jobId }.toSet()
+        val invoicedJobs = open.flatMap { it.jobIds }.toSet()
         jobs.filter {
             it.job.status == JobStatus.COMPLETED.name &&
                 it.paymentSummary.outstandingMinor > 0 &&
@@ -94,4 +94,45 @@ object JobSuggestions {
     private fun newestFirst(jobs: List<JobItem>, clientId: Long): List<JobItem> = jobs
         .filter { it.job.clientId == clientId && it.job.description.isNotBlank() }
         .sortedWith(compareByDescending<JobItem> { it.job.jobDate }.thenByDescending { it.job.id })
+}
+
+/** Simple facts about one client, worked out from their jobs. */
+data class ClientInsights(
+    val owedMinor: Long,
+    val paidMinor: Long,
+    val completedJobs: Int,
+    /** The hourly rate used most often, or null when there are no finished jobs. */
+    val usualRateMinor: Long?,
+    /** Typical days from the job date to the last payment. Null until 2 jobs are fully paid. */
+    val typicalPayDays: Int?,
+    /** Finished jobs that have money owed and no invoice yet. Oldest first. */
+    val invoiceableJobs: List<JobItem>,
+)
+
+object ClientInsightsCalculator {
+    fun of(clientJobs: List<JobItem>): ClientInsights {
+        val completed = clientJobs.filter { it.job.status == JobStatus.COMPLETED.name }
+        val usualRate = completed
+            .filter { it.job.hourlyRateMinor > 0 }
+            .groupingBy { it.job.hourlyRateMinor }
+            .eachCount()
+            .maxWithOrNull(compareBy<Map.Entry<Long, Int>> { it.value }.thenBy { it.key })
+            ?.key
+        val payDays = completed
+            .filter { it.job.totalMinor > 0 && it.paymentSummary.outstandingMinor <= 0 && it.payments.isNotEmpty() }
+            .map { item -> (item.payments.maxOf { it.date } - item.job.jobDate).coerceAtLeast(0L) }
+            .sorted()
+        val typical = if (payDays.size >= 2) payDays[(payDays.size - 1) / 2].toInt() else null
+        val invoiceable = completed
+            .filter { it.invoiceCount == 0 && it.job.totalMinor > 0 && it.paymentSummary.outstandingMinor > 0 }
+            .sortedWith(compareBy<JobItem> { it.job.jobDate }.thenBy { it.job.id })
+        return ClientInsights(
+            owedMinor = completed.sumOf { it.paymentSummary.outstandingMinor },
+            paidMinor = clientJobs.sumOf { it.paymentSummary.paidMinor },
+            completedJobs = completed.size,
+            usualRateMinor = usualRate,
+            typicalPayDays = typical,
+            invoiceableJobs = invoiceable,
+        )
+    }
 }

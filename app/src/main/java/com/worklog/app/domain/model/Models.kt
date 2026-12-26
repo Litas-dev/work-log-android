@@ -47,6 +47,43 @@ enum class DateFormatOption(val pattern: String?) {
     }
 }
 
+/** How often a job repeats. NONE means a one-off job. */
+enum class RepeatRule {
+    NONE, WEEKLY, BIWEEKLY, MONTHLY;
+
+    /**
+     * The first date after [day] (epoch day) for this rule. Monthly dates are counted from
+     * [anchorDay], so a job on the 31st comes back on the last day of shorter months and then
+     * on the 31st again, without drifting.
+     */
+    fun nextAfter(day: Long, anchorDay: Long = day): Long = when (this) {
+        NONE -> day
+        WEEKLY -> day + 7
+        BIWEEKLY -> day + 14
+        MONTHLY -> {
+            val anchor = LocalDate.ofEpochDay(anchorDay)
+            val current = LocalDate.ofEpochDay(day)
+            var months = java.time.temporal.ChronoUnit.MONTHS.between(anchor, current).coerceAtLeast(0L)
+            var candidate = anchor.plusMonths(months)
+            while (candidate.toEpochDay() <= day) {
+                months += 1
+                candidate = anchor.plusMonths(months)
+            }
+            candidate.toEpochDay()
+        }
+    }
+
+    companion object {
+        fun fromName(name: String?): RepeatRule = entries.firstOrNull { it.name == name } ?: NONE
+    }
+}
+
+enum class DistanceUnit { MI, KM;
+    companion object {
+        fun fromName(name: String?): DistanceUnit = entries.firstOrNull { it.name == name } ?: MI
+    }
+}
+
 enum class PeriodPreset { TODAY, THIS_WEEK, THIS_MONTH, THIS_YEAR, ALL_TIME, CUSTOM }
 
 val SUPPORTED_CURRENCIES: List<String> = listOf("GBP", "NOK", "EUR")

@@ -74,7 +74,7 @@ class DatabaseBackupAndMigrationInstrumentedTest {
         dbNames += name
         val db = Room.databaseBuilder(context, WorkLogDatabase::class.java, name)
             .allowMainThreadQueries()
-            .addMigrations(WorkLogDatabase.MIGRATION_1_2, WorkLogDatabase.MIGRATION_2_3)
+            .addMigrations(WorkLogDatabase.MIGRATION_1_2, WorkLogDatabase.MIGRATION_2_3, WorkLogDatabase.MIGRATION_3_4)
             .build()
         openDatabases += db
         return db
@@ -192,7 +192,7 @@ class DatabaseBackupAndMigrationInstrumentedTest {
     private fun newFileDatabaseAfterReopen(name: String): WorkLogDatabase {
         val db = Room.databaseBuilder(context, WorkLogDatabase::class.java, name)
             .allowMainThreadQueries()
-            .addMigrations(WorkLogDatabase.MIGRATION_1_2, WorkLogDatabase.MIGRATION_2_3)
+            .addMigrations(WorkLogDatabase.MIGRATION_1_2, WorkLogDatabase.MIGRATION_2_3, WorkLogDatabase.MIGRATION_3_4)
             .build()
         openDatabases += db
         return db
@@ -209,8 +209,8 @@ class DatabaseBackupAndMigrationInstrumentedTest {
 
         val json = backup.exportBackupJson("1.0.0", 1)
         val root = JSONObject(json)
-        assertEquals(1, root.getInt("formatVersion"))
-        assertEquals(3, root.getInt("databaseSchemaVersion"))
+        assertEquals(2, root.getInt("formatVersion"))
+        assertEquals(4, root.getInt("databaseSchemaVersion"))
         assertEquals(1, root.getJSONArray("clients").length())
         assertEquals(1, root.getJSONArray("jobs").length())
         assertEquals(2, root.getJSONArray("jobWorkers").length())
@@ -438,7 +438,7 @@ class DatabaseBackupAndMigrationInstrumentedTest {
         val repo = WorkLogRepository(db)
         repo.initialize()
         val sqlite = db.openHelper.readableDatabase
-        assertEquals(3, sqlite.version)
+        assertEquals(4, sqlite.version)
 
         // Existing v1 rows survive the migration.
         val client = db.workLogDao().getClient(1)!!
@@ -447,6 +447,10 @@ class DatabaseBackupAndMigrationInstrumentedTest {
         assertEquals("Legacy job", job.description)
         assertEquals(6000L, job.totalMinor)
         assertTrue("v1 jobs default to including expenses in the split", job.includeExpensesInSplit)
+        assertNull("old jobs do not repeat", job.seriesId)
+        assertEquals(0L, job.vatMinor)
+        assertEquals(0.0, job.distance, 0.0)
+        assertEquals(6000L, job.netMinor)
         val payment = db.workLogDao().getPayment(1)!!
         assertEquals(1000L, payment.amountMinor)
         assertEquals("OLD-PAY", payment.reference)

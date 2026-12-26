@@ -29,6 +29,12 @@ fun appErrorRes(error: AppError): Int = when (error) {
     AppError.INVALID_HOURS -> R.string.error_invalid_hours
     AppError.INVALID_RATE -> R.string.error_invalid_rate
     AppError.INVALID_EXPENSES -> R.string.error_invalid_expenses
+    AppError.INVALID_DISTANCE -> R.string.error_invalid_distance
+    AppError.INVALID_VAT_RATE -> R.string.error_invalid_vat_rate
+    AppError.INVALID_MILEAGE_RATE -> R.string.error_invalid_mileage_rate
+    AppError.NO_JOBS_SELECTED -> R.string.error_no_jobs_selected
+    AppError.INVOICE_JOBS_INVALID -> R.string.error_invoice_jobs_invalid
+    AppError.PHOTO_FAILED -> R.string.error_photo_failed
     AppError.INVALID_PERCENTAGE -> R.string.error_invalid_percentage
     AppError.PERCENTAGES_NOT_100 -> R.string.error_percentages_not_100
     AppError.NO_WORKERS -> R.string.error_no_workers
@@ -97,6 +103,23 @@ fun jobStatusRes(status: JobStatus): Int = when (status) {
 
 @StringRes
 fun jobStatusRes(status: String): Int = jobStatusRes(status.asJobStatus())
+
+@StringRes
+fun repeatRuleRes(rule: com.worklog.app.domain.model.RepeatRule): Int = when (rule) {
+    com.worklog.app.domain.model.RepeatRule.NONE -> R.string.repeat_never
+    com.worklog.app.domain.model.RepeatRule.WEEKLY -> R.string.repeat_weekly
+    com.worklog.app.domain.model.RepeatRule.BIWEEKLY -> R.string.repeat_biweekly
+    com.worklog.app.domain.model.RepeatRule.MONTHLY -> R.string.repeat_monthly
+}
+
+/** Short sentence for a repeating job, for example "Repeats every week". */
+@StringRes
+fun repeatSentenceRes(rule: com.worklog.app.domain.model.RepeatRule): Int = when (rule) {
+    com.worklog.app.domain.model.RepeatRule.NONE -> R.string.repeat_never
+    com.worklog.app.domain.model.RepeatRule.WEEKLY -> R.string.repeat_sentence_weekly
+    com.worklog.app.domain.model.RepeatRule.BIWEEKLY -> R.string.repeat_sentence_biweekly
+    com.worklog.app.domain.model.RepeatRule.MONTHLY -> R.string.repeat_sentence_monthly
+}
 
 @StringRes
 fun paymentStatusRes(status: PaymentStatus): Int = when (status) {

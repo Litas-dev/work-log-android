@@ -16,7 +16,8 @@ class AppContainer(context: Context) {
     private val appContext = context.applicationContext
 
     val database: WorkLogDatabase = WorkLogDatabase.create(appContext)
-    val repository: WorkLogRepository = WorkLogRepository(database)
+    val photosDir: java.io.File = java.io.File(appContext.filesDir, "job_photos").apply { mkdirs() }
+    val repository: WorkLogRepository = WorkLogRepository(database).also { it.photosDir = photosDir }
     val preferences: PreferencesRepository = PreferencesRepository(appContext)
     val backupService: BackupService = BackupService(database, preferences)
     val invoicePdfGenerator: InvoicePdfGenerator = InvoicePdfGenerator(appContext)

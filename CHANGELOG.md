@@ -2,6 +2,31 @@
 
 All notable changes to Work Log are recorded here. Versions follow semantic versioning and GitHub release tags use the `vX.Y.Z` format.
 
+## v1.2.0 - 2026-12-26 (pre-release)
+
+Version code 9. Room schema v4 (automatic upgrade from v3). Backup format v2; older format v1 backups still restore.
+
+### Added
+
+- Repeating jobs: every week, every 2 weeks or every month. The app adds the next visits as planned jobs, up to 2 weeks ahead. "Stop repeating" on a job removes only the planned visits that were not touched.
+- One invoice for several jobs: on a client page, "One invoice for unpaid jobs" puts all finished unpaid jobs of that client on one invoice. Each job stays its own line. A payment for the invoice is shared over its jobs, oldest first.
+- Client page: "Owed now", "Paid so far", usual rate, usual payment time, Call, Text, Email and Directions buttons, and the one-invoice shortcut.
+- Week planner on the Jobs screen: switch between List and Week. The week runs Monday to Sunday, shows the week total and has a "+" button on each day to add a job on that date.
+- Mileage: write the distance driven on each job (miles or kilometres) and set a rate per mile or km. The Earnings screen shows total distance and the mileage allowance. Saved distances convert when you change the unit.
+- Optional VAT for VAT-registered users: VAT number and rate under Settings → Tax and mileage. Each job has "Add VAT"; invoices show subtotal, VAT and the VAT number. VAT is added on top and is never part of the earnings split.
+- Tax section on the Earnings screen, CSV report and PDF report: VAT collected, distance driven and mileage allowance.
+- Before and after photos on a job: take a photo or pick one from the gallery. Photos stay in the app's private storage, are made smaller and are not in the backup file.
+- App lock: ask for fingerprint, face or the phone screen lock when the app opens, and again after one minute away. While it is on, the app preview is hidden in the recent apps list and invoice reminders do not show the client or the amount.
+- Invoice detail: an "Add payment" button records money received for the whole invoice, pre-filled with the amount left to pay.
+
+### Changed
+
+- Settings: new "Tax and mileage" card. The app lock switch sits with payment reminders.
+- Earnings: "Total generated" includes VAT on jobs where VAT is added. Worker shares do not include VAT.
+- Backup files now use format version 2 and include repeating job series and the job links of combined invoices. Format version 1 backups still restore.
+- Jobs: explicit List / Week switch. A link from Home or a client with a filter always opens the list, so no filter is silently lost.
+- Client page: the contact buttons wrap to a second line on small screens.
+
 ## v1.1.1 - 2026-12-25 (pre-release)
 
 Version code 8. A more professional look. No data changes: the database stays at version 3.

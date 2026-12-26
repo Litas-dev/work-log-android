@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <plurals name="client_pays_days">
+        <item quantity="one">Per %1$d dieną</item>
+        <item quantity="few">Per %1$d dienas</item>
+        <item quantity="many">Per %1$d dienos</item>
+        <item quantity="other">Per %1$d dienų</item>
+    </plurals>
+</resources>

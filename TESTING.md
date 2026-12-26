@@ -1,6 +1,16 @@
 # Testing and release status
 
-## Current status: v1.1.1 is a pre-release and NOT acceptance-ready
+## Current status: v1.2.0 is a pre-release and NOT acceptance-ready
+
+v1.2.0 (versionCode 9) adds repeating jobs, one invoice for several unpaid jobs, a Monday-to-Sunday week planner, a richer client page, optional VAT, mileage, before/after job photos and an app lock. The database upgrades itself from version 3 to 4 (and from older versions); backups use format version 2 and format version 1 backups still restore. The automated tests pass, but real-device acceptance checks are still pending, so v1.2.0 is a pre-release and not the accepted production build.
+
+### v1.2.0 source checks
+
+- **94 JVM/Robolectric unit tests: pass** (`:app:testDebugUnitTest`), including 16 new `NewFeaturesRepositoryTest` tests (VAT added on top and never split, mileage and allowance, repeating job copies and stop, one invoice for several jobs and payment sharing, client insights, mixed VAT rates, distance unit conversion, earnings report tax section, backup round trip of v2 data).
+- **2 Node.js server tests: pass** (`node --test server/test/server.test.mjs`).
+- **11 instrumented tests: pass** on an Android 15 (API 35) x86_64 emulator (`:app:connectedDebugAndroidTest`, 0 failed), including the v1→v4 database upgrade, format v2 backup round trip, the full UI journey, PDF, the Team screen with background sync, and the live GitHub update check.
+- **Checked by eye on the emulator (light mode):** Home, Jobs list and Week planner, job details, job form (top fields, VAT toggle, More options with miles driven), client page with contact buttons and the one-invoice shortcut, One invoice screen, invoice details and preview with subtotal/VAT, Record payment dialog, Settings Tax and mileage card, and the Earnings overview Tax section.
+- **Not verified:** a physical phone, a real HTTPS team server, two phones in one team, camera and gallery photo flows with real photo apps, the phone's real fingerprint/PIN prompt, and release-build team sync.
 
 The v1.0.5 GitHub Release is marked **pre-release** and replaces the superseded v1.0.4, v1.0.3, v1.0.2, v1.0.1 and v1.0.0 pre-releases. It is a simple-mode UI update: a shorter dashboard, a shorter job form (new jobs default to Completed; the split shows only when colleagues exist; Add client inside the form), fewer payment and invoice fields under "More options", invoice filters All / Unpaid / Paid, new invoices start in the app language, advanced settings folded away, plain words, and one Delete button on job details. It includes all v1.0.4 changes (the additional expenses invoice fix and the Byts2 Ltd credit) (versionCode 6). Real-device acceptance checks are still pending, so 1.0.5 is not yet the accepted production build.
 
@@ -37,7 +47,7 @@ What has **not** been verified, and therefore blocks declaring 1.0.5 ready:
 
 ## Automated tests
 
-### JVM and Robolectric (66 tests)
+### JVM and Robolectric (94 tests)
 
 ```bash
 export JAVA_HOME=/path/to/jdk17
@@ -57,10 +67,13 @@ Reports: `app/build/reports/tests/testDebugUnitTest/index.html`.
 | `PdfTextLayoutTest` | PDF text wrapping, line breaking and layout helpers for both languages. |
 | `ReleaseSelectorTest` | Semantic version ordering, prerelease and draft filtering, newer-only selection, APK asset preference, checksum parsing and constant-time comparison. |
 | `DemoDataServiceTest` | Demo data load fills blank business fields and creates demo clients, colleagues, jobs, payments and invoices; removal deletes only tracked demo rows, keeps real records, keeps a demo client still used by a real job, and clears demo-filled business fields only when unchanged. |
+| `NewFeaturesRepositoryTest` | Repeating jobs (copies two weeks ahead, missed dates skipped, month-end dates, stop repeating keeps finished and paid visits), VAT (added on top, never split, not added when not registered, mixed rates), mileage and unit conversion on saved jobs, one invoice for several jobs (lines, earlier payments, payment sharing, rejection rules), client insights, earnings tax section and backup round trip of v2 data. |
+| `SmartHelpersTest` | Next steps on Home, job suggestions from earlier jobs and rate choice. |
+| `TeamRepositoryIntegrationTest` | Team flows against the real Node server with two separate databases: isolation, roles, conflicts, entry immutability and deleted-job tombstones. |
 
 Robolectric tests pin `@Config(sdk = [34])` and use Android resources with an in-memory Room database.
 
-### Instrumented tests on an Android emulator (10 tests)
+### Instrumented tests on an Android emulator (11 tests)
 
 These run against the real debug app package (`com.worklog.app.debug`), real Room/SQLite files, real Android PDF rendering, real intents and the live GitHub Releases API.
 
@@ -73,14 +86,16 @@ adb shell appops set com.worklog.app.debug REQUEST_INSTALL_PACKAGES allow
 adb shell am instrument -w -r com.worklog.app.debug.test/androidx.test.runner.AndroidJUnitRunner
 ```
 
-A successful run ends with `OK (10 tests)`.
+A successful run ends with `OK (11 tests)`.
 
 | Test file | Tests | Covers |
 | --- | --- | --- |
 | `DemoDataAndNavigationInstrumentedTest` | 1 | Real `MainActivity`: bottom tabs always open the selected screen (Dashboard never reopens Settings after switching tabs), Settings → Demo data loads demo records that appear on Dashboard and Jobs, and Remove demo data (with confirmation) deletes them so Dashboard and Jobs are empty again. |
 | `WorkLogUiEndToEndInstrumentedTest` | 1 | Real `MainActivity` + ViewModel + Room + DataStore journey entered entirely through the UI: onboarding → business settings → client → colleague (50%) → job (4h × GBP 30 + GBP 10 = GBP 130, split 50/50 = GBP 65 each) → mark completed → partial payment GBP 30 → invoice in Lithuanian while the app is English → mark sent → dashboard totals (GBP 130 / 65 / 65 / 30 / 100 outstanding, 1 unpaid invoice) → switch app language to Lithuanian → close and restart activity → data and language persist. |
 | `NativePdfInstrumentedTest` | 2 | Native PDF invoice in English and Lithuanian: `%PDF-` header, A4 page size, PDFBox text extraction, Lithuanian diacritics, multi-page Lithuanian invoice, `PdfRenderer` page smoke rendering/header coverage, selectable text, and **no colleague names, earnings or 50% split** in either language. Earnings report PDF in both languages includes worker sections. |
-| `DatabaseBackupAndMigrationInstrumentedTest` | 3 | Real SQLite database close/reopen persistence; backup JSON round trip through the real app, tamper rejection and unsupported format version rejection; manual v1→v2 Room migration with existing rows preserved and defaults applied. |
+| `DatabaseBackupAndMigrationInstrumentedTest` | 3 | Real SQLite database close/reopen persistence; format v2 backup JSON round trip through the real app, tamper rejection and unsupported format version rejection; manual v1→v4 Room migration with existing rows preserved and defaults applied (old jobs get no series, zero VAT and zero distance). |
+| `TeamScreenInstrumentedTest` | 1 | Real Team screen on the emulator against a local Node server: create a team, add a shared job and work entry, a second member joins and sees the data, **Sync now**, then the WorkManager worker pulls new work while the Team screen is closed; periodic sync `team_sync` is scheduled. |
+| `UpdateManagerLiveInstrumentedTest` | 1 | Live GitHub check against the latest published release: default stable check never returns a pre-release; opt-in pre-release check finds the latest release and its APK; downloads the real APK, compares its SHA-256 with the release checksum; accepts real package/version/signer and rejects wrong package, same/older version, wrong signer and invalid APK; installer intent resolves and the FileProvider URI can be read. |
 | `InvoiceMessagingAndPrintInstrumentedTest` | 2 | Email and share intents resolve (test-only `FakeEmailActivity`), attachment URI is readable and byte-equal to the PDF, Lithuanian email subject/body are independent of app language; `InvoicePrintAdapter` writes the exact PDF bytes and the expected document info. |
 | `UpdateManagerLiveInstrumentedTest` | 1 | Live GitHub check against the latest published release: default stable check never returns a pre-release; opt-in pre-release check finds the latest release and its APK; downloads the real APK, compares its SHA-256 with the release checksum; accepts real package/version/signer and rejects wrong package, same/older version, wrong signer and invalid APK; `downloadAndVerify` rejects the debug package and cleans up; installer intent resolves and the FileProvider URI can be read. |
 
@@ -108,15 +123,23 @@ Legend: **Tested** = verified by an automated test at the stated level; **Partia
 | Area | Implemented | Automated verification | Real-device status |
 | --- | --- | --- | --- |
 | Money arithmetic, splits, payment/invoice status rules | Yes | **Tested** (JVM unit tests) | No device dependency |
-| Room schema, DAO workflows, v1→v2 migration, SQLite persistence | Yes | **Tested** (JVM Robolectric + instrumented on emulator) | Not tested on physical device |
+| Room schema, DAO workflows, v1→v4 migrations, SQLite persistence | Yes | **Tested** (JVM Robolectric + instrumented on emulator) | Not tested on physical device |
 | Backup/restore validation and transactional replace | Yes | **Tested** (JVM + instrumented round trip/tamper/version rejection) | SAF picker UI flow and Google Drive save/restore not verified |
-| Team sharing: team create/join, invite rotation, member removal, shared jobs, work entries, offline sync, team isolation | Yes (server + app code) | **Partial** (4 JVM integration tests against the real server + 2 Node server tests; UI code compiles only) | Team screen, background sync and live HTTPS host not verified on a device |
+| Team sharing: team create/join, invite rotation, member removal, shared jobs, work entries, offline sync, team isolation | Yes (server + app code) | **Partial** (4 JVM integration tests against the real server, 2 Node server tests, 1 emulator UI + WorkManager test) | Team screen and background sync verified on emulator against a local server; live HTTPS host and two real phones not verified |
+| Repeating jobs (weekly, every 2 weeks, monthly; planned visits 2 weeks ahead; stop repeating) | Yes | **Tested** (JVM repository tests: copies, missed dates, month-end, stop keeps finished/paid visits) | Repeat picker and Stop repeating dialog not exercised on the emulator; not tested on physical device |
+| One invoice for several unpaid jobs + payment sharing | Yes | **Partial** (JVM repository tests for totals, items, earlier payments, payment sharing and rejection rules; created and viewed on the emulator by hand; VAT subtotal checked by eye) | Not tested on physical device |
+| Week planner (List / Week switch, add job on a day) | Yes | **Partial** (Week view with demo data viewed on the emulator; day "+" pre-fills the job date in code; no automated UI test) | Not tested on physical device |
+| Client page (owed, paid, usual rate, pay days, contact buttons, one invoice shortcut) | Yes | **Partial** (insights tested in JVM; page, contact buttons and shortcut viewed on the emulator; call/text/email/directions intents not automated) | Not tested on physical device |
+| VAT (optional; job toggle; invoice subtotal, VAT and VAT number; tax totals) | Yes | **Partial** (JVM tests for VAT maths, invoices, earnings, CSV and backup; tax card, job form and invoice preview viewed on the emulator; VAT line in the invoice PDF not asserted by a PDF text test) | Not tested on physical device or paper |
+| Mileage (distance per job, mi/km, rate, allowance) | Yes | **Partial** (JVM tests for storage, validation, unit conversion, allowance and report data; settings card, job form and Earnings tax section viewed on the emulator) | Not tested on physical device |
+| Job photos (before/after, camera or gallery) | Yes | **Partial** (storage, scaling and FileProvider code reviewed; photo section not exercised on the emulator) | Camera, gallery and real photo files not verified |
+| App lock (fingerprint, face or phone screen lock; hides recent-apps preview; neutral reminders) | Yes | **Partial** (BiometricPrompt wiring and source review only; no automated test; prompt not triggered because the emulator AVD has no enrolled screen lock) | Real fingerprint, face, PIN and pattern flows not verified on a physical device |
 | Save to / restore from Google Drive (via Android file picker) | Yes | **Partial** (same backup service and SAF launchers are tested; Drive picker flow not automated) | Real Google Drive account and cross-device restore not verified |
 | Jobs, clients, colleagues, earnings, payments UI | Yes | **Tested** (Compose E2E journey on API 34 emulator) | Not tested on physical device; layout/accessibility not reviewed |
 | Invoice creation, numbering, snapshots, statuses, privacy | Yes | **Tested** (JVM + UI E2E + PDF privacy assertions) | Not tested on physical device |
 | Invoice additional expenses line (QTY 1, RATE = expense amount) | Yes | **Partial** (JVM test checks saved quantity 1 and rate = expense amount; invoice preview/PDF layout not visually checked) | Not checked on physical device or paper |
 | Native A4 PDF invoice, EN/LT text, selectable text, multi-page, diacritics | Yes | **Tested** (PDFBox text extraction + `PdfRenderer` on emulator) | Not visually reviewed on physical device or paper |
-| Earnings report PDF | Yes | **Tested** (emulator PDFBox in EN/LT) | Not tested on physical device |
+| Earnings report PDF | Yes | **Partial** (emulator PDFBox in EN/LT for worker sections; the new VAT/mileage Tax block is not asserted by a PDF text test) | Not tested on physical device |
 | Earnings CSV export | Yes | **Tested** (JVM `CsvExporterTest`) | SAF save flow not verified |
 | Email invoice | Yes | **Partial** (intent extras/attachment bytes tested; no real email app delivery) | Not verified with a real email client |
 | Share invoice PDF | Yes | **Partial** (share intent resolves; attachment readable) | Not verified with real share targets |
@@ -128,9 +151,9 @@ Legend: **Tested** = verified by an automated test at the stated level; **Partia
 | Release signing, checksum, tag-driven release workflow | Yes | **Tested** (tag `v1.0.4` run [51570605913](https://github.com/Litas-dev/work-log-android/actions/runs/51570605913) passed unit + emulator tests, built and signed the APK, verified signature, uploaded APK + SHA-256; downloaded asset SHA-256, package, versionCode 5/versionName 1.0.4 and certificate verified) | Signed release not installed/tested on a physical device yet |
 | Tag-driven releases gated by emulator tests | Yes | **Tested** (v1.0.4 release job ran only after the Unit and emulator tests reusable workflow passed) | No physical-device update-install test yet |
 
-## Manual device checklist (required before promoting 1.0.4)
+## Manual device checklist (required before promoting a pre-release)
 
-These items still need a real Android phone (ideally API 26/29/34+) and are the reason 1.0.4 remains a pre-release.
+These items still need a real Android phone (ideally API 26/29/34+) and are the reason the app remains a pre-release.
 
 ### Install and offline use
 
@@ -179,3 +202,15 @@ These items still need a real Android phone (ideally API 26/29/34+) and are the 
 3. Confirm checksum, package, version and signature checks run and the Android installer opens with a confirmation prompt.
 4. Confirm the app does not claim the update is installed before Android confirms it, and that existing data is preserved after installation.
 5. Publish a higher stable version tag and confirm the update is detected; publish an older tag and confirm it is ignored; confirm pre-releases are ignored unless the setting is enabled.
+
+### v1.2.0 additions
+
+1. **Repeating jobs:** create a job with Repeat → Every week; confirm planned visits appear up to 2 weeks ahead, editing or deleting one visit does not break the others, and Stop repeating removes only untouched planned visits. Check a monthly job on day 29–31 across a short month.
+2. **One invoice for several jobs:** finish two unpaid jobs for one client, open the client page, tap One invoice for unpaid jobs, untick one job and confirm the total follows; create the invoice and record one payment; confirm the payment shows on the jobs, oldest first, and a job on an invoice cannot be deleted or invoiced again.
+3. **Week planner:** switch Jobs to Week, move to previous/next week, tap "+" on a day and confirm the new job form opens with that date (future dates start as Scheduled). Open Jobs from a Home figure with a filter and confirm the list (not the week) opens with the filter.
+4. **Client page:** check Owed now, Paid so far, usual rate and usual payment time; test Call, Text, Email and Directions on a small phone and confirm the buttons wrap and do not cut their labels.
+5. **VAT:** turn on I am VAT registered, add VAT number and rate, add VAT to a job; confirm the job total, invoice preview and PDF show subtotal, VAT and VAT number, and worker shares do not include VAT. Check that a combined invoice with different VAT rates shows just "VAT" without a percentage.
+6. **Mileage:** add miles to a job, switch Miles ↔ Kilometres in Tax and mileage and confirm old job distances convert; check the Earnings screen, CSV and PDF Tax section.
+7. **Photos:** on a job, take a before photo with the real camera app and pick an after photo from the gallery; open and delete a photo; delete the job and confirm the photos disappear. Confirm photos are not in the backup file.
+8. **App lock:** set a phone screen lock first, turn the app lock on and restart the app; confirm the fingerprint/PIN prompt appears, Back returns to the home screen, the app preview is hidden in recent apps, and returning after more than a minute asks again. Confirm reminders show only neutral text while the lock is on, and that turning the lock on does not lock the current session.
+9. **Upgrade:** install 1.1.1, add data, then install 1.2.0 over it; confirm all data stays and the database upgrades automatically.

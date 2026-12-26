@@ -1,6 +1,25 @@
+@file:OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
+
 package com.worklog.app.ui
 
 import android.content.Context
+import android.content.ActivityNotFoundException
+import android.content.Intent
+import android.net.Uri
+import android.widget.Toast
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.automirrored.filled.Send
+import androidx.compose.material.icons.filled.Call
+import androidx.compose.material.icons.filled.Place
+import androidx.compose.material3.Surface
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.res.pluralStringResource
+import com.worklog.app.domain.usecase.ClientInsightsCalculator
+import com.worklog.app.ui.components.InitialAvatar
+import com.worklog.app.ui.components.ThinDivider
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -9,7 +28,9 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
@@ -217,6 +238,7 @@ fun ClientDetailScreen(
     onNewJob: (Long) -> Unit,
     onOpenJob: (Long) -> Unit,
     onOpenInvoice: (Long) -> Unit,
+    onMakeInvoice: (Long) -> Unit = {},
 ) {
     val clients by vm.clients.collectAsStateWithLifecycle()
     val jobs by vm.jobs.collectAsStateWithLifecycle()
@@ -233,9 +255,7 @@ fun ClientDetailScreen(
     var showArchiveOffer by remember { mutableStateOf(false) }
 
     val clientJobs = remember(jobs, clientId) { jobs.filter { it.job.clientId == clientId } }
-    val completed = clientJobs.filter { it.job.status == JobStatus.COMPLETED.name }
-    val totalValue = completed.sumOf { it.job.totalMinor }
-    val outstanding = completed.sumOf { it.paymentSummary.outstandingMinor }
+    val insights = remember(clientJobs) { ClientInsightsCalculator.of(clientJobs) }
     val clientInvoices = invoices.filter { it.invoice.clientId == clientId }
 
     Scaffold(
@@ -274,28 +294,64 @@ fun ClientDetailScreen(
             ) {
                 item {
                     SectionCard {
-                        Row(verticalAlignment = Alignment.Top, modifier = Modifier.fillMaxWidth()) {
+                        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
+                            InitialAvatar(client.name, modifier = Modifier.size(56.dp))
+                            Spacer(Modifier.width(14.dp))
                             Column(Modifier.weight(1f)) {
                                 Text(client.name, style = MaterialTheme.typography.titleLarge)
                                 if (client.companyName.isNotBlank()) {
                                     Text(client.companyName, style = MaterialTheme.typography.titleSmall, color = extra.secondaryText)
                                 }
-                            }
-                            if (client.archived) {
-                                InfoBanner(text = stringResource(R.string.clients_archived_badge), modifier = Modifier.fillMaxWidth(0.42f))
+                                if (client.archived) {
+                                    Text(
+                                        stringResource(R.string.clients_archived_badge),
+                                        style = MaterialTheme.typography.labelMedium,
+                                        color = extra.onWarningContainer,
+                                    )
+                                }
                             }
                         }
-                        Spacer(Modifier.height(8.dp))
-                        if (client.contactPerson.isNotBlank()) KeyValueRow(stringResource(R.string.clients_contact_person), client.contactPerson)
-                        if (client.email.isNotBlank()) KeyValueRow(stringResource(R.string.clients_email), client.email)
-                        if (client.phone.isNotBlank()) KeyValueRow(stringResource(R.string.clients_phone), client.phone)
-                        if (client.billingAddress.isNotBlank()) KeyValueRow(stringResource(R.string.clients_billing_address), client.billingAddress)
-                        if (client.orgNumber.isNotBlank()) KeyValueRow(stringResource(R.string.clients_org_number), client.orgNumber)
-                        client.defaultHourlyRateMinor?.let {
-                            KeyValueRow(
-                                stringResource(R.string.clients_default_rate),
-                                formatMoney(it, settings.currency, locale),
-                            )
+                        val phone = client.phone.trim()
+                        val email = client.email.trim()
+                        val address = client.billingAddress.trim()
+                        if (phone.isNotEmpty() || email.isNotEmpty() || address.isNotEmpty()) {
+                            Spacer(Modifier.height(14.dp))
+                            // Buttons keep their natural width and wrap to a new line on narrow screens.
+                            FlowRow(
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                verticalArrangement = Arrangement.spacedBy(8.dp),
+                                modifier = Modifier.fillMaxWidth(),
+                            ) {
+                                if (phone.isNotEmpty()) {
+                                    ContactAction(Icons.Default.Call, stringResource(R.string.client_action_call), Modifier.widthIn(min = 76.dp)) {
+                                        openIntent(context, Intent(Intent.ACTION_DIAL, Uri.fromParts("tel", phone, null)))
+                                    }
+                                    ContactAction(Icons.AutoMirrored.Filled.Send, stringResource(R.string.client_action_text), Modifier.widthIn(min = 76.dp)) {
+                                        openIntent(context, Intent(Intent.ACTION_SENDTO, Uri.fromParts("smsto", phone, null)))
+                                    }
+                                }
+                                if (email.isNotEmpty()) {
+                                    ContactAction(Icons.Default.Email, stringResource(R.string.client_action_email), Modifier.widthIn(min = 76.dp)) {
+                                        openIntent(context, Intent(Intent.ACTION_SENDTO, Uri.fromParts("mailto", email, null)))
+                                    }
+                                }
+                                if (address.isNotEmpty()) {
+                                    ContactAction(Icons.Default.Place, stringResource(R.string.client_action_directions), Modifier.widthIn(min = 76.dp)) {
+                                        openIntent(context, Intent(Intent.ACTION_VIEW, Uri.parse("geo:0,0?q=" + Uri.encode(address))))
+                                    }
+                                }
+                            }
+                        }
+                        val details = listOfNotNull(
+                            client.contactPerson.takeIf { it.isNotBlank() }?.let { stringResource(R.string.clients_contact_person) to it },
+                            phone.takeIf { it.isNotEmpty() }?.let { stringResource(R.string.clients_phone) to it },
+                            email.takeIf { it.isNotEmpty() }?.let { stringResource(R.string.clients_email) to it },
+                            address.takeIf { it.isNotEmpty() }?.let { stringResource(R.string.clients_billing_address) to it },
+                            client.orgNumber.takeIf { it.isNotBlank() }?.let { stringResource(R.string.clients_org_number) to it },
+                        )
+                        if (details.isNotEmpty()) {
+                            Spacer(Modifier.height(10.dp))
+                            details.forEach { (label, value) -> KeyValueRow(label, value) }
                         }
                         if (client.notes.isNotBlank()) {
                             Spacer(Modifier.height(6.dp))
@@ -307,16 +363,57 @@ fun ClientDetailScreen(
 
                 item {
                     SectionCard {
-                        Text(stringResource(R.string.client_financial_summary), style = MaterialTheme.typography.titleMedium)
-                        Spacer(Modifier.height(6.dp))
-                        KeyValueRow(stringResource(R.string.client_jobs_completed), completed.size.toString())
-                        KeyValueRow(stringResource(R.string.client_total_value), formatMoney(totalValue, settings.currency, locale))
-                        KeyValueRow(
-                            stringResource(R.string.client_outstanding),
-                            formatMoney(outstanding, settings.currency, locale),
-                            bold = outstanding > 0,
-                        )
-                        KeyValueRow(stringResource(R.string.client_invoices_count), clientInvoices.size.toString())
+                        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
+                            Column(Modifier.weight(1f)) {
+                                Text(
+                                    stringResource(R.string.client_owed_now),
+                                    style = MaterialTheme.typography.labelLarge,
+                                    color = extra.secondaryText,
+                                )
+                                Text(
+                                    formatMoney(insights.owedMinor, settings.currency, locale),
+                                    style = MaterialTheme.typography.headlineMedium,
+                                    color = if (insights.owedMinor > 0) extra.onWarningContainer else MaterialTheme.colorScheme.onSurface,
+                                )
+                            }
+                            Column(horizontalAlignment = Alignment.End) {
+                                Text(
+                                    stringResource(R.string.client_total_paid),
+                                    style = MaterialTheme.typography.labelLarge,
+                                    color = extra.secondaryText,
+                                )
+                                Text(
+                                    formatMoney(insights.paidMinor, settings.currency, locale),
+                                    style = MaterialTheme.typography.titleLarge,
+                                    color = extra.success,
+                                )
+                            }
+                        }
+                        Spacer(Modifier.height(8.dp))
+                        ThinDivider()
+                        Spacer(Modifier.height(4.dp))
+                        KeyValueRow(stringResource(R.string.client_jobs_completed), insights.completedJobs.toString())
+                        (insights.usualRateMinor ?: client.defaultHourlyRateMinor)?.let {
+                            KeyValueRow(stringResource(R.string.client_usual_rate), formatMoney(it, settings.currency, locale))
+                        }
+                        insights.typicalPayDays?.let { days ->
+                            KeyValueRow(
+                                stringResource(R.string.client_pays_label),
+                                if (days == 0) {
+                                    stringResource(R.string.client_pays_same_day)
+                                } else {
+                                    pluralStringResource(R.plurals.client_pays_days, days, days)
+                                },
+                            )
+                        }
+                        if (insights.invoiceableJobs.isNotEmpty()) {
+                            Spacer(Modifier.height(10.dp))
+                            SecondaryButton(
+                                text = stringResource(R.string.client_make_invoice, insights.invoiceableJobs.size),
+                                onClick = { onMakeInvoice(client.id) },
+                                modifier = Modifier.fillMaxWidth(),
+                            )
+                        }
                     }
                 }
 
@@ -603,5 +700,35 @@ private fun ClientFormContent(
             PrimaryButton(text = stringResource(R.string.clients_save), onClick = { save() }, loading = saving)
             SecondaryButton(text = stringResource(R.string.action_cancel), onClick = onBack, enabled = !saving)
         }
+    }
+}
+
+@Composable
+private fun ContactAction(icon: ImageVector, label: String, modifier: Modifier = Modifier, onClick: () -> Unit) {
+    val extra = LocalWorkLogColors.current
+    Surface(
+        onClick = onClick,
+        shape = RoundedCornerShape(12.dp),
+        color = extra.brandSoft,
+        contentColor = extra.onBrandSoft,
+        modifier = modifier.heightIn(min = 60.dp),
+    ) {
+        Column(
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.Center,
+            modifier = Modifier.padding(horizontal = 4.dp, vertical = 8.dp),
+        ) {
+            Icon(icon, contentDescription = null, modifier = Modifier.size(22.dp))
+            Spacer(Modifier.height(4.dp))
+            Text(label, style = MaterialTheme.typography.labelMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
+    }
+}
+
+private fun openIntent(context: Context, intent: Intent) {
+    try {
+        context.startActivity(intent)
+    } catch (_: ActivityNotFoundException) {
+        Toast.makeText(context, R.string.client_action_no_app, Toast.LENGTH_SHORT).show()
     }
 }

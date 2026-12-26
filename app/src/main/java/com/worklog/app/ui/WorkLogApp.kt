@@ -41,6 +41,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.withResumed
+import androidx.compose.material.icons.filled.Lock
 import androidx.navigation.NavHostController
 import androidx.navigation.NavType
 import androidx.navigation.compose.NavHost
@@ -51,7 +53,12 @@ import androidx.navigation.navArgument
 import androidx.appcompat.app.AppCompatDelegate
 import androidx.core.os.LocaleListCompat
 import com.worklog.app.R
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.activity.compose.BackHandler
 import com.worklog.app.ui.components.LoadingScreen
+import com.worklog.app.ui.components.PrimaryButton
 import com.worklog.app.ui.components.SectionCard
 import com.worklog.app.ui.components.SectionHeading
 import com.worklog.app.ui.theme.LocalWorkLogColors
@@ -70,13 +77,14 @@ object Routes {
     const val UPDATE = "update"
     const val TEAM = "team"
     const val JOB_DETAIL_ROUTE = "job/{jobId}"
-    const val JOB_FORM_ROUTE = "jobForm?jobId={jobId}&clientId={clientId}"
+    const val JOB_FORM_ROUTE = "jobForm?jobId={jobId}&clientId={clientId}&date={date}"
     const val CLIENT_DETAIL_ROUTE = "client/{clientId}"
     const val CLIENT_FORM_ROUTE = "clientForm?clientId={clientId}"
     const val WORKER_DETAIL_ROUTE = "worker/{workerId}"
     const val WORKER_FORM_ROUTE = "workerForm?workerId={workerId}"
     const val INVOICE_BUILDER_ROUTE = "invoiceBuilder/{jobId}"
     const val INVOICE_DETAIL_ROUTE = "invoice/{invoiceId}"
+    const val CLIENT_INVOICE_ROUTE = "clientInvoice/{clientId}"
 
     fun jobs(status: String? = null, clientId: Long? = null, from: Long? = null, to: Long? = null): String =
         "jobs?status=${status ?: "all"}&clientId=${clientId ?: -1L}&from=${from ?: -1L}&to=${to ?: -1L}"
@@ -91,8 +99,8 @@ object Routes {
         "earnings?from=${from ?: -1L}&to=${to ?: -1L}"
 
     fun jobDetail(id: Long): String = "job/$id"
-    fun jobForm(jobId: Long? = null, clientId: Long? = null): String =
-        "jobForm?jobId=${jobId ?: -1L}&clientId=${clientId ?: -1L}"
+    fun jobForm(jobId: Long? = null, clientId: Long? = null, date: Long? = null): String =
+        "jobForm?jobId=${jobId ?: -1L}&clientId=${clientId ?: -1L}&date=${date ?: Long.MIN_VALUE}"
 
     fun clientDetail(id: Long): String = "client/$id"
     fun clientForm(clientId: Long? = null): String = "clientForm?clientId=${clientId ?: -1L}"
@@ -100,6 +108,7 @@ object Routes {
     fun workerForm(workerId: Long? = null): String = "workerForm?workerId=${workerId ?: -1L}"
     fun invoiceBuilder(jobId: Long): String = "invoiceBuilder/$jobId"
     fun invoiceDetail(id: Long): String = "invoice/$id"
+    fun clientInvoice(clientId: Long): String = "clientInvoice/$clientId"
 }
 
 private fun isTopLevelRoute(route: String?): Boolean = route == Routes.DASHBOARD ||
@@ -116,7 +125,7 @@ private data class BottomItem(
 )
 
 @Composable
-fun WorkLogApp(vm: WorkLogViewModel) {
+fun WorkLogApp(vm: WorkLogViewModel, lockRequired: Boolean = false, onUnlock: () -> Unit = {}) {
     val prefs by vm.preferences.collectAsStateWithLifecycle()
     val initialized by vm.initialized.collectAsStateWithLifecycle()
     if (prefs == null || !initialized) {
@@ -132,10 +141,64 @@ fun WorkLogApp(vm: WorkLogViewModel) {
         }
     }
     WorkLogTheme(themeKey = currentPrefs.themeKey) {
-        if (!currentPrefs.onboardingComplete) {
-            OnboardingScreen(onSelect = vm::completeOnboarding)
-        } else {
-            MainScaffold(vm)
+        val locked = currentPrefs.appLock && lockRequired
+        Box(Modifier.fillMaxSize()) {
+            // The app stays underneath the lock, so the user comes back to the same place.
+            Box(if (locked) Modifier.fillMaxSize().clearAndSetSemantics {} else Modifier.fillMaxSize()) {
+                if (!currentPrefs.onboardingComplete) {
+                    OnboardingScreen(onSelect = vm::completeOnboarding)
+                } else {
+                    MainScaffold(vm)
+                }
+            }
+            if (locked) LockScreen(onUnlock = onUnlock)
+        }
+    }
+}
+
+/** Covers the app until the user unlocks it with fingerprint, face or the phone PIN. */
+@Composable
+private fun LockScreen(onUnlock: () -> Unit) {
+    val extra = LocalWorkLogColors.current
+    val lifecycleOwner = androidx.lifecycle.compose.LocalLifecycleOwner.current
+    val activity = LocalContext.current as? android.app.Activity
+    LaunchedEffect(Unit) {
+        // Ask straight away, once the screen is in front.
+        lifecycleOwner.lifecycle.withResumed { onUnlock() }
+    }
+    BackHandler { activity?.moveTaskToBack(true) }
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(extra.background)
+            // Stop taps from reaching the app underneath.
+            .pointerInput(Unit) { awaitPointerEventScope { while (true) awaitPointerEvent().changes.forEach { it.consume() } } },
+        contentAlignment = Alignment.Center,
+    ) {
+        Column(
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 32.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            Surface(shape = RoundedCornerShape(24.dp), color = extra.topBar) {
+                Icon(
+                    imageVector = androidx.compose.material.icons.Icons.Default.Lock,
+                    contentDescription = null,
+                    tint = extra.heroAccent,
+                    modifier = Modifier.padding(20.dp).size(40.dp),
+                )
+            }
+            Spacer(Modifier.height(16.dp))
+            Text(
+                text = stringResource(R.string.app_lock_locked_title),
+                style = MaterialTheme.typography.headlineSmall,
+                color = MaterialTheme.colorScheme.onBackground,
+            )
+            Spacer(Modifier.height(24.dp))
+            PrimaryButton(
+                text = stringResource(R.string.app_lock_unlock),
+                onClick = onUnlock,
+                modifier = Modifier.fillMaxWidth(0.7f),
+            )
         }
     }
 }
@@ -319,6 +382,7 @@ private fun MainScaffold(vm: WorkLogViewModel) {
                     initialTo = to,
                     onOpenJob = { navController.navigate(Routes.jobDetail(it)) },
                     onNewJob = { navController.navigate(Routes.jobForm()) },
+                    onNewJobOn = { day -> navController.navigate(Routes.jobForm(date = day)) },
                 )
             }
 
@@ -397,6 +461,30 @@ private fun MainScaffold(vm: WorkLogViewModel) {
                     onNewJob = { navController.navigate(Routes.jobForm(clientId = it)) },
                     onOpenJob = { navController.navigate(Routes.jobDetail(it)) },
                     onOpenInvoice = { navController.navigate(Routes.invoiceDetail(it)) },
+                    onMakeInvoice = { navController.navigate(Routes.clientInvoice(it)) },
+                )
+            }
+
+            composable(
+                route = Routes.CLIENT_INVOICE_ROUTE,
+                arguments = listOf(navArgument("clientId") { type = NavType.LongType }),
+            ) { entry ->
+                val clientId = entry.arguments?.getLong("clientId") ?: 0L
+                ClientInvoiceScreen(
+                    vm = vm,
+                    clientId = clientId,
+                    onBack = { navController.popBackStack() },
+                    onCreated = { invoiceId ->
+                        navController.navigate(Routes.invoiceDetail(invoiceId)) {
+                            popUpTo(Routes.CLIENT_INVOICE_ROUTE) { inclusive = true }
+                        }
+                    },
+                    onOpenSettings = {
+                        navController.navigate(Routes.SETTINGS) {
+                            popUpTo(Routes.DASHBOARD)
+                            launchSingleTop = true
+                        }
+                    },
                 )
             }
 
@@ -474,14 +562,17 @@ private fun MainScaffold(vm: WorkLogViewModel) {
                 arguments = listOf(
                     navArgument("jobId") { type = NavType.LongType; defaultValue = -1L },
                     navArgument("clientId") { type = NavType.LongType; defaultValue = -1L },
+                    navArgument("date") { type = NavType.LongType; defaultValue = Long.MIN_VALUE },
                 ),
             ) { entry ->
                 val jobId = entry.arguments?.getLong("jobId")?.takeIf { it > 0L }
                 val clientId = entry.arguments?.getLong("clientId")?.takeIf { it > 0L }
+                val date = entry.arguments?.getLong("date")?.takeIf { it != Long.MIN_VALUE }
                 JobFormScreen(
                     vm = vm,
                     jobId = jobId,
                     presetClientId = clientId,
+                    presetDate = date,
                     onBack = { navController.popBackStack() },
                     onSaved = { savedId ->
                         if (jobId == null) {

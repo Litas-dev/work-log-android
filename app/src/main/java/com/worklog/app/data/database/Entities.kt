@@ -64,10 +64,52 @@ data class JobEntity(
     val status: String,
     val currency: String,
     @ColumnInfo(defaultValue = "1") val includeExpensesInSplit: Boolean = true,
+    /** Job value including VAT. Equals net value + [vatMinor]. */
     val totalMinor: Long,
     val splitBaseMinor: Long,
     val createdAt: Long = System.currentTimeMillis(),
     val updatedAt: Long = System.currentTimeMillis(),
+    /** Repeating jobs share one series id. Null for one-off jobs. */
+    @ColumnInfo(defaultValue = "NULL") val seriesId: String? = null,
+    /** Miles or kilometres driven for this job (unit from settings). Only for tax records. */
+    @ColumnInfo(defaultValue = "0") val distance: Double = 0.0,
+    @ColumnInfo(defaultValue = "0") val vatRatePercent: Double = 0.0,
+    @ColumnInfo(defaultValue = "0") val vatMinor: Long = 0,
+) {
+    /** Job value without VAT. */
+    val netMinor: Long get() = totalMinor - vatMinor
+}
+
+/** A repeating job rule. New copies are made from the latest job in the series. */
+@Entity(tableName = "job_series")
+data class JobSeriesEntity(
+    @PrimaryKey val id: String,
+    /** WEEKLY, BIWEEKLY or MONTHLY. */
+    val rule: String,
+    /** Date (epoch day) of the next copy that is still to be made. */
+    val nextDay: Long,
+    /** Date of the first job. Monthly repeats are counted from this day. */
+    val anchorDay: Long,
+)
+
+@Entity(
+    tableName = "job_photos",
+    indices = [Index("jobId")],
+    foreignKeys = [
+        ForeignKey(
+            entity = JobEntity::class,
+            parentColumns = ["id"],
+            childColumns = ["jobId"],
+            onDelete = ForeignKey.CASCADE,
+        ),
+    ],
+)
+data class JobPhotoEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val jobId: Long,
+    /** File name inside the app's private job_photos folder. */
+    val fileName: String,
+    val createdAt: Long = System.currentTimeMillis(),
 )
 
 @Entity(
@@ -181,11 +223,15 @@ data class InvoiceEntity(
     val createdAt: Long = System.currentTimeMillis(),
     val updatedAt: Long = System.currentTimeMillis(),
     val sentAt: Long? = null,
+    @ColumnInfo(defaultValue = "0") val vatRatePercent: Double = 0.0,
+    /** VAT included in [totalMinor]. Line items add up to totalMinor - vatMinor. */
+    @ColumnInfo(defaultValue = "0") val vatMinor: Long = 0,
+    @ColumnInfo(defaultValue = "") val sellerVatNumber: String = "",
 )
 
 @Entity(
     tableName = "invoice_items",
-    indices = [Index("invoiceId")],
+    indices = [Index("invoiceId"), Index("jobId")],
     foreignKeys = [
         ForeignKey(
             entity = InvoiceEntity::class,
@@ -205,6 +251,8 @@ data class InvoiceItemEntity(
     val unitRateMinor: Long? = null,
     val totalMinor: Long,
     val sortOrder: Int = 0,
+    /** Set on invoices that cover several jobs: the job this line belongs to. */
+    @ColumnInfo(defaultValue = "NULL") val jobId: Long? = null,
 )
 
 @Entity(tableName = "business_settings")
@@ -228,6 +276,13 @@ data class BusinessSettingsEntity(
     val autoCheckUpdates: Boolean = true,
     val includePrereleases: Boolean = false,
     val paymentInstructions: String = "",
+    @ColumnInfo(defaultValue = "0") val vatRegistered: Boolean = false,
+    @ColumnInfo(defaultValue = "") val vatNumber: String = "",
+    @ColumnInfo(defaultValue = "20") val vatRatePercent: Double = 20.0,
+    /** MI or KM. */
+    @ColumnInfo(defaultValue = "MI") val distanceUnit: String = "MI",
+    /** Tax allowance per mile or kilometre, in minor units (HMRC: 45p per mile). */
+    @ColumnInfo(defaultValue = "45") val mileageRateMinor: Long = 45,
 )
 
 @Entity(

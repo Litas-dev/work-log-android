@@ -54,6 +54,7 @@ import com.worklog.app.localisation.buildInvoiceShareIntent
 import com.worklog.app.localisation.formatDate
 import com.worklog.app.localisation.formatMoney
 import com.worklog.app.localisation.formatNumber
+import com.worklog.app.localisation.formatPercent
 import com.worklog.app.localisation.invoicePdfFileName
 import com.worklog.app.localisation.localeFor
 import com.worklog.app.localisation.localizedContext
@@ -91,6 +92,7 @@ fun InvoiceDetailScreen(
     val snackbar = remember { SnackbarHostState() }
     var busy by remember { mutableStateOf(false) }
     var showDeleteConfirm by remember { mutableStateOf(false) }
+    var showAddPayment by remember { mutableStateOf(false) }
 
     val pdfSaver = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/pdf")) { uri ->
         if (uri != null) {
@@ -271,6 +273,24 @@ fun InvoiceDetailScreen(
                         )
                     }
                 }
+                if (baseStatus != InvoiceBaseStatus.DRAFT && item.financials.balanceMinor > 0) {
+                    Spacer(Modifier.height(8.dp))
+                    if (baseStatus == InvoiceBaseStatus.SENT) {
+                        PrimaryButton(
+                            text = stringResource(R.string.invoice_add_payment),
+                            onClick = { showAddPayment = true },
+                            enabled = !busy,
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                    } else {
+                        SecondaryButton(
+                            text = stringResource(R.string.invoice_add_payment),
+                            onClick = { showAddPayment = true },
+                            enabled = !busy,
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                    }
+                }
                 Spacer(Modifier.height(10.dp))
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
                     SecondaryButton(
@@ -314,6 +334,18 @@ fun InvoiceDetailScreen(
         }
     }
 
+    if (showAddPayment) {
+        val savedText = stringResource(R.string.invoice_payment_saved)
+        InvoicePaymentDialog(
+            vm = vm,
+            item = item,
+            onDismiss = { showAddPayment = false },
+            onSaved = {
+                showAddPayment = false
+                scope.launch { snackbar.showSnackbar(savedText) }
+            },
+        )
+    }
     if (showDeleteConfirm) {
         ConfirmDialog(
             title = stringResource(R.string.invoice_delete_draft_title),
@@ -419,6 +451,7 @@ private fun InvoicePreviewCard(item: InvoiceItem) {
                 if (invoice.sellerEmail.isNotBlank()) add(invoice.sellerEmail)
                 if (invoice.sellerPhone.isNotBlank()) add(invoice.sellerPhone)
                 if (invoice.sellerOrgNumber.isNotBlank()) add(lc.getString(R.string.pdf_org_number, invoice.sellerOrgNumber))
+                if (invoice.sellerVatNumber.isNotBlank()) add(lc.getString(R.string.pdf_vat_number, invoice.sellerVatNumber))
             }
             sellerLines.forEach { line ->
                 Text(line, style = MaterialTheme.typography.bodySmall, color = extra.secondaryText)
@@ -503,6 +536,17 @@ private fun InvoicePreviewCard(item: InvoiceItem) {
                 }
             }
             ThinDivider()
+            if (invoice.vatMinor > 0) {
+                KeyValueRow(lc.getString(R.string.pdf_subtotal), money(invoice.totalMinor - invoice.vatMinor))
+                KeyValueRow(
+                    if (invoice.vatRatePercent > 0) {
+                        lc.getString(R.string.pdf_vat_line, formatPercent(invoice.vatRatePercent, invoiceLocale))
+                    } else {
+                        lc.getString(R.string.pdf_vat_generic)
+                    },
+                    money(invoice.vatMinor),
+                )
+            }
             KeyValueRow(lc.getString(R.string.pdf_invoice_total), money(invoice.totalMinor), bold = true)
             KeyValueRow(lc.getString(R.string.pdf_payments_received), money(item.financials.paidMinor))
             if (item.financials.creditMinor > 0) {

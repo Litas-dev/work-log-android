@@ -14,6 +14,7 @@ import com.worklog.app.domain.model.AppException
 import com.worklog.app.domain.model.InvoiceItem
 import com.worklog.app.localisation.formatDateForLanguage
 import com.worklog.app.localisation.formatMoney
+import com.worklog.app.localisation.formatPercent
 import com.worklog.app.localisation.formatNumber
 import com.worklog.app.localisation.localeFor
 import java.io.ByteArrayOutputStream
@@ -156,6 +157,10 @@ class InvoicePdfGenerator(private val context: Context) {
         if (invoice.sellerOrgNumber.isNotBlank()) {
             val org = lc.getString(R.string.pdf_org_number, invoice.sellerOrgNumber)
             y = c.drawWrappedLimited(org, PdfStyle.LEFT, y, colWidth, 2, p.body, 12.5f)
+        }
+        if (invoice.sellerVatNumber.isNotBlank()) {
+            val vat = lc.getString(R.string.pdf_vat_number, invoice.sellerVatNumber)
+            y = c.drawWrappedLimited(vat, PdfStyle.LEFT, y, colWidth, 2, p.body, 12.5f)
         }
 
         y += 13f
@@ -374,7 +379,8 @@ class InvoicePdfGenerator(private val context: Context) {
     ) {
         val fin = item.financials
         val hasCredit = fin.creditMinor > 0
-        val rowCount = if (hasCredit) 3 else 2
+        val hasVat = invoice.vatMinor > 0
+        val rowCount = (if (hasCredit) 3 else 2) + (if (hasVat) 2 else 0)
         val highlightTopOffset = 18f + rowCount * 19f
         val cardHeight = highlightTopOffset + 48f + 12f
         writer.ensureSpace(cardHeight + 14f)
@@ -391,6 +397,17 @@ class InvoicePdfGenerator(private val context: Context) {
             c.drawText(label, cardX + 14f, baseline, p.totalLabel)
             c.drawFittedText(value, PdfStyle.RIGHT - 14f, baseline, cardWidth - 138f, p.totalValue, 7f)
             baseline += 19f
+        }
+        if (hasVat) {
+            drawRow(lc.getString(R.string.pdf_subtotal), formatMoney(invoice.totalMinor - invoice.vatMinor, invoice.currency, locale))
+            drawRow(
+                if (invoice.vatRatePercent > 0) {
+                    lc.getString(R.string.pdf_vat_line, formatPercent(invoice.vatRatePercent, locale))
+                } else {
+                    lc.getString(R.string.pdf_vat_generic)
+                },
+                formatMoney(invoice.vatMinor, invoice.currency, locale),
+            )
         }
         drawRow(lc.getString(R.string.pdf_invoice_total), formatMoney(fin.totalMinor, invoice.currency, locale))
         drawRow(lc.getString(R.string.pdf_payments_received), formatMoney(fin.paidMinor, invoice.currency, locale))

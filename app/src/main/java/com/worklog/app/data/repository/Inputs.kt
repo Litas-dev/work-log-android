@@ -3,6 +3,7 @@ package com.worklog.app.data.repository
 import com.worklog.app.domain.model.AppLanguage
 import com.worklog.app.domain.model.JobStatus
 import com.worklog.app.domain.model.PaymentMethod
+import com.worklog.app.domain.model.RepeatRule
 import com.worklog.app.domain.model.WorkedWith
 import java.math.BigDecimal
 
@@ -43,6 +44,31 @@ data class JobInput(
     val status: JobStatus,
     val includeExpensesInSplit: Boolean = true,
     val workers: List<JobWorkerInput>,
+    /** Miles or kilometres driven (unit from settings). */
+    val distance: Double = 0.0,
+    /** Adds VAT at the business rate. Only used when the business is VAT registered. */
+    val addVat: Boolean = false,
+    val repeat: RepeatRule = RepeatRule.NONE,
+)
+
+/** One invoice for several finished jobs of one client. */
+data class ClientInvoiceInput(
+    val clientId: Long,
+    val jobIds: List<Long>,
+    val invoiceDate: Long,
+    val dueDate: Long,
+    val language: AppLanguage,
+    val notes: String = "",
+    val paymentInstructions: String = "",
+)
+
+/** A payment for a whole invoice. For invoices that cover several jobs it is shared out by the app. */
+data class InvoicePaymentInput(
+    val invoiceId: Long,
+    val date: Long,
+    val amountMinor: Long,
+    val method: PaymentMethod,
+    val reference: String = "",
 )
 
 data class PaymentInput(

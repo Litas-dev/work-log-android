@@ -185,6 +185,41 @@ fun EarningsScreen(
                 }
             }
 
+            if (report.vatMinor > 0 || report.distance > 0) {
+                item {
+                    SectionCard {
+                        Text(stringResource(R.string.earnings_tax_title), style = MaterialTheme.typography.titleMedium)
+                        Spacer(Modifier.height(6.dp))
+                        if (report.vatMinor > 0) {
+                            KeyValueRow(
+                                stringResource(R.string.earnings_vat_collected),
+                                formatMoney(report.vatMinor, report.currency, locale),
+                            )
+                        }
+                        if (report.distance > 0) {
+                            val km = report.distanceUnit == com.worklog.app.domain.model.DistanceUnit.KM.name
+                            KeyValueRow(
+                                stringResource(if (km) R.string.earnings_km_driven else R.string.earnings_miles_driven),
+                                com.worklog.app.localisation.formatNumber(report.distance, locale, 1),
+                            )
+                            if (report.mileageAllowanceMinor > 0) {
+                                KeyValueRow(
+                                    stringResource(R.string.earnings_mileage_allowance),
+                                    formatMoney(report.mileageAllowanceMinor, report.currency, locale),
+                                    bold = true,
+                                )
+                            }
+                        }
+                        Text(
+                            text = stringResource(R.string.earnings_tax_hint),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = extra.secondaryText,
+                            modifier = Modifier.padding(top = 4.dp),
+                        )
+                    }
+                }
+            }
+
             if (report.jobsCount == 0) {
                 item {
                     SectionCard {

@@ -414,6 +414,12 @@ fun SettingsScreen(
                             }
                         },
                     )
+                    ThinDivider()
+                    AppLockSwitch(
+                        enabled = prefs?.appLock == true,
+                        onChange = { vm.setAppLock(it) },
+                        onUnavailable = { message(context.getString(R.string.app_lock_needs_screen_lock)) },
+                    )
                 }
             }
 
@@ -500,6 +506,9 @@ fun SettingsScreen(
                     )
                 }
             }
+
+            item { SectionHeading(text = stringResource(R.string.tax_title)) }
+            item { TaxSettingsCard(vm = vm, onMessage = { message(it) }) }
 
             item { SectionHeading(text = stringResource(R.string.settings_defaults_title)) }
             item {
