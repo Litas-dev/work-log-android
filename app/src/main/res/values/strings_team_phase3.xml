@@ -1,0 +1,62 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Phase 3: email sign-in and collected payments -->
+    <string name="team_sign_in_title">Sign in with email</string>
+    <string name="team_sign_in_desc">Use your email to open your team on a new phone.</string>
+    <string name="team_email_label">Email</string>
+    <string name="team_password_label">Password</string>
+    <string name="team_link_email_button">Save sign-in</string>
+    <string name="team_sign_in_button">Sign in</string>
+    <string name="team_sign_in_linked">Sign-in email: %1$s</string>
+    <string name="team_sign_in_not_linked">No sign-in email yet. Add one to open your team on a new phone.</string>
+    <string name="team_email_saved">Sign-in saved</string>
+    <string name="team_email_invalid">Enter a valid email and a password of at least 6 characters</string>
+    <string name="team_error_email_in_use">This email is already used by another account</string>
+    <string name="team_error_bad_credentials">Wrong email or password</string>
+    <string name="team_error_no_team">No team found for this email</string>
+
+    <string name="team_payment_record">Record payment</string>
+    <string name="team_payment_correct">Correct</string>
+    <string name="team_payment_amount">Amount (%1$s)</string>
+    <string name="team_payment_method">Payment method</string>
+    <string name="team_payment_method_cash">Cash</string>
+    <string name="team_payment_method_card">Card</string>
+    <string name="team_payment_method_transfer">Transfer</string>
+    <string name="team_payment_note">Note (optional)</string>
+    <string name="team_payment_recorded">Recorded payment</string>
+    <string name="team_payment_correct_title">Correct payment</string>
+    <string name="team_payment_correct_desc">Add a negative record linked to the original payment.</string>
+    <string name="team_payment_correct_amount">Amount to take off (%1$s)</string>
+    <string name="team_payment_kind_correction">Correction</string>
+    <string name="team_payment_cash_status_pending">Cash not handed over yet</string>
+    <string name="team_payment_cash_status_done">Cash handed over</string>
+    <string name="team_payment_non_cash">Paid by %1$s</string>
+    <string name="team_payment_empty">No payments recorded yet</string>
+    <string name="team_payment_for_job">My payments on this job</string>
+    <string name="team_payment_invalid_amount">Enter a valid amount</string>
+    <string name="team_payment_invalid_note">Note is too long</string>
+
+    <string name="team_cash_open">Cash to collect</string>
+    <string name="team_cash_title">Cash to collect</string>
+    <string name="team_cash_worker_total">Not handed over: %1$s</string>
+    <string name="team_cash_collected">Collected: %1$s</string>
+    <string name="team_cash_no_payments">No payments recorded</string>
+    <string name="team_cash_mark_handed">Cash handed over</string>
+    <string name="team_cash_handed">Handed over</string>
+    <string name="team_cash_pending">Not handed over</string>
+    <string name="team_cash_differs">Recorded %1$s, amount due %2$s</string>
+    <string name="team_cash_done_no_payment">Finished job with no payment</string>
+    <string name="team_cash_job_collected">Collected: %1$s of %2$s</string>
+    <string name="team_cash_corrections">Corrections: %1$d</string>
+    <string name="team_cash_link">Link to payment</string>
+    <string name="team_cash_linked">Linked to payment: %1$s</string>
+    <string name="team_cash_link_title">Link to a private payment</string>
+    <string name="team_cash_link_none">No link</string>
+    <string name="team_cash_link_empty">No private payments found</string>
+
+    <string name="team_leave_warning_title">Before you leave</string>
+    <string name="team_leave_warning_unsynced">%1$d unsynced changes will be lost.</string>
+    <string name="team_leave_warning_cash">Cash not handed over yet: %1$s</string>
+    <string name="team_remove_warning_cash">%1$s has cash not handed over yet: %2$s</string>
+    <string name="team_leave_anyway">Leave anyway</string>
+</resources>

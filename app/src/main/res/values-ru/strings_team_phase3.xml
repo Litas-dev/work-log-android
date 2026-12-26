@@ -1,0 +1,61 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="team_sign_in_title">Вход по email</string>
+    <string name="team_sign_in_desc">Используйте email, чтобы открыть команду на новом телефоне.</string>
+    <string name="team_email_label">Email</string>
+    <string name="team_password_label">Пароль</string>
+    <string name="team_link_email_button">Сохранить вход</string>
+    <string name="team_sign_in_button">Войти</string>
+    <string name="team_sign_in_linked">Email для входа: %1$s</string>
+    <string name="team_sign_in_not_linked">Email для входа не задан. Добавьте его, чтобы открыть команду на новом телефоне.</string>
+    <string name="team_email_saved">Вход сохранён</string>
+    <string name="team_email_invalid">Введите правильный email и пароль от 6 символов</string>
+    <string name="team_error_email_in_use">Этот email уже занят другой учётной записью</string>
+    <string name="team_error_bad_credentials">Неверный email или пароль</string>
+    <string name="team_error_no_team">Команда с этим email не найдена</string>
+
+    <string name="team_payment_record">Записать платёж</string>
+    <string name="team_payment_correct">Исправить</string>
+    <string name="team_payment_amount">Сумма (%1$s)</string>
+    <string name="team_payment_method">Способ оплаты</string>
+    <string name="team_payment_method_cash">Наличные</string>
+    <string name="team_payment_method_card">Карта</string>
+    <string name="team_payment_method_transfer">Перевод</string>
+    <string name="team_payment_note">Заметка (необязательно)</string>
+    <string name="team_payment_recorded">Записанный платёж</string>
+    <string name="team_payment_correct_title">Исправить платёж</string>
+    <string name="team_payment_correct_desc">Добавьте отрицательную запись со ссылкой на исходный платёж.</string>
+    <string name="team_payment_correct_amount">Сумма к вычету (%1$s)</string>
+    <string name="team_payment_kind_correction">Исправление</string>
+    <string name="team_payment_cash_status_pending">Наличные ещё не переданы</string>
+    <string name="team_payment_cash_status_done">Наличные переданы</string>
+    <string name="team_payment_non_cash">Оплачено: %1$s</string>
+    <string name="team_payment_empty">Платежей пока нет</string>
+    <string name="team_payment_for_job">Мои платежи по этой работе</string>
+    <string name="team_payment_invalid_amount">Введите правильную сумму</string>
+    <string name="team_payment_invalid_note">Заметка слишком длинная</string>
+
+    <string name="team_cash_open">Собрать наличные</string>
+    <string name="team_cash_title">Собрать наличные</string>
+    <string name="team_cash_worker_total">Не передано: %1$s</string>
+    <string name="team_cash_collected">Собрано: %1$s</string>
+    <string name="team_cash_no_payments">Платежей нет</string>
+    <string name="team_cash_mark_handed">Наличные переданы</string>
+    <string name="team_cash_handed">Передано</string>
+    <string name="team_cash_pending">Не передано</string>
+    <string name="team_cash_differs">Записано %1$s, причитается %2$s</string>
+    <string name="team_cash_done_no_payment">Завершённая работа без платежа</string>
+    <string name="team_cash_job_collected">Собрано: %1$s из %2$s</string>
+    <string name="team_cash_corrections">Исправления: %1$d</string>
+    <string name="team_cash_link">Связать с платежом</string>
+    <string name="team_cash_linked">Связано с платежом: %1$s</string>
+    <string name="team_cash_link_title">Связать с личным платежом</string>
+    <string name="team_cash_link_none">Без связи</string>
+    <string name="team_cash_link_empty">Личных платежей нет</string>
+
+    <string name="team_leave_warning_title">Перед выходом</string>
+    <string name="team_leave_warning_unsynced">%1$d несинхронизированных изменений будут потеряны.</string>
+    <string name="team_leave_warning_cash">Наличные ещё не переданы: %1$s</string>
+    <string name="team_remove_warning_cash">%1$s ещё не передал наличные: %2$s</string>
+    <string name="team_leave_anyway">Всё равно выйти</string>
+</resources>

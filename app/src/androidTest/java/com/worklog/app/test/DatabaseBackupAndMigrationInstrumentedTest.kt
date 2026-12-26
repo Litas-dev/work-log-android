@@ -7,6 +7,7 @@ import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.worklog.app.backup.BackupService
+import com.worklog.app.data.database.TeamPaymentEntity
 import com.worklog.app.data.database.WorkLogDatabase
 import com.worklog.app.data.repository.AppPreferences
 import com.worklog.app.data.repository.ClientInput
@@ -74,7 +75,13 @@ class DatabaseBackupAndMigrationInstrumentedTest {
         dbNames += name
         val db = Room.databaseBuilder(context, WorkLogDatabase::class.java, name)
             .allowMainThreadQueries()
-            .addMigrations(WorkLogDatabase.MIGRATION_1_2, WorkLogDatabase.MIGRATION_2_3, WorkLogDatabase.MIGRATION_3_4, WorkLogDatabase.MIGRATION_4_5)
+            .addMigrations(
+                WorkLogDatabase.MIGRATION_1_2,
+                WorkLogDatabase.MIGRATION_2_3,
+                WorkLogDatabase.MIGRATION_3_4,
+                WorkLogDatabase.MIGRATION_4_5,
+                WorkLogDatabase.MIGRATION_5_6,
+            )
             .build()
         openDatabases += db
         return db
@@ -192,7 +199,13 @@ class DatabaseBackupAndMigrationInstrumentedTest {
     private fun newFileDatabaseAfterReopen(name: String): WorkLogDatabase {
         val db = Room.databaseBuilder(context, WorkLogDatabase::class.java, name)
             .allowMainThreadQueries()
-            .addMigrations(WorkLogDatabase.MIGRATION_1_2, WorkLogDatabase.MIGRATION_2_3, WorkLogDatabase.MIGRATION_3_4, WorkLogDatabase.MIGRATION_4_5)
+            .addMigrations(
+                WorkLogDatabase.MIGRATION_1_2,
+                WorkLogDatabase.MIGRATION_2_3,
+                WorkLogDatabase.MIGRATION_3_4,
+                WorkLogDatabase.MIGRATION_4_5,
+                WorkLogDatabase.MIGRATION_5_6,
+            )
             .build()
         openDatabases += db
         return db
@@ -438,7 +451,23 @@ class DatabaseBackupAndMigrationInstrumentedTest {
         val repo = WorkLogRepository(db)
         repo.initialize()
         val sqlite = db.openHelper.readableDatabase
-        assertEquals(5, sqlite.version)
+        assertEquals(6, sqlite.version)
+
+        // The new v6 team payments table works after the migration.
+        db.workLogDao().upsertTeamPayments(
+            listOf(
+                TeamPaymentEntity(
+                    id = "migrated-payment",
+                    teamId = "team-1",
+                    jobId = "job-1",
+                    workerUid = "worker-1",
+                    amountMinor = 500,
+                    paidAt = 10,
+                    updatedAt = 10,
+                ),
+            ),
+        )
+        assertEquals(500L, db.workLogDao().getTeamPayment("migrated-payment", "team-1")!!.amountMinor)
 
         // Existing v1 rows survive the migration.
         val client = db.workLogDao().getClient(1)!!

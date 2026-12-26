@@ -1,0 +1,61 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="team_sign_in_title">Prisijungimas el. paštu</string>
+    <string name="team_sign_in_desc">Naudokite el. paštą, kad atidarytumėte komandą naujame telefone.</string>
+    <string name="team_email_label">El. paštas</string>
+    <string name="team_password_label">Slaptažodis</string>
+    <string name="team_link_email_button">Išsaugoti prisijungimą</string>
+    <string name="team_sign_in_button">Prisijungti</string>
+    <string name="team_sign_in_linked">Prisijungimo el. paštas: %1$s</string>
+    <string name="team_sign_in_not_linked">Prisijungimo el. pašto dar nėra. Pridėkite jį, kad atidarytumėte komandą naujame telefone.</string>
+    <string name="team_email_saved">Prisijungimas išsaugotas</string>
+    <string name="team_email_invalid">Įveskite tinkamą el. paštą ir bent 6 simbolių slaptažodį</string>
+    <string name="team_error_email_in_use">Šis el. paštas jau naudojamas kitos paskyros</string>
+    <string name="team_error_bad_credentials">Neteisingas el. paštas arba slaptažodis</string>
+    <string name="team_error_no_team">Su šiuo el. paštu komanda nerasta</string>
+
+    <string name="team_payment_record">Įrašyti mokėjimą</string>
+    <string name="team_payment_correct">Pataisyti</string>
+    <string name="team_payment_amount">Suma (%1$s)</string>
+    <string name="team_payment_method">Mokėjimo būdas</string>
+    <string name="team_payment_method_cash">Grynais</string>
+    <string name="team_payment_method_card">Kortele</string>
+    <string name="team_payment_method_transfer">Pavedimu</string>
+    <string name="team_payment_note">Pastaba (neprivaloma)</string>
+    <string name="team_payment_recorded">Įrašytas mokėjimas</string>
+    <string name="team_payment_correct_title">Pataisyti mokėjimą</string>
+    <string name="team_payment_correct_desc">Pridėkite neigiamą įrašą, susietą su pradiniu mokėjimu.</string>
+    <string name="team_payment_correct_amount">Suma, kurią atimti (%1$s)</string>
+    <string name="team_payment_kind_correction">Pataisa</string>
+    <string name="team_payment_cash_status_pending">Grynieji dar neperduoti</string>
+    <string name="team_payment_cash_status_done">Grynieji perduoti</string>
+    <string name="team_payment_non_cash">Apmokėta %1$s</string>
+    <string name="team_payment_empty">Mokėjimų dar neįrašyta</string>
+    <string name="team_payment_for_job">Mano mokėjimai šiame darbe</string>
+    <string name="team_payment_invalid_amount">Įveskite tinkamą sumą</string>
+    <string name="team_payment_invalid_note">Pastaba per ilga</string>
+
+    <string name="team_cash_open">Surinkti grynieji</string>
+    <string name="team_cash_title">Surinkti grynieji</string>
+    <string name="team_cash_worker_total">Neperduota: %1$s</string>
+    <string name="team_cash_collected">Surinkta: %1$s</string>
+    <string name="team_cash_no_payments">Mokėjimų neįrašyta</string>
+    <string name="team_cash_mark_handed">Grynieji perduoti</string>
+    <string name="team_cash_handed">Perduota</string>
+    <string name="team_cash_pending">Neperduota</string>
+    <string name="team_cash_differs">Įrašyta %1$s, priklauso %2$s</string>
+    <string name="team_cash_done_no_payment">Baigtas darbas be mokėjimo</string>
+    <string name="team_cash_job_collected">Surinkta: %1$s iš %2$s</string>
+    <string name="team_cash_corrections">Pataisos: %1$d</string>
+    <string name="team_cash_link">Susieti su mokėjimu</string>
+    <string name="team_cash_linked">Susieta su mokėjimu: %1$s</string>
+    <string name="team_cash_link_title">Susieti su privačiu mokėjimu</string>
+    <string name="team_cash_link_none">Be ryšio</string>
+    <string name="team_cash_link_empty">Privačių mokėjimų nerasta</string>
+
+    <string name="team_leave_warning_title">Prieš išeinant</string>
+    <string name="team_leave_warning_unsynced">%1$d nesinchronizuoti pakeitimai bus prarasti.</string>
+    <string name="team_leave_warning_cash">Grynieji dar neperduoti: %1$s</string>
+    <string name="team_remove_warning_cash">%1$s dar neperdavė grynųjų: %2$s</string>
+    <string name="team_leave_anyway">Vis tiek išeiti</string>
+</resources>

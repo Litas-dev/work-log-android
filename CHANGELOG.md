@@ -2,6 +2,22 @@
 
 All notable changes to Work Log are recorded here. Versions follow semantic versioning and GitHub release tags use the `vX.Y.Z` format.
 
+## Unreleased — staff app, Phase 3: email sign-in and collected payments
+
+Room schema v6 (new `team_payments` table; migration 5→6). Backup format v2 is unchanged; team data is not in backups. No release yet.
+
+### Added
+
+- Email sign-in: link an email and password to the existing account in Team (same user id, so teams and memberships stay). A worker on a new phone signs in with email and password and gets the same team and assigned jobs. The sign-in pointer is `users/{uid}` (self only). Firebase Console must have Email/Password sign-in enabled.
+- Worker payment records: amount (integer minor units + currency), method (cash, card or transfer), time, note and job. Records are write-once on the server and retry-safe (document id = local UUID). A correction is a negative record linked to the original payment (`correctsId`); the original is never edited or deleted.
+- Owner screen "Cash to collect": totals per worker and per job, flags for a recorded amount that differs from the amount to collect, a finished job with no payment, and corrections. The owner marks cash handed over and confirms the payment (owner only, once), and can link a payment to a private payment record. The link stays on the owner's phone and is not synced.
+- Leave warning: before a worker leaves (and before the owner removes a member), the app warns about unsynced changes and cash not yet handed over.
+- Firestore rules: `teams/{teamId}/payments` holds write-once payment and correction records; an assigned worker creates own records, a worker reads only own payments, only the owner marks cash handed over. `users/{uid}` is a self-only pointer to the team.
+- Firestore emulator rules tests: 17 tests (account pointer and collected payments added).
+- Team tests: email sign-in and restore on a new phone, write-once payments, corrections, owner hand-over, private link, leave warnings and the finished-job flag.
+- Room 5→6 migration adds `team_payments`; the migration test now goes v1→v6 and writes a team payment after the upgrade.
+- New text in English, Lithuanian and Russian.
+
 ## Unreleased — staff app, Phase 2: assigned jobs and worker mode
 
 Room schema v5 (new columns on `team_jobs`). Backup format v2 is unchanged; old backups still restore. No release yet.

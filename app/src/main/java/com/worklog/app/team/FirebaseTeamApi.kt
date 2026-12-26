@@ -17,6 +17,8 @@ import java.util.UUID
  *   teams/{teamId}/members/{uid}         name, role, joinedAt, uid, jobsRev (+ inviteCode for new members)
  *   teams/{teamId}/jobs/{jobId}          job fields + serverSeq
  *   teams/{teamId}/entries/{entryId}     work entry fields + serverSeq
+ *   teams/{teamId}/payments/{paymentId}  collected payment or correction (write-once)
+ *   users/{uid}                          teamId pointer (sign-in on a new phone)
  *   inviteCodes/{code}                   teamId, ownerUid
  *
  * The app talks to the Firebase REST API directly, so it needs no Firebase SDK or
@@ -99,6 +101,8 @@ class FirebaseTeamApi(
                     ),
                 ),
             )
+            // 3. Remember the team of this account so email sign-in on a new phone finds it.
+            setUserTeam(userId, newTeamId)
         } catch (error: TeamException) {
             runCatching { commit(listOf(writeDelete("teams/$newTeamId"))) }
             throw error
@@ -157,6 +161,7 @@ class FirebaseTeamApi(
                     )
                     name
                 }
+                setUserTeam(userId, joinedTeamId)
                 val members = listMembers(joinedTeamId)
                 val role = members.firstOrNull { it.id == userId }?.role ?: "member"
                 val freshTeam = getDoc("teams/$joinedTeamId", allowMissing = true)
@@ -327,7 +332,154 @@ class FirebaseTeamApi(
         )
     }
 
-    override fun sync(since: Long, jobs: List<TeamJobDto>, entries: List<TeamEntryDto>): SyncResponse {
+    /** Writes users/{uid}.teamId for this account (read and write by the same user only). */
+    private fun setUserTeam(userId: String, targetTeamId: String) {
+        val existing = getDoc("users/$userId", allowMissing = true)
+        commit(
+            listOf(
+                writeUpdate(
+                    "users/$userId",
+                    fields("teamId" to targetTeamId),
+                    listOf("teamId"),
+                    mustNotExist = existing == null,
+                    updateTime = existing?.updateTime,
+                ),
+            ),
+        )
+    }
+
+    override fun linkEmail(email: String, password: String): String {
+        val clean = email.trim().lowercase()
+        if (!clean.contains('@') || clean.length > 120 || password.length < 6) {
+            throw TeamException(TeamError.INVALID_INPUT)
+        }
+        val body = JSONObject()
+            .put("idToken", authorise())
+            .put("email", clean)
+            .put("password", password)
+            .put("returnSecureToken", true)
+        val response = try {
+            http("POST", "https://identitytoolkit.googleapis.com/v1/accounts:update?key=$apiKey", body, null)
+        } catch (error: HttpError) {
+            val message = error.value("message")
+            throw when {
+                message.contains("EMAIL_EXISTS", true) -> TeamException(TeamError.EMAIL_IN_USE, error)
+                message.contains("WEAK_PASSWORD", true) ||
+                    message.contains("INVALID_EMAIL", true) ||
+                    message.contains("INVALID_PASSWORD", true) -> TeamException(TeamError.INVALID_INPUT, error)
+                message.contains("TOO_MANY_ATTEMPTS", true) -> TeamException(TeamError.SERVER, error)
+                else -> mapAuthError(error)
+            }
+        } catch (error: IOException) {
+            throw TeamException(TeamError.NETWORK, error)
+        }
+        val newId = response.optString("idToken")
+        if (newId.isNotBlank()) {
+            idToken = newId
+            val expires = response.optLong("expiresIn", 3600L)
+            idTokenExpiresAt = System.currentTimeMillis() + (expires - 60L).coerceAtLeast(30L) * 1000L
+        }
+        val newRefresh = response.optString("refreshToken")
+        if (newRefresh.isNotBlank()) refreshToken = newRefresh
+        return response.optString("email").ifBlank { clean }
+    }
+
+    override fun signInWithEmail(email: String, password: String): AuthResponse {
+        val clean = email.trim().lowercase()
+        if (!clean.contains('@') || clean.length > 120 || password.isEmpty()) {
+            throw TeamException(TeamError.INVALID_INPUT)
+        }
+        val body = JSONObject()
+            .put("email", clean)
+            .put("password", password)
+            .put("returnSecureToken", true)
+        val response = try {
+            http("POST", "https://identitytoolkit.googleapis.com/v1/accounts:signInWithPassword?key=$apiKey", body, null)
+        } catch (error: HttpError) {
+            val message = error.value("message")
+            throw when {
+                message.contains("TOO_MANY_ATTEMPTS", true) -> TeamException(TeamError.SERVER, error)
+                message.contains("INVALID_PASSWORD", true) ||
+                    message.contains("INVALID_LOGIN_CREDENTIALS", true) ||
+                    message.contains("EMAIL_NOT_FOUND", true) -> TeamException(TeamError.BAD_CREDENTIALS, error)
+                message.contains("OPERATION_NOT_ALLOWED", true) ||
+                    message.contains("API_KEY", true) -> TeamException(TeamError.SERVER, error)
+                else -> TeamException(TeamError.BAD_CREDENTIALS, error)
+            }
+        } catch (error: IOException) {
+            throw TeamException(TeamError.NETWORK, error)
+        }
+        val newId = response.optString("idToken")
+        val newRefresh = response.optString("refreshToken")
+        val localId = response.optString("localId")
+        if (newId.isBlank() || newRefresh.isBlank() || localId.isBlank()) {
+            throw TeamException(TeamError.UNAUTHORIZED)
+        }
+        idToken = newId
+        refreshToken = newRefresh
+        uid = localId
+        val expires = response.optString("expiresIn").toLongOrNull() ?: 3600L
+        idTokenExpiresAt = System.currentTimeMillis() + (expires - 60L).coerceAtLeast(30L) * 1000L
+        val pointer = getDoc("users/$localId", allowMissing = true)
+        val targetTeamId = pointer?.str("teamId").orEmpty()
+        if (targetTeamId.isBlank()) throw TeamException(TeamError.NO_TEAM)
+        val member = getDoc("teams/$targetTeamId/members/$localId", allowMissing = true)
+            ?: throw TeamException(TeamError.UNAUTHORIZED)
+        val team = getDoc("teams/$targetTeamId", allowMissing = true)
+            ?: throw TeamException(TeamError.UNAUTHORIZED)
+        val role = member.str("role")
+        val owner = team.str("ownerUid") == localId
+        return AuthResponse(
+            token = newRefresh,
+            session = TeamInfoDto(
+                teamId = targetTeamId,
+                teamName = team.str("name"),
+                memberId = localId,
+                memberName = member.str("name"),
+                role = role,
+                inviteCode = if (owner) ownerInviteCode(targetTeamId, team) else "",
+                email = clean,
+            ),
+            members = listMembers(targetTeamId),
+            seq = team.long("seq"),
+        )
+    }
+
+    override fun markPaymentHandedOver(paymentId: String, handedAt: Long) {
+        val sessionTeamId = requireTeamId()
+        val userId = requireUid()
+        repeat(MAX_CONFLICT_RETRIES) { attempt ->
+            try {
+                val team = getDoc("teams/$sessionTeamId", allowMissing = true)
+                    ?: throw TeamException(TeamError.UNAUTHORIZED)
+                if (team.str("ownerUid") != userId) throw TeamException(TeamError.FORBIDDEN)
+                val path = "teams/$sessionTeamId/payments/$paymentId"
+                val existing = getDoc(path, allowMissing = true) ?: throw TeamException(TeamError.NOT_FOUND)
+                if (existing.long("cashHandedOverAt") > 0) return
+                commit(
+                    listOf(
+                        writeUpdate(
+                            path,
+                            fields("cashHandedOverAt" to handedAt, "ownerConfirmed" to true),
+                            listOf("cashHandedOverAt", "ownerConfirmed"),
+                            updateTime = existing.updateTime,
+                        ),
+                    ),
+                )
+                return
+            } catch (conflict: RetryConflict) {
+                if (attempt == MAX_CONFLICT_RETRIES - 1) throw TeamException(TeamError.SERVER)
+            }
+        }
+        throw TeamException(TeamError.SERVER)
+    }
+
+    override fun sync(
+        since: Long,
+        jobs: List<TeamJobDto>,
+        entries: List<TeamEntryDto>,
+        payments: List<TeamPaymentDto>,
+    ): SyncResponse {
         val sessionTeamId = requireTeamId()
         val userId = requireUid()
         // Confirm membership first; a removed member gets UNAUTHORIZED.
@@ -341,9 +493,9 @@ class FirebaseTeamApi(
                 // Workers push only their own status changes and entries, and pull only the
                 // jobs assigned to them. The owner pushes and pulls all jobs.
                 return if (myRole == "owner") {
-                    syncOnce(sessionTeamId, userId, myRole, myName, since, jobs, entries)
+                    syncOnce(sessionTeamId, userId, myRole, myName, since, jobs, entries, payments)
                 } else {
-                    syncWorker(sessionTeamId, userId, myName, since, jobs, entries)
+                    syncWorker(sessionTeamId, userId, myName, since, jobs, entries, payments)
                 }
             } catch (conflict: RetryConflict) {
                 if (attempt == MAX_CONFLICT_RETRIES - 1) throw TeamException(TeamError.SERVER)
@@ -364,6 +516,7 @@ class FirebaseTeamApi(
         since: Long,
         jobs: List<TeamJobDto>,
         entries: List<TeamEntryDto>,
+        payments: List<TeamPaymentDto>,
     ): SyncResponse {
         // No read/write transaction: the batch is a single atomic commit, and every write is
         // guarded by an updateTime precondition. A concurrent change makes the commit fail
@@ -426,6 +579,9 @@ class FirebaseTeamApi(
                 }
             }
         }
+
+        // Payments are written by workers only; the owner marks them handed over separately.
+        if (payments.isNotEmpty()) throw TeamException(TeamError.FORBIDDEN)
 
         for (input in entries) {
             validateEntry(input)
@@ -502,6 +658,7 @@ class FirebaseTeamApi(
             jobs = mergedJobs.values.toList(),
             entries = mergedEntries.values.toList(),
             members = listMembers(sessionTeamId),
+            payments = listPayments(sessionTeamId),
         )
     }
 
@@ -516,6 +673,7 @@ class FirebaseTeamApi(
         since: Long,
         jobs: List<TeamJobDto>,
         entries: List<TeamEntryDto>,
+        payments: List<TeamPaymentDto>,
     ): SyncResponse {
         val team = getDoc("teams/$sessionTeamId", allowMissing = true)
             ?: throw TeamException(TeamError.UNAUTHORIZED)
@@ -583,6 +741,42 @@ class FirebaseTeamApi(
             finalEntries[input.id] = stored
         }
 
+        // Collected payments are write-once: the document id is the local UUID, so a retry
+        // rewrites nothing, and an existing document is never changed here.
+        for (input in payments) {
+            validatePayment(input)
+            val path = "teams/$sessionTeamId/payments/${input.id}"
+            val existing = getDoc(path, allowMissing = true)
+            if (existing != null) {
+                if (existing.str("workerUid") != userId) throw TeamException(TeamError.FORBIDDEN)
+                continue
+            }
+            val jobDoc = getDoc("teams/$sessionTeamId/jobs/${input.jobId}", allowMissing = true)
+                ?: throw TeamException(TeamError.NOT_FOUND)
+            val job = jobFromDoc(jobDoc).first
+            if (userId !in job.assignedUids) throw TeamException(TeamError.FORBIDDEN)
+            if (input.kind == TeamPaymentKind.CORRECTION) {
+                val original = getDoc("teams/$sessionTeamId/payments/${input.correctsId}", allowMissing = true)
+                    ?: throw TeamException(TeamError.NOT_FOUND)
+                if (original.str("workerUid") != userId ||
+                    original.str("jobId") != input.jobId ||
+                    original.str("kind") != TeamPaymentKind.PAYMENT
+                ) {
+                    throw TeamException(TeamError.FORBIDDEN)
+                }
+            }
+            val stored = input.copy(
+                workerUid = userId,
+                workerName = myName,
+                currency = job.currency,
+                note = input.note.trim(),
+                cashHandedOverAt = 0,
+                ownerConfirmed = false,
+            )
+            val fields = paymentFields(stored)
+            writes += writeUpdate(path, fields, fields.keys().asSequence().toList(), mustNotExist = true)
+        }
+
         if (writes.isNotEmpty()) {
             writes += writeUpdate(
                 "teams/$sessionTeamId",
@@ -609,6 +803,7 @@ class FirebaseTeamApi(
             entries = mergedEntries.values.toList(),
             members = listMembers(sessionTeamId),
             jobsFullReplace = true,
+            payments = queryPaymentsForWorker(sessionTeamId, userId),
         )
     }
 
@@ -646,6 +841,28 @@ class FirebaseTeamApi(
             throw TeamException(TeamError.INVALID_INPUT)
         }
         if (job.status !in TeamJobStatus.ALL) throw TeamException(TeamError.INVALID_INPUT)
+    }
+
+    private fun validatePayment(payment: TeamPaymentDto) {
+        if (payment.id.isBlank() || payment.id.length > 100) throw TeamException(TeamError.INVALID_INPUT)
+        if (payment.jobId.isBlank() || payment.jobId.length > 100) throw TeamException(TeamError.INVALID_INPUT)
+        if (payment.currency !in CURRENCIES) throw TeamException(TeamError.INVALID_INPUT)
+        if (payment.method !in TeamPaymentMethod.ALL) throw TeamException(TeamError.INVALID_INPUT)
+        if (payment.paidAt <= 0) throw TeamException(TeamError.INVALID_INPUT)
+        if (payment.note.length > 500) throw TeamException(TeamError.INVALID_INPUT)
+        if (payment.amountMinor == 0L || payment.amountMinor > MAX_AMOUNT_MINOR || payment.amountMinor < -MAX_AMOUNT_MINOR) {
+            throw TeamException(TeamError.INVALID_INPUT)
+        }
+        when (payment.kind) {
+            TeamPaymentKind.PAYMENT -> if (payment.amountMinor <= 0) throw TeamException(TeamError.INVALID_INPUT)
+            TeamPaymentKind.CORRECTION -> {
+                if (payment.amountMinor >= 0) throw TeamException(TeamError.INVALID_INPUT)
+                if (payment.correctsId.isBlank() || payment.correctsId.length > 100) {
+                    throw TeamException(TeamError.INVALID_INPUT)
+                }
+            }
+            else -> throw TeamException(TeamError.INVALID_INPUT)
+        }
     }
 
     private fun validateEntry(entry: TeamEntryDto) {
@@ -748,6 +965,61 @@ class FirebaseTeamApi(
                 count += 1
             }
             if (count < pageSize) break
+            offset += pageSize
+        }
+        return out
+    }
+
+    /** Owner: every payment in the team. */
+    private fun listPayments(sessionTeamId: String): List<TeamPaymentDto> {
+        val out = mutableListOf<TeamPaymentDto>()
+        var pageToken: String? = null
+        var guard = 0
+        while (guard++ < 20) {
+            val suffix = buildString {
+                append("/teams/").append(sessionTeamId).append("/payments?pageSize=300")
+                if (pageToken != null) append("&pageToken=").append(URLEncoder.encode(pageToken, "UTF-8"))
+            }
+            val page = firestore("GET", suffix) ?: break
+            val docs = page.optJSONArray("documents") ?: JSONArray()
+            for (index in 0 until docs.length()) {
+                out += paymentFromDoc(FirestoreDoc(docs.getJSONObject(index)))
+            }
+            pageToken = page.optString("nextPageToken").takeIf { it.isNotBlank() }
+            if (pageToken == null) break
+        }
+        return out
+    }
+
+    /** Worker: own payments only (matches the rules filter on workerUid). */
+    private fun queryPaymentsForWorker(sessionTeamId: String, uid: String): List<TeamPaymentDto> {
+        val out = mutableListOf<TeamPaymentDto>()
+        var offset = 0
+        val pageSize = 300
+        var guard = 0
+        while (guard++ < 30) {
+            val structured = JSONObject()
+                .put("from", JSONArray().put(JSONObject().put("collectionId", "payments")))
+                .put(
+                    "where",
+                    JSONObject().put(
+                        "fieldFilter",
+                        JSONObject()
+                            .put("field", JSONObject().put("fieldPath", "workerUid"))
+                            .put("op", "EQUAL")
+                            .put("value", JSONObject().put("stringValue", uid)),
+                    ),
+                )
+                .put("limit", pageSize)
+                .put("offset", offset)
+            val body = JSONObject().put("structuredQuery", structured)
+            val response = firestoreRawArray("POST", "/teams/$sessionTeamId:runQuery", body)
+            for (index in 0 until response.length()) {
+                val item = response.optJSONObject(index) ?: continue
+                val doc = item.optJSONObject("document") ?: continue
+                out += paymentFromDoc(FirestoreDoc(doc))
+            }
+            if (response.length() < pageSize) break
             offset += pageSize
         }
         return out
@@ -1047,6 +1319,38 @@ class FirebaseTeamApi(
         amountToCollectMinor = doc.long("amountToCollectMinor"),
         status = doc.str("status").ifBlank { TeamJobStatus.PLANNED },
     ) to doc.long("serverSeq")
+
+    private fun paymentFields(payment: TeamPaymentDto): JSONObject = fields(
+        "id" to payment.id,
+        "jobId" to payment.jobId,
+        "workerUid" to payment.workerUid,
+        "workerName" to payment.workerName,
+        "amountMinor" to payment.amountMinor,
+        "currency" to payment.currency,
+        "method" to payment.method,
+        "paidAt" to payment.paidAt,
+        "note" to payment.note.trim(),
+        "kind" to payment.kind,
+        "correctsId" to payment.correctsId,
+        "cashHandedOverAt" to payment.cashHandedOverAt,
+        "ownerConfirmed" to payment.ownerConfirmed,
+    )
+
+    private fun paymentFromDoc(doc: FirestoreDoc): TeamPaymentDto = TeamPaymentDto(
+        id = doc.str("id").ifBlank { doc.id },
+        jobId = doc.str("jobId"),
+        workerUid = doc.str("workerUid"),
+        workerName = doc.str("workerName"),
+        amountMinor = doc.long("amountMinor"),
+        currency = doc.str("currency").ifBlank { "GBP" },
+        method = doc.str("method").ifBlank { TeamPaymentMethod.CASH },
+        paidAt = doc.long("paidAt"),
+        note = doc.str("note"),
+        kind = doc.str("kind").ifBlank { TeamPaymentKind.PAYMENT },
+        correctsId = doc.str("correctsId"),
+        cashHandedOverAt = doc.long("cashHandedOverAt"),
+        ownerConfirmed = doc.bool("ownerConfirmed"),
+    )
 
     private fun entryFromDoc(doc: FirestoreDoc): Pair<TeamEntryDto, Long> = TeamEntryDto(
         id = doc.str("id").ifBlank { doc.id },

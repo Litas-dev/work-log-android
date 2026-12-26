@@ -14,7 +14,21 @@ interface TeamBackend {
     fun rotateInvite(): String
     fun removeMember(memberId: String)
     fun leaveTeam()
-    fun sync(since: Long, jobs: List<TeamJobDto>, entries: List<TeamEntryDto>): SyncResponse
+    fun sync(
+        since: Long,
+        jobs: List<TeamJobDto>,
+        entries: List<TeamEntryDto>,
+        payments: List<TeamPaymentDto> = emptyList(),
+    ): SyncResponse
+
+    /** Links an email and password to the current account (same user id). Returns the email. */
+    fun linkEmail(email: String, password: String): String
+
+    /** Signs in with email and password and returns the team session of that account. */
+    fun signInWithEmail(email: String, password: String): AuthResponse
+
+    /** Owner only: marks a recorded payment as cash handed over and confirmed. */
+    fun markPaymentHandedOver(paymentId: String, handedAt: Long)
 }
 
 object TeamBackends {

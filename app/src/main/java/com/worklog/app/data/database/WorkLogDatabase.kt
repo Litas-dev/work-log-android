@@ -7,7 +7,7 @@ import androidx.room.RoomDatabase
 import androidx.room.migration.Migration
 import androidx.sqlite.db.SupportSQLiteDatabase
 
-const val WORKLOG_DATABASE_VERSION = 5
+const val WORKLOG_DATABASE_VERSION = 6
 
 @Database(
     entities = [
@@ -21,6 +21,7 @@ const val WORKLOG_DATABASE_VERSION = 5
         BusinessSettingsEntity::class,
         TeamJobEntity::class,
         TeamWorkEntryEntity::class,
+        TeamPaymentEntity::class,
         JobSeriesEntity::class,
         JobPhotoEntity::class,
     ],
@@ -129,6 +130,32 @@ abstract class WorkLogDatabase : RoomDatabase() {
             }
         }
 
+        /**
+         * v5 -> v6: phone-local copies of team payments (worker collected money records
+         * and corrections). Existing team jobs and entries keep their data. Private tables
+         * are not changed.
+         */
+        val MIGRATION_5_6 = object : Migration(5, 6) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    "CREATE TABLE IF NOT EXISTS `team_payments` (" +
+                        "`id` TEXT NOT NULL, `teamId` TEXT NOT NULL, `jobId` TEXT NOT NULL, " +
+                        "`workerUid` TEXT NOT NULL, `workerName` TEXT NOT NULL, " +
+                        "`amountMinor` INTEGER NOT NULL, `currency` TEXT NOT NULL, " +
+                        "`method` TEXT NOT NULL, `paidAt` INTEGER NOT NULL, `note` TEXT NOT NULL, " +
+                        "`kind` TEXT NOT NULL, `correctsId` TEXT NOT NULL DEFAULT '', " +
+                        "`cashHandedOverAt` INTEGER NOT NULL DEFAULT 0, " +
+                        "`ownerConfirmed` INTEGER NOT NULL DEFAULT 0, " +
+                        "`updatedAt` INTEGER NOT NULL, `dirty` INTEGER NOT NULL, " +
+                        "`linkedPaymentId` INTEGER DEFAULT NULL, PRIMARY KEY(`id`))",
+                )
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_team_payments_teamId` ON `team_payments` (`teamId`)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_team_payments_jobId` ON `team_payments` (`jobId`)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_team_payments_workerUid` ON `team_payments` (`workerUid`)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_team_payments_updatedAt` ON `team_payments` (`updatedAt`)")
+            }
+        }
+
         private val seedCallback = object : Callback() {
             override fun onCreate(db: SupportSQLiteDatabase) {
                 super.onCreate(db)
@@ -178,7 +205,7 @@ abstract class WorkLogDatabase : RoomDatabase() {
 
         fun create(context: Context): WorkLogDatabase =
             Room.databaseBuilder(context.applicationContext, WorkLogDatabase::class.java, DATABASE_NAME)
-                .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5)
+                .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6)
                 .addCallback(seedCallback)
                 .build()
     }

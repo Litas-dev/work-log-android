@@ -1,6 +1,7 @@
 package com.worklog.app.team
 
 import com.worklog.app.data.database.TeamJobEntity
+import com.worklog.app.data.database.TeamPaymentEntity
 import com.worklog.app.data.database.TeamWorkEntryEntity
 import kotlinx.serialization.Serializable
 
@@ -15,6 +16,8 @@ data class TeamSession(
     val token: String,
     val inviteCode: String,
     val lastSeq: Long = 0,
+    /** Email linked to this account for sign-in on a new phone, or blank. */
+    val email: String = "",
 ) {
     val isOwner: Boolean get() = role == "owner"
 }
@@ -27,6 +30,7 @@ data class TeamInfoDto(
     val memberName: String,
     val role: String,
     val inviteCode: String,
+    val email: String = "",
 )
 
 @Serializable
@@ -107,6 +111,42 @@ data class TeamEntryDto(
 )
 
 @Serializable
+data class TeamPaymentDto(
+    val id: String,
+    val jobId: String,
+    val workerUid: String = "",
+    val workerName: String = "",
+    /** Signed minor units: positive for a payment, negative for a correction. */
+    val amountMinor: Long,
+    val currency: String = "GBP",
+    /** cash, card or transfer. */
+    val method: String = TeamPaymentMethod.CASH,
+    /** Time the worker got the money, in epoch milliseconds. */
+    val paidAt: Long,
+    val note: String = "",
+    /** payment or correction. */
+    val kind: String = TeamPaymentKind.PAYMENT,
+    /** For a correction: the id of the payment it corrects. */
+    val correctsId: String = "",
+    /** Set by the owner when the cash is handed over; 0 means not handed over yet. */
+    val cashHandedOverAt: Long = 0,
+    /** Set by the owner when the record is checked. */
+    val ownerConfirmed: Boolean = false,
+)
+
+object TeamPaymentMethod {
+    const val CASH = "cash"
+    const val CARD = "card"
+    const val TRANSFER = "transfer"
+    val ALL = listOf(CASH, CARD, TRANSFER)
+}
+
+object TeamPaymentKind {
+    const val PAYMENT = "payment"
+    const val CORRECTION = "correction"
+}
+
+@Serializable
 data class SyncRequest(
     val since: Long,
     val jobs: List<TeamJobDto>,
@@ -121,12 +161,19 @@ data class SyncResponse(
     val members: List<TeamMemberDto> = emptyList(),
     /** True when [jobs] is the complete list of jobs assigned to this worker (full replace). */
     val jobsFullReplace: Boolean = false,
+    /** Payments visible to this member: all for the owner, own records for a worker. */
+    val payments: List<TeamPaymentDto> = emptyList(),
 )
 
 @Serializable
 data class ErrorResponse(val error: String = "")
 
-fun TeamInfoDto.toSession(serverUrl: String, token: String, lastSeq: Long = 0) = TeamSession(
+fun TeamInfoDto.toSession(
+    serverUrl: String,
+    token: String,
+    lastSeq: Long = 0,
+    email: String = this.email,
+) = TeamSession(
     serverUrl = serverUrl,
     teamId = teamId,
     teamName = teamName,
@@ -136,6 +183,7 @@ fun TeamInfoDto.toSession(serverUrl: String, token: String, lastSeq: Long = 0) =
     token = token,
     inviteCode = inviteCode,
     lastSeq = lastSeq,
+    email = email,
 )
 
 fun TeamJobEntity.assignedList(): List<String> =
@@ -177,6 +225,22 @@ fun TeamWorkEntryEntity.toDto() = TeamEntryDto(
     deleted = deleted,
 )
 
+fun TeamPaymentEntity.toDto() = TeamPaymentDto(
+    id = id,
+    jobId = jobId,
+    workerUid = workerUid,
+    workerName = workerName,
+    amountMinor = amountMinor,
+    currency = currency,
+    method = method,
+    paidAt = paidAt,
+    note = note,
+    kind = kind,
+    correctsId = correctsId,
+    cashHandedOverAt = cashHandedOverAt,
+    ownerConfirmed = ownerConfirmed,
+)
+
 fun TeamJobDto.toEntity(teamId: String, dirty: Boolean = false, serverSeq: Long = 0) = TeamJobEntity(
     id = id,
     teamId = teamId,
@@ -215,6 +279,31 @@ fun TeamEntryDto.toEntity(teamId: String, dirty: Boolean = false) = TeamWorkEntr
     dirty = dirty,
 )
 
+fun TeamPaymentDto.toEntity(
+    teamId: String,
+    dirty: Boolean = false,
+    updatedAt: Long = paidAt,
+    linkedPaymentId: Long? = null,
+) = TeamPaymentEntity(
+    id = id,
+    teamId = teamId,
+    jobId = jobId,
+    workerUid = workerUid,
+    workerName = workerName,
+    amountMinor = amountMinor,
+    currency = currency,
+    method = method,
+    paidAt = paidAt,
+    note = note,
+    kind = kind,
+    correctsId = correctsId,
+    cashHandedOverAt = cashHandedOverAt,
+    ownerConfirmed = ownerConfirmed,
+    updatedAt = updatedAt,
+    dirty = dirty,
+    linkedPaymentId = linkedPaymentId,
+)
+
 enum class TeamError {
     INVALID_INPUT,
     INVITE_INVALID,
@@ -225,6 +314,9 @@ enum class TeamError {
     TEAM_FULL,
     NETWORK,
     SERVER,
+    EMAIL_IN_USE,
+    BAD_CREDENTIALS,
+    NO_TEAM,
 }
 
 class TeamException(val error: TeamError, cause: Throwable? = null) : Exception(error.name, cause)
@@ -246,3 +338,32 @@ data class TeamSyncResult(
     val changedJobs: List<TeamJobDto> = emptyList(),
     val cancelledJobs: List<TeamJobDto> = emptyList(),
 )
+
+/** Net money recorded for a job (payments plus negative corrections). */
+fun netPaidForJob(payments: List<TeamPaymentEntity>, jobId: String): Long =
+    payments.filter { it.jobId == jobId }.sumOf { it.amountMinor }
+
+/** Cash that was collected and is not yet marked as handed over to the owner. */
+fun outstandingCashByCurrency(payments: List<TeamPaymentEntity>, workerUid: String? = null): Map<String, Long> =
+    payments
+        .filter { it.method == TeamPaymentMethod.CASH && it.cashHandedOverAt == 0L }
+        .filter { workerUid == null || it.workerUid == workerUid }
+        .groupBy { it.currency }
+        .mapValues { (_, rows) -> rows.sumOf { it.amountMinor } }
+        .filterValues { it != 0L }
+
+/** True when a finished job has no payment record at all. */
+fun doneJobHasNoPayment(job: TeamJobEntity, payments: List<TeamPaymentEntity>): Boolean =
+    !job.deleted && job.status == TeamJobStatus.DONE &&
+        payments.none { it.jobId == job.id && it.kind == TeamPaymentKind.PAYMENT }
+
+/** True when the recorded money for a job differs from the amount the owner asked to collect. */
+fun jobAmountDiffers(job: TeamJobEntity, payments: List<TeamPaymentEntity>): Boolean {
+    if (job.deleted || job.amountToCollectMinor <= 0) return false
+    val rows = payments.filter { it.jobId == job.id }
+    return rows.isNotEmpty() && rows.sumOf { it.amountMinor } != job.amountToCollectMinor
+}
+
+/** Cash collected by a worker that the owner has not marked as handed over yet. */
+fun unsyncedRowCount(jobs: List<TeamJobEntity>, entries: List<TeamWorkEntryEntity>, payments: List<TeamPaymentEntity>): Int =
+    jobs.count { it.dirty } + entries.count { it.dirty } + payments.count { it.dirty }

@@ -342,9 +342,14 @@ class TeamRepositoryIntegrationTest {
             object : TeamBackend by delegate {
                 override val refreshToken: String?
                     get() = if (rotations > 0) "mem:${before.memberId}-rotated-$rotations" else delegate.refreshToken
-                override fun sync(since: Long, jobs: List<TeamJobDto>, entries: List<TeamEntryDto>): SyncResponse {
+                override fun sync(
+                    since: Long,
+                    jobs: List<TeamJobDto>,
+                    entries: List<TeamEntryDto>,
+                    payments: List<TeamPaymentDto>,
+                ): SyncResponse {
                     rotations += 1
-                    return delegate.sync(since, jobs, entries)
+                    return delegate.sync(since, jobs, entries, payments)
                 }
             }
         }
@@ -607,5 +612,259 @@ class TeamRepositoryIntegrationTest {
         val cancelled = repoB.sync()
         assertEquals(listOf("Notify job moved"), cancelled.cancelledJobs.map { it.title })
         assertTrue(repoB.observeJobs(member.teamId).first().isEmpty())
+    }
+
+    @Test
+    fun emailSignInKeepsTheSameAccount_andRestoresTheTeamOnANewPhone() = runBlocking {
+        val owner = repoA.createTeam("Email Team", "Anna")
+        val member = repoB.joinTeam(owner.inviteCode, "Ben")
+
+        // Link email and password to the existing anonymous account: same user id and team.
+        assertEquals("anna@example.test", repoA.linkEmail("Anna@Example.test", "secret1"))
+        assertEquals("anna@example.test", storeA.load()!!.email)
+        assertEquals(owner.memberId, storeA.load()!!.memberId)
+        assertEquals("ben@example.test", repoB.linkEmail("ben@example.test", "secret2"))
+
+        val jobId = repoA.saveJob(
+            null, "Sign-in job", "", "", day, "GBP",
+            assignedUids = listOf(member.memberId),
+        )
+        repoA.sync()
+        repoB.sync()
+
+        // A worker on a new phone signs in with email and gets the same job and membership.
+        val phoneStore = MemoryTeamSessionStore()
+        val phoneContext = ApplicationProvider.getApplicationContext<Context>()
+        val phoneDb = Room.inMemoryDatabaseBuilder(phoneContext, WorkLogDatabase::class.java).allowMainThreadQueries().build()
+        try {
+            val phoneRepo = TeamRepository(phoneDb, phoneStore, projectId, testApiKey)
+            val restored = phoneRepo.signInWithEmail("ben@example.test", "secret2")
+            assertEquals(member.teamId, restored.teamId)
+            assertEquals(member.memberId, restored.memberId)
+            assertEquals("Ben", restored.memberName)
+            assertFalse(restored.isOwner)
+            assertEquals("ben@example.test", restored.email)
+            phoneRepo.sync()
+            assertEquals(listOf("Sign-in job"), phoneRepo.observeJobs(restored.teamId).first().map { it.title })
+        } finally {
+            phoneDb.close()
+        }
+
+        // Wrong password and unused email are refused.
+        val badDb = Room.inMemoryDatabaseBuilder(phoneContext, WorkLogDatabase::class.java).allowMainThreadQueries().build()
+        try {
+            val badRepo = TeamRepository(badDb, MemoryTeamSessionStore(), projectId, testApiKey)
+            try {
+                badRepo.signInWithEmail("ben@example.test", "wrong-password")
+                fail("Expected BAD_CREDENTIALS")
+            } catch (error: TeamException) {
+                assertEquals(TeamError.BAD_CREDENTIALS, error.error)
+            }
+            try {
+                badRepo.signInWithEmail("nobody@example.test", "secret9")
+                fail("Expected BAD_CREDENTIALS")
+            } catch (error: TeamException) {
+                assertEquals(TeamError.BAD_CREDENTIALS, error.error)
+            }
+        } finally {
+            badDb.close()
+        }
+
+        // An account with a session cannot sign in over it.
+        try {
+            repoA.signInWithEmail("ben@example.test", "secret2")
+            fail("Expected FORBIDDEN while a session exists")
+        } catch (error: TeamException) {
+            assertEquals(TeamError.FORBIDDEN, error.error)
+        }
+        // Linking an email already used by another account fails.
+        try {
+            repoA.linkEmail("ben@example.test", "secret3")
+            fail("Expected EMAIL_IN_USE")
+        } catch (error: TeamException) {
+            assertEquals(TeamError.EMAIL_IN_USE, error.error)
+        }
+    }
+
+    @Test
+    fun workerRecordsPaymentsAndCorrections_andOwnerMarksCashHandedOver() = runBlocking {
+        val owner = repoA.createTeam("Cash Team", "Anna")
+        val member = repoB.joinTeam(owner.inviteCode, "Ben")
+        val jobId = repoA.saveJob(
+            null, "Cash job", "", "", day, "GBP",
+            assignedUids = listOf(member.memberId),
+            amountToCollectMinor = 12_500,
+        )
+        repoA.sync()
+        repoB.sync()
+
+        // The owner never records a worker payment.
+        try {
+            repoA.recordPayment(jobId, 1000)
+            fail("Expected FORBIDDEN for the owner")
+        } catch (error: TeamException) {
+            assertEquals(TeamError.FORBIDDEN, error.error)
+        }
+        // A worker cannot record a payment for a job not assigned to them or with a bad amount.
+        try {
+            repoB.recordPayment(jobId, 0)
+            fail("Expected INVALID_INPUT")
+        } catch (error: TeamException) {
+            assertEquals(TeamError.INVALID_INPUT, error.error)
+        }
+
+        // Record a cash payment offline: it stays dirty and syncs later. Retry is safe.
+        val paymentId = repoB.recordPayment(jobId, 10_000, TeamPaymentMethod.CASH, "Deposit")
+        assertTrue(databaseB.workLogDao().getTeamPayment(paymentId, member.teamId)!!.dirty)
+        repoB.sync()
+        repoA.sync()
+        val onOwner = databaseA.workLogDao().getTeamPayment(paymentId, owner.teamId)!!
+        assertEquals(10_000L, onOwner.amountMinor)
+        assertEquals("cash", onOwner.method)
+        assertEquals("Ben", onOwner.workerName)
+        assertEquals(member.memberId, onOwner.workerUid)
+        assertEquals(0L, onOwner.cashHandedOverAt)
+        val countAfterFirst = databaseA.workLogDao().getAllTeamPayments(owner.teamId).size
+        repoB.sync()
+        repoA.sync()
+        assertEquals("A repeated sync must not duplicate a payment", countAfterFirst, databaseA.workLogDao().getAllTeamPayments(owner.teamId).size)
+
+        // Cash not yet handed over is visible to the owner and to the worker.
+        val ow = databaseA.workLogDao().getTeamPayment(paymentId, owner.teamId)!!
+        assertEquals(mapOf("GBP" to 10_000L), outstandingCashByCurrency(listOf(ow), member.memberId))
+        assertTrue(jobAmountDiffers(databaseA.workLogDao().getTeamJob(jobId, owner.teamId)!!, listOf(ow)))
+
+        // The worker corrects a wrong amount with a negative record linked to the original.
+        val correctionId = repoB.correctPayment(paymentId, -2_000, "Counted again")
+        repoB.sync()
+        repoA.sync()
+        val correction = databaseA.workLogDao().getTeamPayment(correctionId, owner.teamId)!!
+        assertEquals(-2_000L, correction.amountMinor)
+        assertEquals(TeamPaymentKind.CORRECTION, correction.kind)
+        assertEquals(paymentId, correction.correctsId)
+        assertEquals(8_000L, netPaidForJob(databaseA.workLogDao().getAllTeamPayments(owner.teamId), jobId))
+        // A correction cannot be larger than the original, and the worker cannot correct twice over the limit.
+        try {
+            repoB.correctPayment(paymentId, -20_000)
+            fail("Expected INVALID_INPUT")
+        } catch (error: TeamException) {
+            assertEquals(TeamError.INVALID_INPUT, error.error)
+        }
+        // Another worker cannot correct Ben's payment.
+        val otherStore = MemoryTeamSessionStore()
+        val otherDb = Room.inMemoryDatabaseBuilder(
+            ApplicationProvider.getApplicationContext<Context>(),
+            WorkLogDatabase::class.java,
+        ).allowMainThreadQueries().build()
+        try {
+            val otherRepo = TeamRepository(otherDb, otherStore, projectId, testApiKey)
+            val other = otherRepo.joinTeam(owner.inviteCode, "Chris")
+            repoA.sync()
+            otherRepo.sync()
+            databaseA.workLogDao().getTeamJob(jobId, owner.teamId)
+            try {
+                otherRepo.correctPayment(paymentId, -100)
+                fail("Expected NOT_FOUND for another worker")
+            } catch (error: TeamException) {
+                assertEquals(TeamError.NOT_FOUND, error.error)
+            }
+            // Not assigned: cannot record a payment either.
+            try {
+                otherRepo.recordPayment(jobId, 500)
+                fail("Expected NOT_FOUND for an unassigned worker")
+            } catch (error: TeamException) {
+                assertEquals(TeamError.NOT_FOUND, error.error)
+            }
+            assertTrue(other.memberId.isNotBlank())
+        } finally {
+            otherDb.close()
+        }
+
+        // Only the owner marks cash handed over; the worker sees the status at the next sync.
+        try {
+            repoB.markPaymentHandedOver(paymentId)
+            fail("Expected FORBIDDEN for a worker")
+        } catch (error: TeamException) {
+            assertEquals(TeamError.FORBIDDEN, error.error)
+        }
+        repoA.markPaymentHandedOver(paymentId)
+        assertTrue(databaseA.workLogDao().getTeamPayment(paymentId, owner.teamId)!!.ownerConfirmed)
+        assertTrue(databaseA.workLogDao().getTeamPayment(paymentId, owner.teamId)!!.cashHandedOverAt > 0)
+        repoB.sync()
+        assertTrue(databaseB.workLogDao().getTeamPayment(paymentId, member.teamId)!!.cashHandedOverAt > 0)
+
+        // Owner links the payment to a private payment record; the link stays local.
+        val privatePaymentId = 77L
+        repoA.linkPaymentToPrivate(paymentId, privatePaymentId)
+        assertEquals(privatePaymentId, databaseA.workLogDao().getTeamPayment(paymentId, owner.teamId)!!.linkedPaymentId)
+        repoA.sync()
+        repoB.sync()
+        assertEquals(privatePaymentId, databaseA.workLogDao().getTeamPayment(paymentId, owner.teamId)!!.linkedPaymentId)
+        assertNull(databaseB.workLogDao().getTeamPayment(paymentId, member.teamId)!!.linkedPaymentId)
+
+        // The server refuses edits and deletes of a payment, and a second hand-over change.
+        try {
+            InMemoryTeamBackend(member).sync(
+                since = 0,
+                jobs = emptyList(),
+                entries = emptyList(),
+                payments = listOf(
+                    TeamPaymentDto(
+                        id = paymentId,
+                        jobId = jobId,
+                        workerUid = member.memberId,
+                        workerName = "Ben",
+                        amountMinor = 99_000,
+                        currency = "GBP",
+                        paidAt = System.currentTimeMillis(),
+                    ),
+                ),
+            )
+            // Write-once: the existing record is kept, not changed.
+            repoA.sync()
+            assertEquals(10_000L, databaseA.workLogDao().getTeamPayment(paymentId, owner.teamId)!!.amountMinor)
+        } catch (error: TeamException) {
+            fail("A retry with an existing id must not fail: ${error.error}")
+        }
+    }
+
+    @Test
+    fun leaveWarningsShowUnsyncedChangesAndCashNotHandedOver() = runBlocking {
+        val owner = repoA.createTeam("Warn Team", "Anna")
+        val member = repoB.joinTeam(owner.inviteCode, "Ben")
+        val jobId = repoA.saveJob(
+            null, "Warn job", "", "", day, "GBP",
+            assignedUids = listOf(member.memberId),
+            amountToCollectMinor = 5_000,
+        )
+        repoA.sync()
+        repoB.sync()
+
+        assertEquals(0, repoB.unsyncedCount())
+        InMemoryTeamStore.networkDown = true
+        val paymentId = repoB.recordPayment(jobId, 5_000, TeamPaymentMethod.CASH)
+        assertEquals(1, repoB.unsyncedCount())
+        val pending = databaseB.workLogDao().getTeamPayment(paymentId, member.teamId)!!
+        assertEquals(mapOf("GBP" to 5_000L), outstandingCashByCurrency(listOf(pending), member.memberId))
+
+        InMemoryTeamStore.networkDown = false
+        repoB.sync()
+        repoA.sync()
+        assertEquals(0, repoB.unsyncedCount())
+        val ownerRow = databaseA.workLogDao().getTeamPayment(paymentId, owner.teamId)!!
+        assertEquals(mapOf("GBP" to 5_000L), outstandingCashByCurrency(listOf(ownerRow), member.memberId))
+        repoA.markPaymentHandedOver(paymentId)
+        repoB.sync()
+        assertTrue(outstandingCashByCurrency(databaseB.workLogDao().getAllTeamPayments(member.teamId), member.memberId).isEmpty())
+    }
+
+    @Test
+    fun doneJobWithoutPaymentIsFlagged() = runBlocking {
+        val owner = repoA.createTeam("Flag Team", "Anna")
+        val jobId = repoA.saveJob(null, "Done job", "", "", day, "GBP", status = TeamJobStatus.DONE)
+        repoA.sync()
+        val job = databaseA.workLogDao().getTeamJob(jobId, owner.teamId)!!
+        assertTrue(doneJobHasNoPayment(job, emptyList()))
+        assertFalse(jobAmountDiffers(job, emptyList()))
     }
 }

@@ -2,6 +2,7 @@ package com.worklog.app.team
 
 import androidx.room.withTransaction
 import com.worklog.app.data.database.TeamJobEntity
+import com.worklog.app.data.database.TeamPaymentEntity
 import com.worklog.app.data.database.TeamWorkEntryEntity
 import com.worklog.app.data.database.WorkLogDatabase
 import com.worklog.app.data.repository.PreferencesRepository
@@ -46,6 +47,7 @@ class TeamRepository(
 
     fun observeJobs(teamId: String): Flow<List<TeamJobEntity>> = dao.observeTeamJobs(teamId)
     fun observeEntries(teamId: String): Flow<List<TeamWorkEntryEntity>> = dao.observeTeamEntries(teamId)
+    fun observePayments(teamId: String): Flow<List<TeamPaymentEntity>> = dao.observeTeamPayments(teamId)
 
     suspend fun hasSession(): Boolean = store.load() != null
 
@@ -82,6 +84,33 @@ class TeamRepository(
         return session
     }
 
+    /** Links an email and password to the current account. Existing teams stay on the same user id. */
+    suspend fun linkEmail(email: String, password: String): String {
+        val clean = email.trim().lowercase()
+        if (!clean.contains('@') || clean.length > 120 || password.length < 6) throw TeamException(TeamError.INVALID_INPUT)
+        val current = requireSession()
+        val api = backend(current)
+        val saved = withContext(Dispatchers.IO) { api.linkEmail(clean, password) }
+        saveIfStillMember(current) {
+            it.copy(email = saved.ifBlank { clean }, token = api.refreshToken ?: it.token)
+        }
+        return saved.ifBlank { clean }
+    }
+
+    /** Signs in with email and password on a new phone and restores the team session. */
+    suspend fun signInWithEmail(email: String, password: String): TeamSession {
+        val clean = email.trim().lowercase()
+        if (!clean.contains('@') || clean.length > 120 || password.isEmpty()) throw TeamException(TeamError.INVALID_INPUT)
+        dropStaleSession()
+        if (store.load() != null) throw TeamException(TeamError.FORBIDDEN)
+        val api = backend(null)
+        val response = withContext(Dispatchers.IO) { api.signInWithEmail(clean, password) }
+        val session = response.session.toSession(projectId, api.refreshToken ?: response.token, lastSeq = 0, email = clean)
+        clearAllTeamTables()
+        store.save(session)
+        return session
+    }
+
     /** A session from the old Node team server can no longer sync, so remove it and its data. */
     private suspend fun dropStaleSession() {
         val loaded = store.load() ?: return
@@ -112,6 +141,7 @@ class TeamRepository(
         database.withTransaction {
             dao.clearTeamEntries(current.teamId)
             dao.clearTeamJobs(current.teamId)
+            dao.clearTeamPayments(current.teamId)
         }
         store.clear()
     }
@@ -170,12 +200,13 @@ class TeamRepository(
         val current = currentSessionLocked() ?: return@withLock TeamSyncResult()
         val dirtyJobs = dao.getDirtyTeamJobs(current.teamId)
         val dirtyEntries = dao.getDirtyTeamEntries(current.teamId)
+        val dirtyPayments = dao.getDirtyTeamPayments(current.teamId)
         val sentJobTimes = dirtyJobs.associate { it.id to it.updatedAt }
         val sentEntryTimes = dirtyEntries.associate { it.id to it.updatedAt }
         val api = backend(current)
         val response = try {
             withContext(Dispatchers.IO) {
-                api.sync(current.lastSeq, dirtyJobs.map { it.toDto() }, dirtyEntries.map { it.toDto() })
+                api.sync(current.lastSeq, dirtyJobs.map { it.toDto() }, dirtyEntries.map { it.toDto() }, dirtyPayments.map { it.toDto() })
             }
         } catch (error: TeamException) {
             if (error.error == TeamError.UNAUTHORIZED) runCatching { forgetTeamLocked() }
@@ -221,6 +252,20 @@ class TeamRepository(
                 else remote.toEntity(current.teamId, dirty = false)
             }
             if (entriesToSave.isNotEmpty()) dao.upsertTeamEntries(entriesToSave)
+
+            // Payments are write-once on the server. Keep the owner's private invoice link
+            // (local only) when a fresh copy of the same payment arrives.
+            val localPayments = dao.getAllTeamPayments(current.teamId).associateBy { it.id }
+            val paymentsToSave = response.payments.map { remote ->
+                val local = localPayments[remote.id]
+                remote.toEntity(
+                    teamId = current.teamId,
+                    dirty = false,
+                    updatedAt = local?.updatedAt ?: remote.paidAt,
+                    linkedPaymentId = local?.linkedPaymentId,
+                )
+            }
+            if (paymentsToSave.isNotEmpty()) dao.upsertTeamPayments(paymentsToSave)
         }
         // What changed on the server, for job notifications.
         val newJobs = response.jobs.filter { it.id !in beforeJobs && !it.deleted }
@@ -404,6 +449,109 @@ class TeamRepository(
         )
     }
 
+    /** A worker records money collected for an assigned job. Works offline; write-once. */
+    suspend fun recordPayment(
+        jobId: String,
+        amountMinor: Long,
+        method: String = TeamPaymentMethod.CASH,
+        note: String = "",
+        paidAt: Long = System.currentTimeMillis(),
+    ): String {
+        val current = requireSession()
+        if (current.isOwner) throw TeamException(TeamError.FORBIDDEN)
+        val job = dao.getTeamJob(jobId, current.teamId) ?: throw TeamException(TeamError.NOT_FOUND)
+        if (job.deleted) throw TeamException(TeamError.NOT_FOUND)
+        if (current.memberId !in job.assignedList()) throw TeamException(TeamError.FORBIDDEN)
+        val cleanNote = note.trim()
+        if (amountMinor <= 0 || amountMinor > FirebaseTeamApi.MAX_AMOUNT_MINOR) {
+            throw TeamException(TeamError.INVALID_INPUT)
+        }
+        if (method !in TeamPaymentMethod.ALL || paidAt <= 0 || cleanNote.length > 500) {
+            throw TeamException(TeamError.INVALID_INPUT)
+        }
+        val row = TeamPaymentEntity(
+            id = UUID.randomUUID().toString(),
+            teamId = current.teamId,
+            jobId = jobId,
+            workerUid = current.memberId,
+            workerName = current.memberName,
+            amountMinor = amountMinor,
+            currency = job.currency,
+            method = method,
+            paidAt = paidAt,
+            note = cleanNote,
+            kind = TeamPaymentKind.PAYMENT,
+            updatedAt = paidAt,
+            dirty = true,
+        )
+        dao.upsertTeamPayments(listOf(row))
+        return row.id
+    }
+
+    /** A worker corrects an earlier payment with a negative record linked to the original. */
+    suspend fun correctPayment(
+        originalId: String,
+        amountMinor: Long,
+        note: String = "",
+        paidAt: Long = System.currentTimeMillis(),
+    ): String {
+        val current = requireSession()
+        if (current.isOwner) throw TeamException(TeamError.FORBIDDEN)
+        val original = dao.getTeamPayment(originalId, current.teamId) ?: throw TeamException(TeamError.NOT_FOUND)
+        if (original.workerUid != current.memberId) throw TeamException(TeamError.FORBIDDEN)
+        if (original.kind != TeamPaymentKind.PAYMENT) throw TeamException(TeamError.INVALID_INPUT)
+        val cleanNote = note.trim()
+        if (amountMinor >= 0 || -amountMinor > original.amountMinor) throw TeamException(TeamError.INVALID_INPUT)
+        if (paidAt <= 0 || cleanNote.length > 500) throw TeamException(TeamError.INVALID_INPUT)
+        val row = TeamPaymentEntity(
+            id = UUID.randomUUID().toString(),
+            teamId = current.teamId,
+            jobId = original.jobId,
+            workerUid = current.memberId,
+            workerName = current.memberName,
+            amountMinor = amountMinor,
+            currency = original.currency,
+            method = original.method,
+            paidAt = paidAt,
+            note = cleanNote,
+            kind = TeamPaymentKind.CORRECTION,
+            correctsId = original.id,
+            updatedAt = paidAt,
+            dirty = true,
+        )
+        dao.upsertTeamPayments(listOf(row))
+        return row.id
+    }
+
+    /** Owner marks a recorded payment as cash handed over and confirmed. */
+    suspend fun markPaymentHandedOver(paymentId: String) {
+        val current = requireSession()
+        if (!current.isOwner) throw TeamException(TeamError.FORBIDDEN)
+        val existing = dao.getTeamPayment(paymentId, current.teamId) ?: throw TeamException(TeamError.NOT_FOUND)
+        if (existing.cashHandedOverAt > 0) return
+        val now = System.currentTimeMillis()
+        val api = backend(current)
+        withContext(Dispatchers.IO) { api.markPaymentHandedOver(paymentId, now) }
+        dao.upsertTeamPayments(listOf(existing.copy(cashHandedOverAt = now, ownerConfirmed = true, dirty = false)))
+        saveIfStillMember(current) { it.copy(token = api.refreshToken ?: it.token) }
+    }
+
+    /** Owner links a team payment to a private payment record. The link stays on this phone. */
+    suspend fun linkPaymentToPrivate(paymentId: String, privatePaymentId: Long?) {
+        val current = requireSession()
+        if (!current.isOwner) throw TeamException(TeamError.FORBIDDEN)
+        val existing = dao.getTeamPayment(paymentId, current.teamId) ?: throw TeamException(TeamError.NOT_FOUND)
+        dao.upsertTeamPayments(listOf(existing.copy(linkedPaymentId = privatePaymentId)))
+    }
+
+    /** Number of local team changes that are not on the server yet. */
+    suspend fun unsyncedCount(): Int {
+        val current = store.load() ?: return 0
+        return dao.getDirtyTeamJobs(current.teamId).size +
+            dao.getDirtyTeamEntries(current.teamId).size +
+            dao.getDirtyTeamPayments(current.teamId).size
+    }
+
     /** Clears a stale session from the old team server. The caller must hold syncMutex. */
     private suspend fun currentSessionLocked(): TeamSession? {
         val loaded = store.load() ?: return null
@@ -430,6 +578,7 @@ class TeamRepository(
         database.withTransaction {
             dao.clearAllTeamEntries()
             dao.clearAllTeamJobs()
+            dao.clearAllTeamPayments()
         }
     }
 

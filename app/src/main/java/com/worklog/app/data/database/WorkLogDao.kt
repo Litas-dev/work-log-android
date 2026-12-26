@@ -361,4 +361,26 @@ interface WorkLogDao {
 
     @Query("DELETE FROM team_work_entries")
     suspend fun clearAllTeamEntries()
+
+    // ---- Shared team payments (worker collected money records) ----
+    @Query("SELECT * FROM team_payments WHERE teamId = :teamId ORDER BY paidAt DESC, id DESC")
+    fun observeTeamPayments(teamId: String): Flow<List<TeamPaymentEntity>>
+
+    @Query("SELECT * FROM team_payments WHERE teamId = :teamId")
+    suspend fun getAllTeamPayments(teamId: String): List<TeamPaymentEntity>
+
+    @Query("SELECT * FROM team_payments WHERE teamId = :teamId AND dirty = 1")
+    suspend fun getDirtyTeamPayments(teamId: String): List<TeamPaymentEntity>
+
+    @Query("SELECT * FROM team_payments WHERE id = :id AND teamId = :teamId")
+    suspend fun getTeamPayment(id: String, teamId: String): TeamPaymentEntity?
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertTeamPayments(rows: List<TeamPaymentEntity>)
+
+    @Query("DELETE FROM team_payments WHERE teamId = :teamId")
+    suspend fun clearTeamPayments(teamId: String)
+
+    @Query("DELETE FROM team_payments")
+    suspend fun clearAllTeamPayments()
 }

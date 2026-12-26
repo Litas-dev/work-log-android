@@ -61,6 +61,7 @@ import com.worklog.app.team.TeamJobStatus
 import com.worklog.app.team.TeamMemberDto
 import com.worklog.app.team.TeamSession
 import com.worklog.app.team.assignedList
+import com.worklog.app.team.outstandingCashByCurrency
 import com.worklog.app.ui.components.AppDateField
 import com.worklog.app.ui.components.AppTextField
 import com.worklog.app.ui.components.AppTopBar
@@ -105,13 +106,17 @@ internal data class TeamEntryFormState(
 fun TeamScreen(vm: WorkLogViewModel, onBack: (() -> Unit)? = null) {
     val session by vm.teamSession.collectAsStateWithLifecycle()
     val jobs by vm.teamJobs.collectAsStateWithLifecycle()
+    val teamPayments by vm.teamPayments.collectAsStateWithLifecycle()
+    val privatePayments by vm.payments.collectAsStateWithLifecycle()
     val members by vm.teamMembers.collectAsStateWithLifecycle()
     val syncing by vm.teamSyncing.collectAsStateWithLifecycle()
     val syncError by vm.teamSyncError.collectAsStateWithLifecycle()
     val settings by vm.settings.collectAsStateWithLifecycle()
     val snackbar = remember { SnackbarHostState() }
+    val scope = rememberCoroutineScope()
     val extra = LocalWorkLogColors.current
     var showCalendar by rememberSaveable { mutableStateOf(false) }
+    var showCash by rememberSaveable { mutableStateOf(false) }
 
     LaunchedEffect(session?.teamId) {
         if (session == null) return@LaunchedEffect
@@ -123,7 +128,38 @@ fun TeamScreen(vm: WorkLogViewModel, onBack: (() -> Unit)? = null) {
         }
     }
 
+    val context = LocalContext.current
     val currentSession = session
+    if (currentSession != null && currentSession.isOwner && showCash) {
+        CashToCollectScreen(
+            payments = teamPayments,
+            jobs = jobs.map { it.job },
+            members = members,
+            privatePayments = privatePayments,
+            onBack = { showCash = false },
+            onMarkHandedOver = { payment ->
+                scope.launch {
+                    val result = vm.markTeamPaymentHandedOver(payment.id)
+                    if (result.isFailure) {
+                        snackbar.showSnackbar(
+                            context.getString(teamErrorRes((result.exceptionOrNull() as? TeamException)?.error ?: TeamError.NETWORK)),
+                        )
+                    }
+                }
+            },
+            onLink = { payment, privateId ->
+                scope.launch {
+                    val result = vm.linkTeamPaymentToPrivate(payment.id, privateId)
+                    if (result.isFailure) {
+                        snackbar.showSnackbar(
+                            context.getString(teamErrorRes((result.exceptionOrNull() as? TeamException)?.error ?: TeamError.NETWORK)),
+                        )
+                    }
+                }
+            },
+        )
+        return
+    }
     if (currentSession != null && currentSession.isOwner && showCalendar) {
         TeamCalendarScreen(
             title = stringResource(R.string.team_calendar_title),
@@ -155,12 +191,15 @@ fun TeamScreen(vm: WorkLogViewModel, onBack: (() -> Unit)? = null) {
                 vm = vm,
                 session = currentSession,
                 jobs = jobs,
+                payments = teamPayments,
+                privatePayments = privatePayments,
                 members = members,
                 syncing = syncing,
                 syncError = syncError,
                 currency = settings.currency,
                 snackbar = snackbar,
                 onOpenCalendar = { showCalendar = true },
+                onOpenCash = { showCash = true },
                 modifier = Modifier.fillMaxSize().padding(padding),
             )
         }
@@ -213,6 +252,7 @@ private fun TeamJoinContent(
                 }
             }
         }
+        item { TeamSignInCard(vm = vm, session = null, snackbar = snackbar) }
         item {
             SectionCard {
                 Text(stringResource(R.string.team_create_title), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
@@ -290,12 +330,15 @@ private fun TeamHomeContent(
     vm: WorkLogViewModel,
     session: TeamSession,
     jobs: List<TeamJobItem>,
+    payments: List<com.worklog.app.data.database.TeamPaymentEntity>,
+    privatePayments: List<com.worklog.app.data.database.PaymentEntity>,
     members: List<TeamMemberDto>,
     syncing: Boolean,
     syncError: TeamError?,
     currency: String,
     snackbar: SnackbarHostState,
     onOpenCalendar: () -> Unit,
+    onOpenCash: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val context = LocalContext.current
@@ -396,6 +439,17 @@ private fun TeamHomeContent(
                         color = MaterialTheme.colorScheme.error,
                     )
                 }
+            }
+        }
+
+        item { TeamSignInCard(vm = vm, session = session, snackbar = snackbar) }
+        if (session.isOwner) {
+            item {
+                SecondaryButton(
+                    text = stringResource(R.string.team_cash_open),
+                    onClick = onOpenCash,
+                    modifier = Modifier.fillMaxWidth(),
+                )
             }
         }
 
@@ -647,10 +701,25 @@ private fun TeamHomeContent(
     }
 
     memberToRemove?.let { member ->
+        val cashWarnings = outstandingCashByCurrency(payments, member.id).map { (currency, amount) ->
+            stringResource(
+                R.string.team_remove_warning_cash,
+                member.name,
+                formatMoney(amount, currency, locale),
+            )
+        }
         AlertDialog(
             onDismissRequest = { memberToRemove = null },
             title = { Text(stringResource(R.string.team_remove_member_confirm_title, member.name)) },
-            text = { Text(stringResource(R.string.team_remove_member_confirm_message)) },
+            text = {
+                Column {
+                    cashWarnings.forEach { warning ->
+                        Text(warning, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.error)
+                        Spacer(Modifier.height(4.dp))
+                    }
+                    Text(stringResource(R.string.team_remove_member_confirm_message))
+                }
+            },
             confirmButton = {
                 TextButton(onClick = {
                     memberToRemove = null
@@ -1034,4 +1103,7 @@ internal fun teamErrorRes(error: TeamError): Int = when (error) {
     TeamError.TEAM_FULL -> R.string.team_error_team_full
     TeamError.NETWORK -> R.string.team_error_network
     TeamError.SERVER -> R.string.team_error_server
+    TeamError.EMAIL_IN_USE -> R.string.team_error_email_in_use
+    TeamError.BAD_CREDENTIALS -> R.string.team_error_bad_credentials
+    TeamError.NO_TEAM -> R.string.team_error_no_team
 }

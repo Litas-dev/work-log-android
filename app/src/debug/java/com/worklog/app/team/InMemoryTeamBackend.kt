@@ -17,6 +17,10 @@ object InMemoryTeamStore {
     val invites = mutableMapOf<String, String>()
     /** Owner-only invite code per team (mirrors teams/{teamId}/private/invite). */
     val privateInvites = mutableMapOf<String, String>()
+    /** Email accounts linked to a user id: email -> (uid, password). */
+    val accounts = mutableMapOf<String, Pair<String, String>>()
+    /** Team of each account (mirrors users/{uid}.teamId). */
+    val userTeams = mutableMapOf<String, String>()
 
     class Team(
         val id: String,
@@ -30,6 +34,7 @@ object InMemoryTeamStore {
         val jobSeqs = mutableMapOf<String, Long>()
         val entries = linkedMapOf<String, TeamEntryDto>()
         val entrySeqs = mutableMapOf<String, Long>()
+        val payments = linkedMapOf<String, TeamPaymentDto>()
     }
 
     class Member(val uid: String, val name: String, val role: String, val joinedAt: Long) {
@@ -42,6 +47,8 @@ object InMemoryTeamStore {
             teams.clear()
             invites.clear()
             privateInvites.clear()
+            accounts.clear()
+            userTeams.clear()
         }
     }
 }
@@ -66,6 +73,7 @@ class InMemoryTeamBackend(session: TeamSession? = null) : TeamBackend {
         InMemoryTeamStore.teams[id] = team
         InMemoryTeamStore.invites[code] = id
         InMemoryTeamStore.privateInvites[id] = code
+        InMemoryTeamStore.userTeams[userId] = id
         AuthResponse(
             token = refreshToken!!,
             session = TeamInfoDto(
@@ -94,6 +102,7 @@ class InMemoryTeamBackend(session: TeamSession? = null) : TeamBackend {
             team.members[userId] = InMemoryTeamStore.Member(userId, name, "member", System.currentTimeMillis())
             name
         }
+        InMemoryTeamStore.userTeams[userId] = joinedTeamId
         val role = team.members.getValue(userId).role
         AuthResponse(
             token = refreshToken!!,
@@ -156,11 +165,62 @@ class InMemoryTeamBackend(session: TeamSession? = null) : TeamBackend {
         }
     }
 
-    override fun sync(since: Long, jobs: List<TeamJobDto>, entries: List<TeamEntryDto>): SyncResponse = guarded {
+    override fun linkEmail(email: String, password: String): String = guarded {
+        val userId = requireUid()
+        val clean = email.trim().lowercase()
+        if (!clean.contains('@') || clean.length > 120 || password.length < 6) {
+            throw TeamException(TeamError.INVALID_INPUT)
+        }
+        val existing = InMemoryTeamStore.accounts[clean]
+        if (existing != null && existing.first != userId) throw TeamException(TeamError.EMAIL_IN_USE)
+        InMemoryTeamStore.accounts[clean] = userId to password
+        clean
+    }
+
+    override fun signInWithEmail(email: String, password: String): AuthResponse = guarded {
+        val clean = email.trim().lowercase()
+        val account = InMemoryTeamStore.accounts[clean]
+        if (account == null || account.second != password) throw TeamException(TeamError.BAD_CREDENTIALS)
+        val userId = account.first
+        val targetTeamId = InMemoryTeamStore.userTeams[userId] ?: throw TeamException(TeamError.NO_TEAM)
+        val team = InMemoryTeamStore.teams[targetTeamId] ?: throw TeamException(TeamError.NO_TEAM)
+        val me = team.members[userId] ?: throw TeamException(TeamError.UNAUTHORIZED)
+        uid = userId
+        refreshToken = "mem:$userId"
+        return AuthResponse(
+            token = refreshToken!!,
+            session = TeamInfoDto(
+                teamId = team.id,
+                teamName = team.name,
+                memberId = userId,
+                memberName = me.name,
+                role = me.role,
+                inviteCode = if (team.ownerUid == userId) InMemoryTeamStore.privateInvites[team.id].orEmpty() else "",
+                email = clean,
+            ),
+            members = membersOf(team),
+            seq = team.seq,
+        )
+    }
+
+    override fun markPaymentHandedOver(paymentId: String, handedAt: Long) = guarded {
+        val (team, userId) = requireMembership()
+        if (team.ownerUid != userId) throw TeamException(TeamError.FORBIDDEN)
+        val existing = team.payments[paymentId] ?: throw TeamException(TeamError.NOT_FOUND)
+        if (existing.cashHandedOverAt > 0) return@guarded
+        team.payments[paymentId] = existing.copy(cashHandedOverAt = handedAt, ownerConfirmed = true)
+    }
+
+    override fun sync(
+        since: Long,
+        jobs: List<TeamJobDto>,
+        entries: List<TeamEntryDto>,
+        payments: List<TeamPaymentDto>,
+    ): SyncResponse = guarded {
         val (team, userId) = requireMembership()
         val me = team.members.getValue(userId)
-        if (me.role == "owner") return@guarded syncOwner(team, me, userId, since, jobs, entries)
-        return@guarded syncWorker(team, me, userId, since, jobs, entries)
+        if (me.role == "owner") return@guarded syncOwner(team, me, userId, since, jobs, entries, payments)
+        return@guarded syncWorker(team, me, userId, since, jobs, entries, payments)
     }
 
     /** Owner: push every job and entry change, pull everything changed since the cursor. */
@@ -171,6 +231,7 @@ class InMemoryTeamBackend(session: TeamSession? = null) : TeamBackend {
         since: Long,
         jobs: List<TeamJobDto>,
         entries: List<TeamEntryDto>,
+        payments: List<TeamPaymentDto>,
     ): SyncResponse {
         var seq = team.seq
         val finalJobs = linkedMapOf<String, TeamJobDto>()
@@ -204,6 +265,8 @@ class InMemoryTeamBackend(session: TeamSession? = null) : TeamBackend {
                 }
             }
         }
+
+        if (payments.isNotEmpty()) throw TeamException(TeamError.FORBIDDEN)
 
         for (input in entries) {
             validateEntry(input)
@@ -244,6 +307,7 @@ class InMemoryTeamBackend(session: TeamSession? = null) : TeamBackend {
                 putAll(finalEntries)
             }.values.toList(),
             members = membersOf(team),
+            payments = team.payments.values.toList(),
         )
     }
 
@@ -255,6 +319,7 @@ class InMemoryTeamBackend(session: TeamSession? = null) : TeamBackend {
         since: Long,
         jobs: List<TeamJobDto>,
         entries: List<TeamEntryDto>,
+        payments: List<TeamPaymentDto>,
     ): SyncResponse {
         var seq = team.seq
         val finalEntries = linkedMapOf<String, TeamEntryDto>()
@@ -301,6 +366,35 @@ class InMemoryTeamBackend(session: TeamSession? = null) : TeamBackend {
             team.entrySeqs[input.id] = seq
             finalEntries[input.id] = stored
         }
+
+        // Payments are write-once: an existing document never changes and a retry is a no-op.
+        for (input in payments) {
+            validatePayment(input)
+            val existing = team.payments[input.id]
+            if (existing != null) {
+                if (existing.workerUid != userId) throw TeamException(TeamError.FORBIDDEN)
+                continue
+            }
+            val job = team.jobs[input.jobId] ?: throw TeamException(TeamError.NOT_FOUND)
+            if (userId !in job.assignedUids) throw TeamException(TeamError.FORBIDDEN)
+            if (input.kind == TeamPaymentKind.CORRECTION) {
+                val original = team.payments[input.correctsId] ?: throw TeamException(TeamError.NOT_FOUND)
+                if (original.workerUid != userId ||
+                    original.jobId != input.jobId ||
+                    original.kind != TeamPaymentKind.PAYMENT
+                ) {
+                    throw TeamException(TeamError.FORBIDDEN)
+                }
+            }
+            team.payments[input.id] = input.copy(
+                workerUid = userId,
+                workerName = me.name,
+                currency = job.currency,
+                note = input.note.trim(),
+                cashHandedOverAt = 0,
+                ownerConfirmed = false,
+            )
+        }
         team.seq = seq
 
         val assignedJobs = team.jobs.values.filter { userId in it.assignedUids }
@@ -314,6 +408,7 @@ class InMemoryTeamBackend(session: TeamSession? = null) : TeamBackend {
             }.values.toList(),
             members = membersOf(team),
             jobsFullReplace = true,
+            payments = team.payments.values.filter { it.workerUid == userId },
         )
     }
 
@@ -377,6 +472,28 @@ class InMemoryTeamBackend(session: TeamSession? = null) : TeamBackend {
             throw TeamException(TeamError.INVALID_INPUT)
         }
         if (job.status !in TeamJobStatus.ALL) throw TeamException(TeamError.INVALID_INPUT)
+    }
+
+    private fun validatePayment(payment: TeamPaymentDto) {
+        if (payment.id.isBlank() || payment.id.length > 100) throw TeamException(TeamError.INVALID_INPUT)
+        if (payment.jobId.isBlank() || payment.jobId.length > 100) throw TeamException(TeamError.INVALID_INPUT)
+        if (payment.currency !in setOf("GBP", "EUR", "NOK")) throw TeamException(TeamError.INVALID_INPUT)
+        if (payment.method !in TeamPaymentMethod.ALL) throw TeamException(TeamError.INVALID_INPUT)
+        if (payment.paidAt <= 0) throw TeamException(TeamError.INVALID_INPUT)
+        if (payment.note.length > 500) throw TeamException(TeamError.INVALID_INPUT)
+        if (payment.amountMinor == 0L || payment.amountMinor > FirebaseTeamApi.MAX_AMOUNT_MINOR || payment.amountMinor < -FirebaseTeamApi.MAX_AMOUNT_MINOR) {
+            throw TeamException(TeamError.INVALID_INPUT)
+        }
+        when (payment.kind) {
+            TeamPaymentKind.PAYMENT -> if (payment.amountMinor <= 0) throw TeamException(TeamError.INVALID_INPUT)
+            TeamPaymentKind.CORRECTION -> {
+                if (payment.amountMinor >= 0) throw TeamException(TeamError.INVALID_INPUT)
+                if (payment.correctsId.isBlank() || payment.correctsId.length > 100) {
+                    throw TeamException(TeamError.INVALID_INPUT)
+                }
+            }
+            else -> throw TeamException(TeamError.INVALID_INPUT)
+        }
     }
 
     private fun validateEntry(entry: TeamEntryDto) {
