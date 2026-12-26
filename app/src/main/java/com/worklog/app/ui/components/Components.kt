@@ -306,27 +306,38 @@ fun <T> AppDropdown(
         onExpandedChange = { if (enabled) expanded = !expanded },
         modifier = modifier,
     ) {
-        OutlinedTextField(
-            value = selectedText,
-            onValueChange = {},
-            readOnly = true,
-            enabled = enabled,
-            label = { Text(label) },
-            supportingText = supportingText?.let { { Text(it) } },
-            trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = expanded) },
-            modifier = Modifier
-                .menuAnchor(MenuAnchorType.PrimaryNotEditable, enabled = enabled)
-                .fillMaxWidth(),
-            shape = RoundedCornerShape(12.dp),
-            colors = OutlinedTextFieldDefaults.colors(
-                focusedBorderColor = MaterialTheme.colorScheme.primary,
-                unfocusedBorderColor = extra.cardBorder,
-                disabledBorderColor = extra.cardBorder.copy(alpha = 0.6f),
-                focusedContainerColor = extra.card,
-                unfocusedContainerColor = extra.card,
-                disabledContainerColor = extra.card.copy(alpha = 0.6f),
-            ),
-        )
+        // Keep the helper text outside the OutlinedTextField: the menu anchors to the
+        // whole text field, so helper text inside it pushes the menu down.
+        Column(modifier = Modifier.fillMaxWidth()) {
+            OutlinedTextField(
+                value = selectedText,
+                onValueChange = {},
+                readOnly = true,
+                enabled = enabled,
+                label = { Text(label) },
+                trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = expanded) },
+                modifier = Modifier
+                    .menuAnchor(MenuAnchorType.PrimaryNotEditable, enabled = enabled)
+                    .fillMaxWidth(),
+                shape = RoundedCornerShape(12.dp),
+                colors = OutlinedTextFieldDefaults.colors(
+                    focusedBorderColor = MaterialTheme.colorScheme.primary,
+                    unfocusedBorderColor = extra.cardBorder,
+                    disabledBorderColor = extra.cardBorder.copy(alpha = 0.6f),
+                    focusedContainerColor = extra.card,
+                    unfocusedContainerColor = extra.card,
+                    disabledContainerColor = extra.card.copy(alpha = 0.6f),
+                ),
+            )
+            supportingText?.let {
+                Text(
+                    text = it,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(start = 16.dp, top = 4.dp, end = 16.dp),
+                )
+            }
+        }
         ExposedDropdownMenu(
             expanded = expanded,
             onDismissRequest = { expanded = false },

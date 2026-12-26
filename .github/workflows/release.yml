@@ -144,6 +144,7 @@ jobs:
           - Jobs, clients, colleagues, earnings splits, partial payments and outstanding balances.
           - Edit an invoice before sending: change the dates, the amount of a one-job invoice, the language, notes and payment instructions. Line items, VAT, totals, snapshots and the linked job billing update. Sent invoices stay read-only.
           - Native A4 PDF invoices in English, Lithuanian or Russian, with email, share, print and save. New invoices start in the app language; the language can be changed per invoice or later with Edit invoice.
+          - Fixed dropdown menus: the language, currency, date format, client, colleague, job, status, repeat and payment menus now open directly under their field instead of below the helper text.
           - New professional look in light and dark mode: navy and green theme, soft card shadows, aligned money figures, a new app icon and larger text and buttons.
           - The Home screen shows how much clients owe you and what to do next: late payments, invoices to send, unpaid jobs.
           - Faster job entry: Today and Yesterday buttons, one-tap hours, the usual rate, and earlier jobs for the same client. The total and Save button stay in view.

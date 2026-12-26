@@ -2,6 +2,14 @@
 
 All notable changes to Work Log are recorded here. Versions follow semantic versioning and GitHub release tags use the `vX.Y.Z` format.
 
+## v1.2.2 - 2026-12-26 (pre-release)
+
+Version code 11. No database schema change (Room schema v4). Backup format v2 is unchanged.
+
+### Fixed
+
+- Dropdown menus now open directly under their field instead of below the helper text. The helper text stays below the field and is covered only while the menu is open. This fixes the language menus in setup, Settings and invoices, and also the currency, date format, client, colleague, job, status, repeat and payment menus.
+
 ## v1.2.1 - 2026-12-26 (pre-release)
 
 Version code 10. No database schema change (Room schema v4). Backup format v2 is unchanged; backups with the `lt` language tag still restore.
