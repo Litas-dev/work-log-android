@@ -32,15 +32,20 @@ android {
         applicationId = "com.worklog.app"
         minSdk = 26
         targetSdk = 36
-        versionCode = 11
-        versionName = "1.2.2"
+        versionCode = 12
+        versionName = "1.3.0"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         vectorDrawables.useSupportLibrary = true
 
         buildConfigField("String", "GITHUB_OWNER", "\"Litas-dev\"")
         buildConfigField("String", "GITHUB_REPO", "\"work-log-android\"")
-        val teamServerUrl = System.getenv("TEAM_SERVER_URL")?.trim().orEmpty()
-        buildConfigField("String", "TEAM_SERVER_URL", "\"${teamServerUrl.replace("\"", "")}\"")
+        // Public Firebase web config. Override with environment variables to use another project.
+        val firebaseProjectId = System.getenv("FIREBASE_PROJECT_ID")?.trim().takeUnless { it.isNullOrEmpty() }
+            ?: "kostas-coding-ai"
+        val firebaseApiKey = System.getenv("FIREBASE_API_KEY")?.trim().takeUnless { it.isNullOrEmpty() }
+            ?: "AIzaSyDy2gLpY1OwOeGO4iaE7kpTJ-xf2PPdu9I"
+        buildConfigField("String", "FIREBASE_PROJECT_ID", "\"${firebaseProjectId.replace("\"", "")}\"")
+        buildConfigField("String", "FIREBASE_API_KEY", "\"${firebaseApiKey.replace("\"", "")}\"")
     }
 
     signingConfigs {
@@ -60,9 +65,6 @@ android {
         debug {
             applicationIdSuffix = ".debug"
             versionNameSuffix = "-debug"
-            val debugTeamUrl = System.getenv("TEAM_SERVER_URL")?.trim().takeUnless { it.isNullOrEmpty() }
-                ?: "http://10.0.2.2:8787"
-            buildConfigField("String", "TEAM_SERVER_URL", "\"${debugTeamUrl.replace("\"", "")}\"")
         }
         release {
             isMinifyEnabled = false

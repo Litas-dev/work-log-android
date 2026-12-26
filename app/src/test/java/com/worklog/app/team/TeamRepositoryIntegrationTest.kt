@@ -3,8 +3,6 @@ package com.worklog.app.team
 import android.content.Context
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
-import com.worklog.app.data.database.TeamJobEntity
-import com.worklog.app.data.database.TeamWorkEntryEntity
 import com.worklog.app.data.database.WorkLogDatabase
 import com.worklog.app.data.repository.ClientInput
 import com.worklog.app.data.repository.WorkLogRepository
@@ -13,7 +11,6 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import org.junit.After
-import org.junit.AfterClass
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -21,23 +18,15 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Assert.fail
 import org.junit.Before
-import org.junit.BeforeClass
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
-import java.io.File
-import java.net.HttpURLConnection
-import java.net.ServerSocket
-import java.net.URL
-import java.nio.file.Files
 import java.time.LocalDate
 
 private class MemoryTeamSessionStore : TeamSessionStore {
     private val _session = MutableStateFlow<TeamSession?>(null)
-    private val _serverUrl = MutableStateFlow("")
     override val session: Flow<TeamSession?> = _session
-    override val serverUrl: Flow<String> = _serverUrl
     override suspend fun load(): TeamSession? = _session.value
     override suspend fun save(session: TeamSession) { _session.value = session }
     override suspend fun updateLastSeq(teamId: String, seq: Long) {
@@ -45,13 +34,13 @@ private class MemoryTeamSessionStore : TeamSessionStore {
         if (current.teamId == teamId && seq > current.lastSeq) _session.value = current.copy(lastSeq = seq)
     }
     override suspend fun clear() { _session.value = null }
-    override suspend fun saveServerUrl(url: String) { _serverUrl.value = url }
-    fun replaceServerUrl(url: String) {
-        val current = _session.value ?: return
-        _session.value = current.copy(serverUrl = url)
-    }
+    fun put(session: TeamSession) { _session.value = session }
 }
 
+/**
+ * Team workflow tests against the in-memory backend (debug source set), which follows the
+ * same rules as the Firestore backend. [FirebaseLiveTest] covers the real Firestore path.
+ */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34])
 class TeamRepositoryIntegrationTest {
@@ -64,9 +53,12 @@ class TeamRepositoryIntegrationTest {
     private lateinit var repoB: TeamRepository
 
     private val day = LocalDate.of(2026, 12, 24).toEpochDay()
+    private val projectId = FirebaseTeamApi.DEFAULT_PROJECT_ID
 
     @Before
     fun setUp() = runBlocking {
+        InMemoryTeamStore.reset()
+        TeamBackends.override = { session -> InMemoryTeamBackend(session) }
         val context: Context = ApplicationProvider.getApplicationContext()
         databaseA = Room.inMemoryDatabaseBuilder(context, WorkLogDatabase::class.java).allowMainThreadQueries().build()
         databaseB = Room.inMemoryDatabaseBuilder(context, WorkLogDatabase::class.java).allowMainThreadQueries().build()
@@ -74,23 +66,26 @@ class TeamRepositoryIntegrationTest {
         WorkLogRepository(databaseB).initialize()
         storeA = MemoryTeamSessionStore()
         storeB = MemoryTeamSessionStore()
-        repoA = TeamRepository(databaseA, storeA, allowCleartext = true)
-        repoB = TeamRepository(databaseB, storeB, allowCleartext = true)
+        repoA = TeamRepository(databaseA, storeA, projectId, FirebaseTeamApi.DEFAULT_API_KEY)
+        repoB = TeamRepository(databaseB, storeB, projectId, FirebaseTeamApi.DEFAULT_API_KEY)
     }
 
     @After
     fun tearDown() {
+        TeamBackends.override = null
+        InMemoryTeamStore.reset()
         databaseA.close()
         databaseB.close()
     }
 
     @Test
     fun twoMembersShareJobsAndHours_otherTeamCannotSeeThem_andRemovalRevokesAccess() = runBlocking {
-        val owner = repoA.createTeam(baseUrl, "Clean Team", "Anna")
+        val owner = repoA.createTeam("Clean Team", "Anna")
         assertTrue(owner.isOwner)
         assertEquals("Clean Team", owner.teamName)
+        assertEquals(projectId, owner.serverUrl)
 
-        val member = repoB.joinTeam(baseUrl, owner.inviteCode.lowercase(), "Ben")
+        val member = repoB.joinTeam(owner.inviteCode.lowercase(), "Ben")
         assertEquals(owner.teamId, member.teamId)
         assertFalse(member.isOwner)
 
@@ -146,8 +141,8 @@ class TeamRepositoryIntegrationTest {
             WorkLogDatabase::class.java,
         ).allowMainThreadQueries().build()
         try {
-            val otherRepo = TeamRepository(otherDb, otherStore, allowCleartext = true)
-            val other = otherRepo.createTeam(baseUrl, "Other Team", "Chris")
+            val otherRepo = TeamRepository(otherDb, otherStore, projectId, FirebaseTeamApi.DEFAULT_API_KEY)
+            val other = otherRepo.createTeam("Other Team", "Chris")
             otherRepo.sync()
             assertTrue(otherDb.workLogDao().getAllTeamJobs(other.teamId).isEmpty())
             assertTrue(otherDb.workLogDao().getAllTeamEntries(other.teamId).isEmpty())
@@ -173,11 +168,11 @@ class TeamRepositoryIntegrationTest {
 
     @Test
     fun offlineEditStaysOnPhoneAndSyncsWhenTheServerIsReachableAgain() = runBlocking {
-        val owner = repoA.createTeam(baseUrl, "Offline Team", "Anna")
+        val owner = repoA.createTeam("Offline Team", "Anna")
         val jobId = repoA.saveJob(null, "Offline job", "", "", day, "GBP")
 
-        // Break the server address: local save must still work and stay pending.
-        storeA.replaceServerUrl("http://127.0.0.1:1")
+        // Break the network: local save must still work and stay pending.
+        InMemoryTeamStore.networkDown = true
         try {
             repoA.sync()
             fail("Expected NETWORK")
@@ -188,70 +183,90 @@ class TeamRepositoryIntegrationTest {
         assertTrue("Offline edit stays dirty", pending.dirty)
         assertEquals(listOf(jobId), repoA.observeJobs(owner.teamId).first().map { it.id })
 
-        // Restore the real address. The next sync sends the pending job.
-        storeA.replaceServerUrl(baseUrl)
+        // Restore the network. The next sync sends the pending job.
+        InMemoryTeamStore.networkDown = false
         repoA.sync()
         assertFalse(databaseA.workLogDao().getTeamJob(jobId, owner.teamId)!!.dirty)
 
         // A second device joins after the job exists and pulls the full history.
-        val member = repoB.joinTeam(baseUrl, owner.inviteCode, "Ben")
+        val member = repoB.joinTeam(owner.inviteCode, "Ben")
         repoB.sync()
         assertEquals(listOf("Offline job"), repoB.observeJobs(member.teamId).first().map { it.title })
     }
 
     @Test
     fun editMadeDuringSyncIsNotOverwrittenByAColleaguesChange() = runBlocking {
-        val owner = repoA.createTeam(baseUrl, "Busy Team", "Anna")
-        val member = repoB.joinTeam(baseUrl, owner.inviteCode, "Ben")
+        val owner = repoA.createTeam("Busy Team", "Anna")
+        val member = repoB.joinTeam(owner.inviteCode, "Ben")
         val jobId = repoB.saveJob(null, "Original", "", "", day, "GBP")
         repoB.sync()
         repoA.sync()
         repoB.saveJob(jobId, "Changed by Ben", "", "", day, "GBP")
         repoB.sync()
 
-        // The API is created after sync() has read the unsent rows, so this edit lands in the middle of the sync.
+        // The backend is created after sync() has read the unsent rows, so this edit lands in the middle of the sync.
         var editDuringSync = true
-        val racing = TeamRepository(databaseA, storeA, allowCleartext = true, apiFactory = { url, token ->
-            if (editDuringSync) {
+        TeamBackends.override = { session ->
+            if (editDuringSync && session != null) {
                 editDuringSync = false
                 runBlocking { repoA.saveJob(jobId, "Changed by Anna", "", "", day, "GBP") }
             }
-            TeamApi(url, token)
-        })
-        racing.sync()
+            InMemoryTeamBackend(session)
+        }
+        repoA.sync()
         val kept = databaseA.workLogDao().getTeamJob(jobId, owner.teamId)!!
         assertEquals("Changed by Anna", kept.title)
         assertTrue("The edit still waits for the next sync", kept.dirty)
 
-        racing.sync()
+        repoA.sync()
         repoB.sync()
         assertEquals("Changed by Anna", databaseB.workLogDao().getTeamJob(jobId, member.teamId)!!.title)
     }
 
     @Test
     fun leavingDuringARefreshDoesNotBringTheSessionBack() = runBlocking {
-        val owner = repoA.createTeam(baseUrl, "Refresh Team", "Anna")
-        repoB.joinTeam(baseUrl, owner.inviteCode, "Ben")
-        val token = storeB.load()!!.token
-        val racing = TeamRepository(databaseB, storeB, allowCleartext = true, apiFactory = { url, _ ->
-            runBlocking { storeB.clear() }
-            TeamApi(url, token)
-        })
-        racing.refreshOverview()
+        val owner = repoA.createTeam("Refresh Team", "Anna")
+        repoB.joinTeam(owner.inviteCode, "Ben")
+        TeamBackends.override = { session ->
+            if (session != null) runBlocking { storeB.clear() }
+            InMemoryTeamBackend(session)
+        }
+        repoB.refreshOverview()
         assertNull(storeB.load())
     }
 
     @Test
+    fun rotatedRefreshTokenIsSavedAfterSync() = runBlocking {
+        repoA.createTeam("Token Team", "Anna")
+        val before = storeA.load()!!
+        var rotations = 0
+        TeamBackends.override = { session ->
+            val delegate = InMemoryTeamBackend(session)
+            object : TeamBackend by delegate {
+                override val refreshToken: String?
+                    get() = if (rotations > 0) "mem:${before.memberId}-rotated-$rotations" else delegate.refreshToken
+                override fun sync(since: Long, jobs: List<TeamJobDto>, entries: List<TeamEntryDto>): SyncResponse {
+                    rotations += 1
+                    return delegate.sync(since, jobs, entries)
+                }
+            }
+        }
+        repoA.sync()
+        assertEquals("mem:${before.memberId}-rotated-1", storeA.load()!!.token)
+        assertEquals(true, storeA.load()!!.lastSeq >= 0)
+    }
+
+    @Test
     fun leavingTeamRemovesSharedDataButKeepsPrivateRecords() = runBlocking {
-        val owner = repoA.createTeam(baseUrl, "Leaving Team", "Anna")
-        val member = repoB.joinTeam(baseUrl, owner.inviteCode, "Ben")
+        val owner = repoA.createTeam("Leaving Team", "Anna")
+        val member = repoB.joinTeam(owner.inviteCode, "Ben")
         repoA.saveJob(null, "Shared job", "", "", day, "GBP")
         repoA.sync()
         repoB.sync()
 
         // A phone with a team session cannot create a second team.
         try {
-            repoB.createTeam(baseUrl, "Second Team", "Ben")
+            repoB.createTeam("Second Team", "Ben")
             fail("Expected FORBIDDEN while a session exists")
         } catch (error: TeamException) {
             assertEquals(TeamError.FORBIDDEN, error.error)
@@ -279,7 +294,7 @@ class TeamRepositoryIntegrationTest {
             assertEquals(TeamError.OWNER_CANNOT_LEAVE, error.error)
         }
         // Sync with no team is harmless for the local store.
-        val freshRepo = TeamRepository(databaseB, storeB, allowCleartext = true)
+        val freshRepo = TeamRepository(databaseB, storeB, projectId, FirebaseTeamApi.DEFAULT_API_KEY)
         try {
             freshRepo.sync()
         } catch (error: TeamException) {
@@ -290,76 +305,35 @@ class TeamRepositoryIntegrationTest {
     }
 
     @Test
-    fun rejectsPlainHttpOutsideLocalDebugUseAndInvalidInvites() = runBlocking {
-        val strict = TeamRepository(databaseA, storeA, allowCleartext = false)
+    fun oldNodeServerSessionIsDroppedAndInvalidInvitesAreRejected() = runBlocking {
+        // A session saved by the old Node team server cannot reach Firebase: drop it and its data.
+        val stale = TeamSession(
+            serverUrl = "https://teams.example.com",
+            teamId = "old-team",
+            teamName = "Old Team",
+            memberId = "old-member",
+            memberName = "Anna",
+            role = "owner",
+            token = "old-token",
+            inviteCode = "OLDCODE1",
+            lastSeq = 5,
+        )
+        storeA.put(stale)
+        val result = repoA.sync()
+        assertTrue(result.members.isEmpty())
+        assertNull(storeA.load())
+
         try {
-            strict.createTeam("http://teams.example.com", "Team", "Anna")
-            fail("Expected INVALID_SERVER_URL")
-        } catch (error: TeamException) {
-            assertEquals(TeamError.INVALID_SERVER_URL, error.error)
-        }
-        try {
-            strict.createTeam("http://127.0.0.1:8787", "Team", "Anna")
-            fail("Expected INVALID_SERVER_URL")
-        } catch (error: TeamException) {
-            assertEquals(TeamError.INVALID_SERVER_URL, error.error)
-        }
-        try {
-            repoA.joinTeam(baseUrl, "BADCODE1", "Ben")
+            repoA.joinTeam("BADCODE1", "Ben")
             fail("Expected INVITE_INVALID")
         } catch (error: TeamException) {
             assertEquals(TeamError.INVITE_INVALID, error.error)
         }
         assertNull(storeA.load())
         assertTrue(databaseA.workLogDao().getAllTeamJobs("none").isEmpty())
-    }
 
-    companion object {
-        private lateinit var process: Process
-        private var baseUrl = ""
-
-        @BeforeClass
-        @JvmStatic
-        fun startServer() {
-            val script = listOf(File("../server/src/server.mjs"), File("server/src/server.mjs"))
-                .firstOrNull { it.isFile }
-                ?: error("Cannot find server/src/server.mjs")
-            val dataDir = Files.createTempDirectory("worklog-team-junit-").toFile()
-            val port = ServerSocket(0).use { it.localPort }
-            process = ProcessBuilder(
-                "node",
-                script.absolutePath,
-                "--host", "127.0.0.1",
-                "--port", port.toString(),
-                "--data", File(dataDir, "state.json").absolutePath,
-            ).redirectErrorStream(true)
-                .redirectOutput(File(dataDir, "server.log"))
-                .start()
-            baseUrl = "http://127.0.0.1:$port"
-            val deadline = System.currentTimeMillis() + 10_000
-            while (System.currentTimeMillis() < deadline) {
-                try {
-                    val connection = URL("$baseUrl/health").openConnection() as HttpURLConnection
-                    connection.connectTimeout = 300
-                    connection.readTimeout = 300
-                    if (connection.responseCode == 200) {
-                        connection.disconnect()
-                        return
-                    }
-                    connection.disconnect()
-                } catch (_: Exception) {
-                    // Server is still starting.
-                }
-                Thread.sleep(100)
-            }
-            process.destroyForcibly()
-            error("Team server did not start")
-        }
-
-        @AfterClass
-        @JvmStatic
-        fun stopServer() {
-            if (::process.isInitialized) process.destroy()
-        }
+        // After the stale session is gone, a new team can be created.
+        val owner = repoA.createTeam("New Team", "Anna")
+        assertEquals(projectId, owner.serverUrl)
     }
 }

@@ -15,79 +15,90 @@ import java.util.UUID
 
 interface TeamSessionStore {
     val session: Flow<TeamSession?>
-    val serverUrl: Flow<String>
     suspend fun load(): TeamSession?
     suspend fun save(session: TeamSession)
     suspend fun updateLastSeq(teamId: String, seq: Long)
     suspend fun clear()
-    suspend fun saveServerUrl(url: String)
 }
 
 class PreferencesTeamSessionStore(private val preferences: PreferencesRepository) : TeamSessionStore {
     override val session: Flow<TeamSession?> = preferences.teamSession
-    override val serverUrl: Flow<String> = preferences.teamServerUrl
     override suspend fun load(): TeamSession? = preferences.teamSession.first()
     override suspend fun save(session: TeamSession) = preferences.saveTeamSession(session)
     override suspend fun updateLastSeq(teamId: String, seq: Long) = preferences.updateTeamLastSeq(teamId, seq)
     override suspend fun clear() = preferences.clearTeamSession()
-    override suspend fun saveServerUrl(url: String) = preferences.saveTeamServerUrl(url)
 }
 
+/**
+ * Team repository on Firebase. [TeamSession.serverUrl] keeps the Firebase project ID, so a
+ * session saved by an older app version (the old Node team server) is detected as stale.
+ */
 class TeamRepository(
     private val database: WorkLogDatabase,
     private val store: TeamSessionStore,
-    private val apiFactory: (baseUrl: String, token: String?) -> TeamApi = { url, token -> TeamApi(url, token) },
-    private val allowCleartext: Boolean = false,
+    private val projectId: String = FirebaseTeamApi.DEFAULT_PROJECT_ID,
+    private val apiKey: String = FirebaseTeamApi.DEFAULT_API_KEY,
 ) {
     private val dao = database.workLogDao()
     private val syncMutex = Mutex()
 
     val session: Flow<TeamSession?> = store.session
-    val serverUrl: Flow<String> = store.serverUrl
 
     fun observeJobs(teamId: String): Flow<List<TeamJobEntity>> = dao.observeTeamJobs(teamId)
     fun observeEntries(teamId: String): Flow<List<TeamWorkEntryEntity>> = dao.observeTeamEntries(teamId)
 
     suspend fun hasSession(): Boolean = store.load() != null
 
-    suspend fun createTeam(rawUrl: String, teamName: String, ownerName: String): TeamSession {
+    private fun backend(session: TeamSession?): TeamBackend = TeamBackends.create(projectId, apiKey, session)
+
+    suspend fun createTeam(teamName: String, ownerName: String): TeamSession {
         val name = teamName.trim()
         val owner = ownerName.trim()
         if (name.isEmpty() || name.length > 80 || owner.isEmpty() || owner.length > 80) {
             throw TeamException(TeamError.INVALID_INPUT)
         }
+        dropStaleSession()
         if (store.load() != null) throw TeamException(TeamError.FORBIDDEN)
-        val url = TeamApi.normalizeServerUrl(rawUrl, allowCleartext)
-        val response = withContext(Dispatchers.IO) { apiFactory(url, null).createTeam(name, owner) }
-        val session = response.session.toSession(url, response.token)
+        val api = backend(null)
+        val response = withContext(Dispatchers.IO) { api.createTeam(name, owner) }
+        val session = response.session.toSession(projectId, api.refreshToken ?: response.token)
         clearAllTeamTables()
-        store.saveServerUrl(url)
         store.save(session)
         return session
     }
 
-    suspend fun joinTeam(rawUrl: String, inviteCode: String, memberName: String): TeamSession {
+    suspend fun joinTeam(inviteCode: String, memberName: String): TeamSession {
         val code = inviteCode.trim().uppercase()
         val name = memberName.trim()
         if (code.isEmpty() || name.isEmpty() || name.length > 80) throw TeamException(TeamError.INVALID_INPUT)
+        dropStaleSession()
         if (store.load() != null) throw TeamException(TeamError.FORBIDDEN)
-        val url = TeamApi.normalizeServerUrl(rawUrl, allowCleartext)
-        val response = withContext(Dispatchers.IO) { apiFactory(url, null).joinTeam(code, name) }
+        val api = backend(null)
+        val response = withContext(Dispatchers.IO) { api.joinTeam(code, name) }
         // Start from cursor 0 so the first sync downloads all existing team jobs and entries.
-        val session = response.session.toSession(url, response.token, lastSeq = 0)
+        val session = response.session.toSession(projectId, api.refreshToken ?: response.token, lastSeq = 0)
         clearAllTeamTables()
-        store.saveServerUrl(url)
         store.save(session)
         return session
+    }
+
+    /** A session from the old Node team server can no longer sync, so remove it and its data. */
+    private suspend fun dropStaleSession() {
+        val loaded = store.load() ?: return
+        if (loaded.serverUrl == projectId) return
+        syncMutex.withLock {
+            val latest = store.load() ?: return@withLock
+            if (latest.serverUrl != projectId) forgetTeamLocked()
+        }
     }
 
     suspend fun leaveTeam() {
         // Wait for an in-flight sync, so it cannot write team rows back after leaving.
         syncMutex.withLock {
-            val current = requireSession()
+            val current = requireSessionLocked()
             if (current.isOwner) throw TeamException(TeamError.OWNER_CANNOT_LEAVE)
             try {
-                withContext(Dispatchers.IO) { apiFactory(current.serverUrl, current.token).leaveTeam() }
+                withContext(Dispatchers.IO) { backend(current).leaveTeam() }
             } catch (error: TeamException) {
                 if (error.error != TeamError.UNAUTHORIZED) throw error
             }
@@ -107,13 +118,15 @@ class TeamRepository(
 
     suspend fun refreshOverview(): List<TeamMemberDto> {
         val current = requireSession()
-        val info = withContext(Dispatchers.IO) { apiFactory(current.serverUrl, current.token).getTeam() }
+        val api = backend(current)
+        val info = withContext(Dispatchers.IO) { api.getTeam() }
         saveIfStillMember(current) {
             it.copy(
                 teamName = info.session.teamName,
                 memberName = info.session.memberName,
                 role = info.session.role,
                 inviteCode = info.session.inviteCode,
+                token = api.refreshToken ?: it.token,
             )
         }
         return info.members
@@ -122,21 +135,29 @@ class TeamRepository(
     suspend fun rotateInvite(): String {
         val current = requireSession()
         if (!current.isOwner) throw TeamException(TeamError.FORBIDDEN)
-        val code = withContext(Dispatchers.IO) { apiFactory(current.serverUrl, current.token).rotateInvite() }
-        saveIfStillMember(current) { it.copy(inviteCode = code) }
+        val api = backend(current)
+        val code = withContext(Dispatchers.IO) { api.rotateInvite() }
+        saveIfStillMember(current) { it.copy(inviteCode = code, token = api.refreshToken ?: it.token) }
         return code
     }
 
-    /** The user may leave, or a sync may move the cursor, while a request runs. Change only the latest session. */
+    /**
+     * The user may leave, or a sync may move the cursor, while a request runs. Change only the
+     * latest session of the same membership.
+     */
     private suspend fun saveIfStillMember(before: TeamSession, change: (TeamSession) -> TeamSession) = syncMutex.withLock {
         val latest = store.load()
-        if (latest != null && latest.token == before.token) store.save(change(latest))
+        if (latest != null && latest.teamId == before.teamId && latest.memberId == before.memberId) {
+            store.save(change(latest))
+        }
     }
 
     suspend fun removeMember(memberId: String) {
         val current = requireSession()
         if (!current.isOwner) throw TeamException(TeamError.FORBIDDEN)
-        withContext(Dispatchers.IO) { apiFactory(current.serverUrl, current.token).removeMember(memberId) }
+        val api = backend(current)
+        withContext(Dispatchers.IO) { api.removeMember(memberId) }
+        saveIfStillMember(current) { it.copy(token = api.refreshToken ?: it.token) }
     }
 
     /**
@@ -145,15 +166,15 @@ class TeamRepository(
      * the network call stays dirty for the next sync.
      */
     suspend fun sync(): TeamSyncResult = syncMutex.withLock {
-        val current = store.load() ?: return@withLock TeamSyncResult()
+        val current = currentSessionLocked() ?: return@withLock TeamSyncResult()
         val dirtyJobs = dao.getDirtyTeamJobs(current.teamId)
         val dirtyEntries = dao.getDirtyTeamEntries(current.teamId)
         val sentJobTimes = dirtyJobs.associate { it.id to it.updatedAt }
         val sentEntryTimes = dirtyEntries.associate { it.id to it.updatedAt }
+        val api = backend(current)
         val response = try {
             withContext(Dispatchers.IO) {
-                apiFactory(current.serverUrl, current.token)
-                    .sync(current.lastSeq, dirtyJobs.map { it.toDto() }, dirtyEntries.map { it.toDto() })
+                api.sync(current.lastSeq, dirtyJobs.map { it.toDto() }, dirtyEntries.map { it.toDto() })
             }
         } catch (error: TeamException) {
             if (error.error == TeamError.UNAUTHORIZED) runCatching { forgetTeamLocked() }
@@ -179,6 +200,14 @@ class TeamRepository(
             if (entriesToSave.isNotEmpty()) dao.upsertTeamEntries(entriesToSave)
         }
         store.updateLastSeq(current.teamId, response.seq)
+        // Firebase rotates the refresh token; keep the latest one.
+        val freshToken = api.refreshToken
+        if (freshToken != null && freshToken != current.token) {
+            val latest = store.load()
+            if (latest != null && latest.teamId == current.teamId && latest.token != freshToken) {
+                store.save(latest.copy(token = freshToken))
+            }
+        }
         TeamSyncResult(members = response.members)
     }
 
@@ -281,8 +310,27 @@ class TeamRepository(
         )
     }
 
-    private suspend fun requireSession(): TeamSession =
-        store.load() ?: throw TeamException(TeamError.UNAUTHORIZED)
+    /** Clears a stale session from the old team server. The caller must hold syncMutex. */
+    private suspend fun currentSessionLocked(): TeamSession? {
+        val loaded = store.load() ?: return null
+        if (loaded.serverUrl != projectId) {
+            forgetTeamLocked()
+            return null
+        }
+        return loaded
+    }
+
+    private suspend fun requireSessionLocked(): TeamSession =
+        currentSessionLocked() ?: throw TeamException(TeamError.UNAUTHORIZED)
+
+    private suspend fun requireSession(): TeamSession {
+        val loaded = store.load() ?: throw TeamException(TeamError.UNAUTHORIZED)
+        if (loaded.serverUrl != projectId) {
+            dropStaleSession()
+            throw TeamException(TeamError.UNAUTHORIZED)
+        }
+        return loaded
+    }
 
     private suspend fun clearAllTeamTables() {
         database.withTransaction {

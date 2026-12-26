@@ -151,9 +151,6 @@ class WorkLogViewModel(application: Application) : AndroidViewModel(application)
     val teamSession: StateFlow<TeamSession?> = teamRepo.session
         .stateIn(viewModelScope, SharingStarted.Eagerly, null)
 
-    val teamServerUrl: StateFlow<String> = teamRepo.serverUrl
-        .stateIn(viewModelScope, SharingStarted.Eagerly, "")
-
     private val _teamMembers = MutableStateFlow<List<TeamMemberDto>>(emptyList())
     val teamMembers: StateFlow<List<TeamMemberDto>> = _teamMembers
 
@@ -387,16 +384,16 @@ class WorkLogViewModel(application: Application) : AndroidViewModel(application)
         if (teamRepo.hasSession()) syncTeamInternal(silent)
     }
 
-    suspend fun createTeam(rawUrl: String, teamName: String, ownerName: String): Result<TeamSession> = teamResult {
-        val session = teamRepo.createTeam(rawUrl, teamName, ownerName)
+    suspend fun createTeam(teamName: String, ownerName: String): Result<TeamSession> = teamResult {
+        val session = teamRepo.createTeam(teamName, ownerName)
         TeamSyncScheduler.apply(app, true)
         _teamMembers.value = listOf(TeamMemberDto(session.memberId, session.memberName, session.role))
         _teamSyncError.value = null
         session
     }
 
-    suspend fun joinTeam(rawUrl: String, inviteCode: String, memberName: String): Result<TeamSession> = teamResult {
-        val session = teamRepo.joinTeam(rawUrl, inviteCode, memberName)
+    suspend fun joinTeam(inviteCode: String, memberName: String): Result<TeamSession> = teamResult {
+        val session = teamRepo.joinTeam(inviteCode, memberName)
         TeamSyncScheduler.apply(app, true)
         _teamMembers.value = listOf(TeamMemberDto(session.memberId, session.memberName, session.role))
         _teamSyncError.value = null

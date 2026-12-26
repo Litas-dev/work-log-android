@@ -44,7 +44,6 @@ class PreferencesRepository(context: Context) {
         val APP_LOCK = booleanPreferencesKey("app_lock")
         val JOBS_VIEW = stringPreferencesKey("jobs_view")
         val TEAM_SESSION = stringPreferencesKey("team_session")
-        val TEAM_SERVER_URL = stringPreferencesKey("team_server_url")
     }
 
     private val teamJson = Json { ignoreUnknownKeys = true }
@@ -96,16 +95,6 @@ class PreferencesRepository(context: Context) {
                 runCatching { teamJson.decodeFromString<TeamSession>(raw) }.getOrNull()
             }
         }
-
-    val teamServerUrl: Flow<String> = dataStore.data
-        .catch { error ->
-            if (error is IOException) emit(emptyPreferences()) else throw error
-        }
-        .map { prefs -> prefs[Keys.TEAM_SERVER_URL] ?: "" }
-
-    suspend fun saveTeamServerUrl(url: String) {
-        dataStore.edit { prefs -> prefs[Keys.TEAM_SERVER_URL] = url }
-    }
 
     suspend fun saveTeamSession(session: TeamSession) {
         dataStore.edit { prefs -> prefs[Keys.TEAM_SESSION] = teamJson.encodeToString(session) }

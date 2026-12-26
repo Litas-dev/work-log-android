@@ -150,7 +150,7 @@ jobs:
           - Faster job entry: Today and Yesterday buttons, one-tap hours, the usual rate, and earlier jobs for the same client. The total and Save button stay in view.
           - Payments start with the amount that is left to pay. The job list can show only unpaid jobs.
           - Optional reminders for invoices that are late or due soon.
-          - Optional team work: share jobs and hours with colleagues. This needs your own team server; see the README.
+          - Optional team work on Firebase: share jobs and hours with colleagues. No server setup in the app; enter a team name or an invite code. See the README for the Firebase project and rules.
           - Additional expenses invoice lines now show quantity 1 and the expense amount in the QTY / HRS and RATE columns.
           - Versioned JSON backup and restore, including Google Drive save/restore shortcuts through Android's file picker, plus CSV/PDF earnings reports.
           - Settings → Demo data: load sample records, then remove them again without deleting real records.

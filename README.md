@@ -1,6 +1,6 @@
 # Work Log
 
-Offline-first Android app for self-employed workers, independent contractors, tradespeople and small teams. Record completed jobs, split earnings with colleagues, track partial and full payments, issue professional PDF invoices, and receive signed updates directly from GitHub Releases — with no Google Play account, no ads and no tracking. Team sharing is optional and uses your own small server.
+Offline-first Android app for self-employed workers, independent contractors, tradespeople and small teams. Record completed jobs, split earnings with colleagues, track partial and full payments, issue professional PDF invoices, and receive signed updates directly from GitHub Releases — with no Google Play account, no ads and no tracking. Team sharing is optional and syncs through Firebase (Cloud Firestore).
 
 **Repository:** https://github.com/Litas-dev/work-log-android  
 **Latest release:** https://github.com/Litas-dev/work-log-android/releases/latest
@@ -54,7 +54,7 @@ Earlier v1.0.5 pre-release facts:
 - **Jobs** — quick entry with Today/Yesterday, one-tap hours, the usual rate and suggestions from earlier jobs for the same client; a "Not paid" filter; create, edit, duplicate, view and delete jobs; new jobs start as Completed (status can be changed to scheduled, in progress or cancelled); hours, hourly rate, expenses and optional notes; automatic total preview; "Add client" inside the job form; the earnings split appears only when colleagues exist, with live validation that percentages total exactly 100%; "Also split the expenses" shows with two or more workers; block deletion when payments or invoices exist. A **List / Week** switch shows a simple week planner (Monday to Sunday, week total, a "+" button on each day to add a job on that date). **Repeating jobs** can repeat every week, every 2 weeks or every month: the app adds the next visits as planned jobs up to 2 weeks ahead, and "Stop repeating" removes only untouched planned visits. **More options** holds the job address, **miles or kilometres driven** (for tax records, not shown on invoices), status and notes. When VAT is on, each job has "Add VAT". Before and after **photos** can be taken with the camera or picked from the gallery.
 - **Clients** — full contact and billing details, optional default hourly rate, search, archive/restore, job history, invoices, completed job count, total value and outstanding balance. The client page shows **owed now**, **paid so far**, usual rate and usual payment time, with **Call, Text, Email and Directions** buttons and a **One invoice for unpaid jobs** shortcut. Clients with financial records cannot be deleted, only archived.
 - **Colleagues** — separate worker database with contact, default share and notes; archive/restore; earnings history, monthly earnings and completed job shares. Historical earnings are stored snapshots and never change when a colleague's name or default share is edited.
-- **Team work (optional)** — create a team or join one with an invite code. Members share jobs and each member adds their own hours and expenses. The job card shows the combined hours and expenses and who added each entry. Shared data is separate from private jobs, payments and invoices. The server keeps each team apart and tokens are revoked when a member is removed. Changes save offline and sync in the background, when the Team screen is open, and on **Sync now**.
+- **Team work (optional)** — create a team or join one with an invite code. Members share jobs and each member adds their own hours and expenses. The job card shows the combined hours and expenses and who added each entry. Shared data is separate from private jobs, payments and invoices. Each team has its own data space and membership is checked by Firebase security rules on every read and write. A removed member loses access at once and their phone clears the shared copy at the next sync. Changes save offline and sync in the background, when the Team screen is open, and on **Sync now**.
 - **Payments** — separate dated transaction per payment; the invoice is picked automatically when the job has one; bank transfer, cash, card or other; reference and notes under "More options"; unpaid, partially paid, fully paid and overpaid states with credit shown; duplicate-payment warning; edit/delete with automatic recalculation.
 - **Earnings overview** — totals for generated value, my share and colleagues' share, broken down by worker, client, month and job; a **Tax** section with VAT collected, distance driven and mileage allowance; private to the app; CSV and PDF report export (both include the tax section).
 - **Invoices** — built from actual completed jobs; **One invoice for unpaid jobs** on a client page puts several finished unpaid jobs (one client, one currency) on one invoice, one line per job; payments for an invoice are shared over its jobs, oldest first; an **Add payment** button on the invoice records money received for the whole invoice, pre-filled with the amount left to pay; new invoices start in the app language, with an English, Lithuanian or Russian choice per invoice; a draft or ready invoice has an **Edit invoice** button: change the dates, the amount of a one-job invoice, the language, notes and payment instructions, and saving updates the line items, VAT, totals, snapshots and linked job billing; sent invoices cannot be edited; the list filters are All, Unpaid and Paid; automatic unique numbers (`INV-001` style) with configurable prefix and next number; full or partial/staged invoices with explicit confirmation; labour and expense line items; when VAT is added, the invoice shows subtotal, VAT and the VAT number; automatic payment history and remaining balance; draft, ready, sent, partially paid, paid and overdue states; snapshot of seller, client and job so later edits never change an issued invoice.
@@ -67,7 +67,7 @@ Earlier v1.0.5 pre-release facts:
 
 ### Privacy and money rules
 
-- Private data is stored locally in a Room database. No analytics, ads or third-party SDKs. Shared team jobs and work entries sync only after you create or join a team, and only to the team server address you enter. Team data is not part of the JSON backup.
+- Private data is stored locally in a Room database. No analytics, ads or third-party SDKs. Shared team jobs and work entries sync only after you create or join a team, and only to the Firebase project `kostas-coding-ai` (anonymous Firebase sign-in, no email or password). Team data is not part of the JSON backup.
 - Android cloud backup is disabled for the app (`allowBackup=false`) so financial data is not copied to Google backups without the user's action. Use the built-in backup export, including Google Drive through Android's file picker.
 - Work Log has no account and does not use Google Sign-In or a Google Drive SDK. A Drive backup is copied only when the user chooses Google Drive in the system file picker.
 - Money is stored as integer minor units plus its currency code; hours and percentages use `BigDecimal`. No floating-point money arithmetic is used. VAT is computed on the net amount (HALF_UP), added on top, and kept out of the earnings split. Each job and invoice keeps the VAT rate it was created with. Job distances are stored as plain numbers in the chosen unit (miles or kilometres) and converted when the unit changes.
@@ -89,7 +89,7 @@ Earlier v1.0.5 pre-release facts:
 - **PDF:** Native `android.graphics.pdf.PdfDocument` (no third-party PDF library)
 - **JSON:** kotlinx.serialization
 - **Build:** AGP 8.13.2, Gradle 8.13, JDK 17, compileSdk/targetSdk 36, minSdk 26
-- **Tests:** JUnit 4, Robolectric 4.16.1, Room testing, coroutines-test; Node.js built-in test runner for the team server; AndroidX Test + Compose UI Test + PDFBox-Android for instrumented emulator tests
+- **Tests:** JUnit 4, Robolectric 4.16.1, Room testing, coroutines-test; AndroidX Test + Compose UI Test + PDFBox-Android for instrumented emulator tests. Team tests use an in-memory backend with the same rules as Firestore; an optional live Firestore test (`FIREBASE_LIVE_TEST=1`) runs against the real project
 
 ### Project layout
 
@@ -139,23 +139,32 @@ app/src/androidTest/             Instrumented tests (PDF, DB/backup, intents/pri
 
 ---
 
-## Team work server
+## Team work on Firebase
 
-The team feature uses a small self-hosted Node.js server with no third-party packages. It stores shared jobs and work entries per team, checks a per-member token on every request, and never trusts a team ID from the app.
+The team feature uses Firebase project `kostas-coding-ai`: anonymous Firebase Authentication plus Cloud Firestore. There is no team server to host. The app talks to the Firebase REST API directly (no Firebase SDK, no `google-services.json` in the repo). The public web config is in `app/build.gradle.kts` (`FIREBASE_PROJECT_ID`, `FIREBASE_API_KEY`; override with environment variables to use another project).
 
-```bash
-node server/src/server.mjs --host 0.0.0.0 --port 8787 --data server/data/state.json
-node --test server/test/server.test.mjs
+Firestore layout:
+
+```
+teams/{teamId}                      name, ownerUid, inviteCode, seq, memberCount, createdAt
+teams/{teamId}/members/{uid}        name, role, joinedAt, uid, inviteCode (for members)
+teams/{teamId}/jobs/{jobId}         shared job + serverSeq
+teams/{teamId}/entries/{entryId}    shared work entry + serverSeq
+inviteCodes/{code}                  teamId, ownerUid
 ```
 
-- For the Android emulator, use `http://10.0.2.2:8787` in a debug build.
-- For real phones, host the server behind HTTPS and use its HTTPS address. Release builds accept only HTTPS. Debug builds accept plain HTTP only for `localhost`, `127.0.0.1` and `10.0.2.2`.
-- Set `TEAM_SERVER_URL=https://teams.example.com` when building to prefill the address, or type it in the Team screen.
-- See [server/README.md](server/README.md) for hosting notes and the access rules.
+The security rules are in [firebase/firestore.rules](firebase/firestore.rules) with [firebase/firebase.json](firebase/firebase.json). Paste the rules in Firebase Console → Firestore Database → Rules, or run `firebase deploy --only firestore:rules` from the `firebase` folder. The app needs these rules: the default test rules allow only short-lived access and do not enforce membership.
 
-What is shared: team jobs (title, description, address, date, currency) and work entries (member, date, hours, expense, note). Private clients, payments, invoices, business details, settings and backups stay on the phone. Any team member can create a shared job; only the job author or the team owner can edit or delete it. Only the entry author or the team owner can edit or delete an entry. A colleague can see all shared jobs in the team. Newest edit time wins on the same record; separate entries are never merged.
+What is shared: team jobs (title, description, address, date, currency) and work entries (member, date, hours, expense, note). Private clients, payments, invoices, business details, settings and backups stay on the phone. Any team member can create a shared job; only the job author or the team owner can edit or delete it. Only the entry author or the team owner can edit or delete an entry. A colleague can see all shared jobs in the team. Newest edit time wins on the same record; separate entries are never merged. Sync batches are atomic commits with `updateTime` preconditions; a concurrent change makes the commit fail and the app retries with fresh data.
 
-The server data file holds all team records, so back it up. The server has no password reset or email login by design: a member's phone holds a private token, and joining needs the current invite code.
+Limits of the Firebase design:
+
+- The login is an anonymous Firebase user tied to the app install. There is no email, password or account recovery. If the app data is cleared or the phone is reset, the member must join again with the current invite code. A reinstall on the same device normally keeps the anonymous Firebase user only if app data is kept.
+- Up to 50 members per team.
+- The free Spark plan has daily Firestore read/write/delete quotas and no Cloud Storage. Photos for shared jobs need Cloud Storage (Blob Storage) enabled and a billing account (Blaze plan), because the Spark plan has no Storage.
+- Team photos are not implemented yet; private job photos stay on the phone.
+- Old sessions from the Node team server (`server/`) are dropped automatically on upgrade, and the Node server code has been removed.
+
 
 ---
 

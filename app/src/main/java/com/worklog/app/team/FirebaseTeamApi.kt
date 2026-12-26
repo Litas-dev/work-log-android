@@ -1,0 +1,906 @@
+package com.worklog.app.team
+
+import org.json.JSONArray
+import org.json.JSONObject
+import java.io.IOException
+import java.net.HttpURLConnection
+import java.net.URL
+import java.net.URLEncoder
+import java.util.UUID
+
+/**
+ * Team backend on Firebase: anonymous Firebase Authentication plus Cloud Firestore.
+ *
+ * Data layout (all access is checked by Firestore security rules):
+ *   teams/{teamId}                       name, ownerUid, inviteCode, seq, memberCount, createdAt
+ *   teams/{teamId}/members/{uid}         name, role, joinedAt, uid (+ inviteCode for new members)
+ *   teams/{teamId}/jobs/{jobId}          job fields + serverSeq
+ *   teams/{teamId}/entries/{entryId}     work entry fields + serverSeq
+ *   inviteCodes/{code}                   teamId, ownerUid
+ *
+ * The app talks to the Firebase REST API directly, so it needs no Firebase SDK or
+ * google-services.json. Member IDs are the Firebase anonymous user IDs, which lets the
+ * security rules check membership with one document lookup.
+ */
+class FirebaseTeamApi(
+    private val projectId: String,
+    private val apiKey: String,
+    session: TeamSession? = null,
+) : TeamBackend {
+    private val teamId: String? = session?.teamId
+    private val memberId: String? = session?.memberId
+
+    override var refreshToken: String? = session?.token
+        private set
+    private var idToken: String? = null
+    private var idTokenExpiresAt: Long = 0L
+    private var uid: String? = memberId
+
+    private val documents =
+        "https://firestore.googleapis.com/v1/projects/$projectId/databases/(default)/documents"
+    private val documentPrefix = "projects/$projectId/databases/(default)/documents"
+
+    // ------------------------------------------------------------------
+    // Public TeamBackend API
+    // ------------------------------------------------------------------
+
+    override fun createTeam(name: String, ownerName: String): AuthResponse {
+        val userId = requireUid()
+        val created = System.currentTimeMillis()
+        val newTeamId = UUID.randomUUID().toString()
+        val code = newInviteCode()
+        // 1. Create the team document. The owner membership is added in step 2, because
+        //    Firestore rules see the pre-commit state when several documents change together.
+        commit(
+            listOf(
+                writeUpdate(
+                    "teams/$newTeamId",
+                    fields(
+                        "name" to name,
+                        "ownerUid" to userId,
+                        "inviteCode" to code,
+                        "seq" to 0L,
+                        "memberCount" to 1L,
+                        "createdAt" to created,
+                    ),
+                    listOf("name", "ownerUid", "inviteCode", "seq", "memberCount", "createdAt"),
+                    mustNotExist = true,
+                ),
+            ),
+        )
+        try {
+            // 2. Add the owner to the members and publish the invite code.
+            commit(
+                listOf(
+                    writeUpdate(
+                        "teams/$newTeamId/members/$userId",
+                        fields(
+                            "name" to ownerName,
+                            "role" to "owner",
+                            "joinedAt" to created,
+                            "uid" to userId,
+                        ),
+                        listOf("name", "role", "joinedAt", "uid"),
+                        mustNotExist = true,
+                    ),
+                    writeUpdate(
+                        "inviteCodes/$code",
+                        fields("teamId" to newTeamId, "ownerUid" to userId),
+                        listOf("teamId", "ownerUid"),
+                        mustNotExist = true,
+                    ),
+                ),
+            )
+        } catch (error: TeamException) {
+            runCatching { commit(listOf(writeDelete("teams/$newTeamId"))) }
+            throw error
+        }
+        return AuthResponse(
+            token = refreshToken ?: throw TeamException(TeamError.UNAUTHORIZED),
+            session = TeamInfoDto(
+                teamId = newTeamId,
+                teamName = name,
+                memberId = userId,
+                memberName = ownerName,
+                role = "owner",
+                inviteCode = code,
+            ),
+            members = listOf(TeamMemberDto(userId, ownerName, "owner", created)),
+            seq = 0,
+        )
+    }
+
+    override fun joinTeam(inviteCode: String, name: String): AuthResponse {
+        val userId = requireUid()
+        val code = inviteCode.trim().uppercase()
+        val invite = getDoc("inviteCodes/$code", allowMissing = true)
+            ?: throw TeamException(TeamError.INVITE_INVALID)
+        val joinedTeamId = invite.str("teamId")
+        if (joinedTeamId.isBlank()) throw TeamException(TeamError.INVITE_INVALID)
+
+        repeat(MAX_CONFLICT_RETRIES) { attempt ->
+            try {
+                val team = getDoc("teams/$joinedTeamId", allowMissing = true)
+                    ?: throw TeamException(TeamError.INVITE_INVALID)
+                if (team.str("inviteCode") != code) throw TeamException(TeamError.INVITE_INVALID)
+
+                // Already a member (for example after a retry or reinstall with the same login).
+                val existingMember = getDocAllowForbidden("teams/$joinedTeamId/members/$userId")
+                val memberName = if (existingMember != null) {
+                    existingMember.str("name").ifBlank { name }
+                } else {
+                    val count = team.long("memberCount")
+                    if (count >= MAX_TEAM_MEMBERS) throw TeamException(TeamError.TEAM_FULL)
+                    val now = System.currentTimeMillis()
+                    commit(
+                        listOf(
+                            writeUpdate(
+                                "teams/$joinedTeamId/members/$userId",
+                                fields(
+                                    "name" to name,
+                                    "role" to "member",
+                                    "joinedAt" to now,
+                                    "uid" to userId,
+                                    "inviteCode" to code,
+                                ),
+                                listOf("name", "role", "joinedAt", "uid", "inviteCode"),
+                                mustNotExist = true,
+                            ),
+                            writeUpdate(
+                                "teams/$joinedTeamId",
+                                fields("memberCount" to (count + 1)),
+                                listOf("memberCount"),
+                                updateTime = team.updateTime,
+                            ),
+                        ),
+                    )
+                    name
+                }
+                val members = listMembers(joinedTeamId)
+                val role = members.firstOrNull { it.id == userId }?.role ?: "member"
+                val freshTeam = getDoc("teams/$joinedTeamId", allowMissing = true)
+                    ?: throw TeamException(TeamError.UNAUTHORIZED)
+                return AuthResponse(
+                    token = refreshToken ?: throw TeamException(TeamError.UNAUTHORIZED),
+                    session = TeamInfoDto(
+                        teamId = joinedTeamId,
+                        teamName = freshTeam.str("name"),
+                        memberId = userId,
+                        memberName = memberName,
+                        role = role,
+                        inviteCode = freshTeam.str("inviteCode"),
+                    ),
+                    members = members,
+                    seq = freshTeam.long("seq"),
+                )
+            } catch (conflict: RetryConflict) {
+                if (attempt == MAX_CONFLICT_RETRIES - 1) throw TeamException(TeamError.SERVER)
+            }
+        }
+        throw TeamException(TeamError.SERVER)
+    }
+
+    override fun getTeam(): TeamInfoResponse {
+        val sessionTeamId = requireTeamId()
+        val userId = requireUid()
+        val member = getDoc("teams/$sessionTeamId/members/$userId", allowMissing = true)
+            ?: throw TeamException(TeamError.UNAUTHORIZED)
+        val team = getDoc("teams/$sessionTeamId", allowMissing = true)
+            ?: throw TeamException(TeamError.UNAUTHORIZED)
+        return TeamInfoResponse(
+            session = TeamInfoDto(
+                teamId = sessionTeamId,
+                teamName = team.str("name"),
+                memberId = userId,
+                memberName = member.str("name"),
+                role = member.str("role"),
+                inviteCode = team.str("inviteCode"),
+            ),
+            members = listMembers(sessionTeamId),
+            seq = team.long("seq"),
+        )
+    }
+
+    override fun rotateInvite(): String {
+        val sessionTeamId = requireTeamId()
+        val userId = requireUid()
+        val team = getDoc("teams/$sessionTeamId", allowMissing = true)
+            ?: throw TeamException(TeamError.UNAUTHORIZED)
+        if (team.str("ownerUid") != userId) throw TeamException(TeamError.FORBIDDEN)
+        val oldCode = team.str("inviteCode")
+        val newCode = newInviteCode()
+        // Create the new code first, then switch the team, then remove the old code, so a
+        // failure never leaves the team with a code that does not resolve.
+        commit(
+            listOf(
+                writeUpdate(
+                    "inviteCodes/$newCode",
+                    fields("teamId" to sessionTeamId, "ownerUid" to userId),
+                    listOf("teamId", "ownerUid"),
+                    mustNotExist = true,
+                ),
+            ),
+        )
+        commit(
+            listOf(
+                writeUpdate(
+                    "teams/$sessionTeamId",
+                    fields("inviteCode" to newCode),
+                    listOf("inviteCode"),
+                    updateTime = team.updateTime,
+                ),
+            ),
+        )
+        if (oldCode.isNotBlank() && oldCode != newCode) {
+            runCatching { commit(listOf(writeDelete("inviteCodes/$oldCode"))) }
+        }
+        return newCode
+    }
+
+    override fun removeMember(memberId: String) {
+        val sessionTeamId = requireTeamId()
+        val userId = requireUid()
+        val team = getDoc("teams/$sessionTeamId", allowMissing = true)
+            ?: throw TeamException(TeamError.UNAUTHORIZED)
+        if (team.str("ownerUid") != userId) throw TeamException(TeamError.FORBIDDEN)
+        if (memberId == team.str("ownerUid")) throw TeamException(TeamError.OWNER_CANNOT_LEAVE)
+        val target = getDoc("teams/$sessionTeamId/members/$memberId", allowMissing = true)
+            ?: throw TeamException(TeamError.NOT_FOUND)
+        commit(
+            listOf(
+                writeDelete("teams/$sessionTeamId/members/$memberId", target.updateTime),
+                writeUpdate(
+                    "teams/$sessionTeamId",
+                    fields("memberCount" to maxOf(0L, team.long("memberCount") - 1L)),
+                    listOf("memberCount"),
+                    updateTime = team.updateTime,
+                ),
+            ),
+        )
+    }
+
+    override fun leaveTeam() {
+        val sessionTeamId = requireTeamId()
+        val userId = requireUid()
+        val team = getDoc("teams/$sessionTeamId", allowMissing = true)
+            ?: throw TeamException(TeamError.UNAUTHORIZED)
+        val member = getDoc("teams/$sessionTeamId/members/$userId", allowMissing = true)
+            ?: throw TeamException(TeamError.UNAUTHORIZED)
+        if (member.str("role") == "owner" || team.str("ownerUid") == userId) {
+            throw TeamException(TeamError.OWNER_CANNOT_LEAVE)
+        }
+        commit(
+            listOf(
+                writeDelete("teams/$sessionTeamId/members/$userId", member.updateTime),
+                writeUpdate(
+                    "teams/$sessionTeamId",
+                    fields("memberCount" to maxOf(0L, team.long("memberCount") - 1L)),
+                    listOf("memberCount"),
+                    updateTime = team.updateTime,
+                ),
+            ),
+        )
+    }
+
+    override fun sync(since: Long, jobs: List<TeamJobDto>, entries: List<TeamEntryDto>): SyncResponse {
+        val sessionTeamId = requireTeamId()
+        val userId = requireUid()
+        // Confirm membership first; a removed member gets UNAUTHORIZED.
+        val me = getDoc("teams/$sessionTeamId/members/$userId", allowMissing = true)
+            ?: throw TeamException(TeamError.UNAUTHORIZED)
+        val myRole = me.str("role")
+        val myName = me.str("name")
+
+        repeat(MAX_CONFLICT_RETRIES) { attempt ->
+            try {
+                return syncOnce(sessionTeamId, userId, myRole, myName, since, jobs, entries)
+            } catch (conflict: RetryConflict) {
+                if (attempt == MAX_CONFLICT_RETRIES - 1) throw TeamException(TeamError.SERVER)
+            }
+        }
+        throw TeamException(TeamError.SERVER)
+    }
+
+    // ------------------------------------------------------------------
+    // Sync
+    // ------------------------------------------------------------------
+
+    private fun syncOnce(
+        sessionTeamId: String,
+        userId: String,
+        myRole: String,
+        myName: String,
+        since: Long,
+        jobs: List<TeamJobDto>,
+        entries: List<TeamEntryDto>,
+    ): SyncResponse {
+        // No read/write transaction: the batch is a single atomic commit, and every write is
+        // guarded by an updateTime precondition. A concurrent change makes the commit fail
+        // with FAILED_PRECONDITION and the caller retries with fresh data.
+        val team = getDoc("teams/$sessionTeamId", allowMissing = true)
+            ?: throw TeamException(TeamError.UNAUTHORIZED)
+        if (team.long("seq") < 0) throw TeamException(TeamError.UNAUTHORIZED)
+        var seq = team.long("seq")
+        val writes = mutableListOf<JSONObject>()
+        val jobCache = mutableMapOf<String, JobState>()
+
+        fun readJob(jobId: String): JobState {
+            jobCache[jobId]?.let { return it }
+            val doc = getDoc("teams/$sessionTeamId/jobs/$jobId", allowMissing = true)
+            val state = JobState(doc, doc?.let { jobFromDoc(it) })
+            jobCache[jobId] = state
+            return state
+        }
+
+        // Echo of the final server state for every job and entry in this batch.
+        val finalJobs = linkedMapOf<String, TeamJobDto>()
+        val finalEntries = linkedMapOf<String, TeamEntryDto>()
+
+        // Jobs first, so a new entry can point to a job in the same sync.
+        for (input in jobs) {
+            validateJob(input)
+            val path = "teams/$sessionTeamId/jobs/${input.id}"
+            val existingState = readJob(input.id)
+            val existing = existingState.doc
+            val existingJob = existingState.pair?.first
+            if (existing != null &&
+                myRole != "owner" &&
+                existing.str("createdBy") != userId
+            ) {
+                throw TeamException(TeamError.FORBIDDEN)
+            }
+            if (existingJob != null && existingState.pair != null && existingJob.updatedAt >= input.updatedAt) {
+                finalJobs[input.id] = existingJob
+                continue
+            }
+            seq += 1
+            val stored = input.copy(
+                title = input.title.trim(),
+                description = input.description.trim(),
+                address = input.address.trim(),
+                createdBy = existing?.str("createdBy")?.ifBlank { null } ?: userId,
+                createdByName = existing?.str("createdByName")?.ifBlank { null } ?: myName,
+            )
+            val fields = jobFields(stored, seq)
+            val keys = fields.keys().asSequence().toList()
+            writes += if (existing == null) {
+                writeUpdate(path, fields, keys, mustNotExist = true)
+            } else {
+                writeUpdate(path, fields, keys, updateTime = existing.updateTime)
+            }
+            jobCache[input.id] = JobState(null, stored to seq)
+            finalJobs[input.id] = stored
+        }
+
+        for (input in entries) {
+            validateEntry(input)
+            val path = "teams/$sessionTeamId/entries/${input.id}"
+            val existing = getDoc(path, allowMissing = true)
+            if (existing != null &&
+                myRole != "owner" &&
+                existing.str("memberId") != userId
+            ) {
+                throw TeamException(TeamError.FORBIDDEN)
+            }
+            if (existing != null && existing.str("jobId") != input.jobId) {
+                throw TeamException(TeamError.INVALID_INPUT)
+            }
+            val jobState = readJob(input.jobId)
+            val jobExists = jobState.doc != null || jobState.pair != null
+            val jobDeleted = jobState.doc?.bool("deleted") ?: jobState.pair?.first?.deleted ?: false
+            if (existing == null && !jobExists) throw TeamException(TeamError.NOT_FOUND)
+
+            val existingEntry = existing?.let { entryFromDoc(it).first }
+            if (existingEntry != null && existingEntry.updatedAt >= input.updatedAt) {
+                finalEntries[input.id] = existingEntry
+                continue
+            }
+            seq += 1
+            // A colleague may have added work offline before they learned the job was deleted.
+            // Store it as a tombstone so their sync succeeds.
+            val deleted = input.deleted || (existing == null && jobDeleted)
+            val stored = input.copy(
+                memberId = existing?.str("memberId")?.ifBlank { null } ?: userId,
+                memberName = existing?.str("memberName")?.ifBlank { null } ?: myName,
+                note = input.note.trim(),
+                deleted = deleted,
+            )
+            val fields = entryFields(stored, seq)
+            val keys = fields.keys().asSequence().toList()
+            writes += if (existing == null) {
+                writeUpdate(path, fields, keys, mustNotExist = true)
+            } else {
+                writeUpdate(path, fields, keys, updateTime = existing.updateTime)
+            }
+            finalEntries[input.id] = stored
+        }
+
+        if (writes.isNotEmpty()) {
+            writes += writeUpdate(
+                "teams/$sessionTeamId",
+                fields("seq" to seq),
+                listOf("seq"),
+                updateTime = team.updateTime,
+            )
+        }
+        commit(writes)
+
+        // Pull everything that changed since the caller's cursor.
+        val pulledJobs = queryServerSeqGt(sessionTeamId, "jobs", since).associate { doc ->
+            val (job, _) = jobFromDoc(doc)
+            job.id to job
+        }
+        val pulledEntries = queryServerSeqGt(sessionTeamId, "entries", since).associate { doc ->
+            val (entry, _) = entryFromDoc(doc)
+            entry.id to entry
+        }
+        val mergedJobs = LinkedHashMap<String, TeamJobDto>().apply {
+            putAll(pulledJobs)
+            putAll(finalJobs)
+        }
+        val mergedEntries = LinkedHashMap<String, TeamEntryDto>().apply {
+            putAll(pulledEntries)
+            putAll(finalEntries)
+        }
+        return SyncResponse(
+            seq = seq,
+            jobs = mergedJobs.values.toList(),
+            entries = mergedEntries.values.toList(),
+            members = listMembers(sessionTeamId),
+        )
+    }
+
+    // ------------------------------------------------------------------
+    // Validation
+    // ------------------------------------------------------------------
+
+    private fun validateJob(job: TeamJobDto) {
+        val title = job.title.trim()
+        if (job.id.isBlank() || job.id.length > 100) throw TeamException(TeamError.INVALID_INPUT)
+        if (title.isEmpty() || title.length > 200) throw TeamException(TeamError.INVALID_INPUT)
+        if (!job.deleted && title.isEmpty()) throw TeamException(TeamError.INVALID_INPUT)
+        if (job.description.length > 4000 || job.address.length > 500) throw TeamException(TeamError.INVALID_INPUT)
+        if (job.workDate < 0 || job.workDate > 3_000_000) throw TeamException(TeamError.INVALID_INPUT)
+        if (job.currency !in CURRENCIES) throw TeamException(TeamError.INVALID_INPUT)
+        if (job.updatedAt < 0) throw TeamException(TeamError.INVALID_INPUT)
+    }
+
+    private fun validateEntry(entry: TeamEntryDto) {
+        if (entry.id.isBlank() || entry.id.length > 100) throw TeamException(TeamError.INVALID_INPUT)
+        if (entry.jobId.isBlank() || entry.jobId.length > 100) throw TeamException(TeamError.INVALID_INPUT)
+        if (entry.workDate < 0 || entry.workDate > 3_000_000) throw TeamException(TeamError.INVALID_INPUT)
+        if (entry.minutes !in 0..(24 * 60)) throw TeamException(TeamError.INVALID_INPUT)
+        if (entry.expenseMinor < 0) throw TeamException(TeamError.INVALID_INPUT)
+        if (entry.note.length > 2000) throw TeamException(TeamError.INVALID_INPUT)
+        if (!entry.deleted && entry.minutes == 0 && entry.expenseMinor == 0L) {
+            throw TeamException(TeamError.INVALID_INPUT)
+        }
+        if (entry.updatedAt < 0) throw TeamException(TeamError.INVALID_INPUT)
+    }
+
+    // ------------------------------------------------------------------
+    // Firestore REST helpers
+    // ------------------------------------------------------------------
+
+    private fun getDoc(
+        path: String,
+        allowMissing: Boolean = false,
+    ): FirestoreDoc? {
+        val json = firestore("GET", "/$path", allowMissing = allowMissing) ?: return null
+        return FirestoreDoc(json)
+    }
+
+    /** Used before joining, when the caller is not a member yet and rules answer 403. */
+    private fun getDocAllowForbidden(path: String): FirestoreDoc? {
+        return try {
+            val suffix = "/$path"
+            val token = authorise()
+            FirestoreDoc(http("GET", documents + suffix, null, token))
+        } catch (error: HttpError) {
+            if (error.status == 404 || error.status == 403) null else throw mapFirestoreError(error)
+        }
+    }
+
+    private fun commit(writes: List<JSONObject>) {
+        if (writes.isEmpty()) return
+        val body = JSONObject().put("writes", JSONArray(writes))
+        firestore("POST", ":commit", body)
+    }
+
+    private fun listMembers(sessionTeamId: String): List<TeamMemberDto> {
+        val out = mutableListOf<TeamMemberDto>()
+        var pageToken: String? = null
+        var guard = 0
+        while (guard++ < 20) {
+            val suffix = buildString {
+                append("/teams/").append(sessionTeamId).append("/members?pageSize=100")
+                if (pageToken != null) append("&pageToken=").append(URLEncoder.encode(pageToken, "UTF-8"))
+            }
+            val page = firestore("GET", suffix) ?: break
+            val docs = page.optJSONArray("documents") ?: JSONArray()
+            for (index in 0 until docs.length()) {
+                val doc = FirestoreDoc(docs.getJSONObject(index))
+                out += TeamMemberDto(
+                    id = doc.id,
+                    name = doc.str("name"),
+                    role = doc.str("role"),
+                    joinedAt = doc.long("joinedAt"),
+                )
+            }
+            pageToken = page.optString("nextPageToken").takeIf { it.isNotBlank() }
+            if (pageToken == null) break
+        }
+        return out
+    }
+
+    private fun queryServerSeqGt(sessionTeamId: String, collection: String, since: Long): List<FirestoreDoc> {
+        val out = mutableListOf<FirestoreDoc>()
+        var offset = 0
+        val pageSize = 300
+        var guard = 0
+        while (guard++ < 30) {
+            val structured = JSONObject()
+                .put("from", JSONArray().put(JSONObject().put("collectionId", collection)))
+                .put(
+                    "where",
+                    JSONObject().put(
+                        "fieldFilter",
+                        JSONObject()
+                            .put("field", JSONObject().put("fieldPath", "serverSeq"))
+                            .put("op", "GREATER_THAN")
+                            .put("value", JSONObject().put("integerValue", since.toString())),
+                    ),
+                )
+                .put(
+                    "orderBy",
+                    JSONArray().put(
+                        JSONObject()
+                            .put("field", JSONObject().put("fieldPath", "serverSeq"))
+                            .put("direction", "ASCENDING"),
+                    ),
+                )
+                .put("limit", pageSize)
+                .put("offset", offset)
+            val body = JSONObject().put("structuredQuery", structured)
+            val response = firestoreRawArray("POST", "/teams/$sessionTeamId:runQuery", body)
+            for (index in 0 until response.length()) {
+                val item = response.optJSONObject(index) ?: continue
+                val doc = item.optJSONObject("document") ?: continue
+                out += FirestoreDoc(doc)
+            }
+            if (response.length() < pageSize) break
+            offset += pageSize
+        }
+        return out
+    }
+
+    private fun firestore(
+        method: String,
+        suffix: String,
+        body: JSONObject? = null,
+        allowMissing: Boolean = false,
+    ): JSONObject? {
+        var refreshed = false
+        while (true) {
+            val token = authorise()
+            try {
+                return http(method, documents + suffix, body, token)
+            } catch (error: HttpError) {
+                if (error.status == 401 && !refreshed) {
+                    refreshed = true
+                    idToken = null
+                    continue
+                }
+                if (allowMissing && error.status == 404) return null
+                throw mapFirestoreError(error)
+            }
+        }
+    }
+
+    private fun firestoreRawArray(method: String, suffix: String, body: JSONObject?): JSONArray {
+        var refreshed = false
+        while (true) {
+            val token = authorise()
+            try {
+                return httpArray(method, documents + suffix, body, token)
+            } catch (error: HttpError) {
+                if (error.status == 401 && !refreshed) {
+                    refreshed = true
+                    idToken = null
+                    continue
+                }
+                throw mapFirestoreError(error)
+            }
+        }
+    }
+
+    private fun mapFirestoreError(error: HttpError): Exception {
+        val statusString = error.value("status")
+        val message = error.value("message")
+        if (error.status == 409 ||
+            statusString == "ABORTED" ||
+            (error.status == 400 && (statusString == "FAILED_PRECONDITION" || message.contains("precondition", true)))
+        ) {
+            return RetryConflict()
+        }
+        return when {
+            error.status == 401 -> TeamException(TeamError.UNAUTHORIZED, error)
+            error.status == 403 -> {
+                if (membershipExists()) TeamException(TeamError.FORBIDDEN, error)
+                else TeamException(TeamError.UNAUTHORIZED, error)
+            }
+            error.status == 404 -> TeamException(TeamError.NOT_FOUND, error)
+            error.status == 400 -> TeamException(TeamError.INVALID_INPUT, error)
+            else -> TeamException(TeamError.SERVER, error)
+        }
+    }
+
+    /** True when the current anonymous user still has a member document in this team. */
+    private fun membershipExists(): Boolean {
+        val sessionTeamId = teamId ?: return false
+        val userId = uid ?: return false
+        return try {
+            http("GET", "$documents/teams/$sessionTeamId/members/$userId", null, authorise())
+            true
+        } catch (_: HttpError) {
+            false
+        } catch (_: TeamException) {
+            false
+        } catch (_: IOException) {
+            false
+        }
+    }
+
+    // ------------------------------------------------------------------
+    // HTTP and JSON
+    // ------------------------------------------------------------------
+
+    private fun authorise(): String {
+        val now = System.currentTimeMillis()
+        if (idToken != null && now < idTokenExpiresAt) return idToken!!
+        val token = refreshToken
+        if (token == null) {
+            val body = JSONObject().put("returnSecureToken", true)
+            val response = try {
+                http("POST", "https://identitytoolkit.googleapis.com/v1/accounts:signUp?key=$apiKey", body, null)
+            } catch (error: HttpError) {
+                throw mapAuthError(error)
+            } catch (error: IOException) {
+                throw TeamException(TeamError.NETWORK, error)
+            }
+            idToken = response.optString("idToken").takeIf { it.isNotBlank() }
+            val newRefresh = response.optString("refreshToken")
+            if (newRefresh.isNotBlank()) refreshToken = newRefresh
+            uid = response.optString("localId").ifBlank { uid ?: "" }
+            val expires = response.optLong("expiresIn", 3600L)
+            idTokenExpiresAt = now + (expires - 60L).coerceAtLeast(30L) * 1000L
+        } else {
+            val body = JSONObject().put("grant_type", "refresh_token").put("refresh_token", token)
+            val response = try {
+                http("POST", "https://securetoken.googleapis.com/v1/token?key=$apiKey", body, null)
+            } catch (error: HttpError) {
+                if (error.status in 400..403) throw TeamException(TeamError.UNAUTHORIZED, error)
+                throw TeamException(TeamError.SERVER, error)
+            } catch (error: IOException) {
+                throw TeamException(TeamError.NETWORK, error)
+            }
+            idToken = response.optString("id_token").ifBlank { response.optString("idToken") }
+                .takeIf { it.isNotBlank() }
+            val newRefresh = response.optString("refresh_token").ifBlank { response.optString("refreshToken") }
+            if (newRefresh.isNotBlank()) refreshToken = newRefresh
+            uid = response.optString("user_id").ifBlank { response.optString("localId") }.ifBlank { uid ?: "" }
+            val expires = response.optString("expires_in").ifBlank { response.optString("expiresIn") }
+                .toLongOrNull() ?: 3600L
+            idTokenExpiresAt = now + (expires - 60L).coerceAtLeast(30L) * 1000L
+        }
+        return idToken ?: throw TeamException(TeamError.UNAUTHORIZED)
+    }
+
+    private fun mapAuthError(error: HttpError): TeamException {
+        val message = error.value("message")
+        return when {
+            message.contains("TOO_MANY_ATTEMPTS", true) -> TeamException(TeamError.SERVER, error)
+            message.contains("OPERATION_NOT_ALLOWED", true) ||
+                message.contains("ADMIN_ONLY", true) ||
+                message.contains("API_KEY", true) -> TeamException(TeamError.SERVER, error)
+            else -> TeamException(TeamError.UNAUTHORIZED, error)
+        }
+    }
+
+    private fun http(method: String, url: String, body: JSONObject?, token: String?): JSONObject {
+        val text = requestText(method, url, body, token)
+        if (text.isBlank()) return JSONObject()
+        return runCatching { JSONObject(text) }.getOrElse { throw TeamException(TeamError.SERVER) }
+    }
+
+    private fun httpArray(method: String, url: String, body: JSONObject?, token: String?): JSONArray {
+        val text = requestText(method, url, body, token)
+        return runCatching { JSONArray(text) }.getOrElse { throw TeamException(TeamError.SERVER) }
+    }
+
+    private fun requestText(method: String, url: String, body: JSONObject?, token: String?): String {
+        val connection = try {
+            URL(url).openConnection() as HttpURLConnection
+        } catch (error: Exception) {
+            throw TeamException(TeamError.NETWORK, error)
+        }
+        try {
+            connection.requestMethod = method
+            connection.connectTimeout = 15_000
+            connection.readTimeout = 25_000
+            connection.useCaches = false
+            connection.instanceFollowRedirects = false
+            connection.setRequestProperty("Accept", "application/json")
+            if (token != null) connection.setRequestProperty("Authorization", "Bearer $token")
+            if (body != null) {
+                connection.doOutput = true
+                connection.setRequestProperty("Content-Type", "application/json; charset=utf-8")
+                connection.outputStream.use { output -> output.write(body.toString().toByteArray(Charsets.UTF_8)) }
+            }
+            val status = connection.responseCode
+            val stream = if (status in 200..299) connection.inputStream else connection.errorStream
+            val text = stream?.bufferedReader(Charsets.UTF_8)?.use { it.readText() } ?: ""
+            if (status !in 200..299) throw HttpError(status, text)
+            return text
+        } catch (error: HttpError) {
+            throw error
+        } catch (error: TeamException) {
+            throw error
+        } catch (error: IOException) {
+            throw TeamException(TeamError.NETWORK, error)
+        } catch (error: Exception) {
+            throw TeamException(TeamError.NETWORK, error)
+        } finally {
+            connection.disconnect()
+        }
+    }
+
+    private fun requireUid(): String {
+        authorise()
+        return uid?.takeIf { it.isNotBlank() } ?: throw TeamException(TeamError.UNAUTHORIZED)
+    }
+
+    private fun requireTeamId(): String = teamId?.takeIf { it.isNotBlank() }
+        ?: throw TeamException(TeamError.UNAUTHORIZED)
+
+    private fun newInviteCode(): String {
+        val random = java.security.SecureRandom()
+        val chars = CharArray(8) { INVITE_ALPHABET[random.nextInt(INVITE_ALPHABET.length)] }
+        return String(chars)
+    }
+
+    // ------------------------------------------------------------------
+    // Field helpers
+    // ------------------------------------------------------------------
+
+    private fun jobFields(job: TeamJobDto, serverSeq: Long): JSONObject = fields(
+        "id" to job.id,
+        "title" to job.title.trim(),
+        "description" to job.description.trim(),
+        "address" to job.address.trim(),
+        "workDate" to job.workDate,
+        "currency" to job.currency,
+        "createdBy" to job.createdBy,
+        "createdByName" to job.createdByName,
+        "updatedAt" to job.updatedAt,
+        "deleted" to job.deleted,
+        "serverSeq" to serverSeq,
+    )
+
+    private fun entryFields(entry: TeamEntryDto, serverSeq: Long): JSONObject = fields(
+        "id" to entry.id,
+        "jobId" to entry.jobId,
+        "memberId" to entry.memberId,
+        "memberName" to entry.memberName,
+        "workDate" to entry.workDate,
+        "minutes" to entry.minutes,
+        "expenseMinor" to entry.expenseMinor,
+        "note" to entry.note.trim(),
+        "updatedAt" to entry.updatedAt,
+        "deleted" to entry.deleted,
+        "serverSeq" to serverSeq,
+    )
+
+    private fun jobFromDoc(doc: FirestoreDoc): Pair<TeamJobDto, Long> = TeamJobDto(
+        id = doc.str("id").ifBlank { doc.id },
+        title = doc.str("title"),
+        description = doc.str("description"),
+        address = doc.str("address"),
+        workDate = doc.long("workDate"),
+        currency = doc.str("currency").ifBlank { "GBP" },
+        createdBy = doc.str("createdBy"),
+        createdByName = doc.str("createdByName"),
+        updatedAt = doc.long("updatedAt"),
+        deleted = doc.bool("deleted"),
+    ) to doc.long("serverSeq")
+
+    private fun entryFromDoc(doc: FirestoreDoc): Pair<TeamEntryDto, Long> = TeamEntryDto(
+        id = doc.str("id").ifBlank { doc.id },
+        jobId = doc.str("jobId"),
+        memberId = doc.str("memberId"),
+        memberName = doc.str("memberName"),
+        workDate = doc.long("workDate"),
+        minutes = doc.long("minutes").toInt(),
+        expenseMinor = doc.long("expenseMinor"),
+        note = doc.str("note"),
+        updatedAt = doc.long("updatedAt"),
+        deleted = doc.bool("deleted"),
+    ) to doc.long("serverSeq")
+
+    private fun fields(vararg pairs: Pair<String, Any?>): JSONObject {
+        val out = JSONObject()
+        for ((key, value) in pairs) {
+            out.put(
+                key,
+                when (value) {
+                    null -> JSONObject.NULL
+                    is String -> JSONObject().put("stringValue", value)
+                    is Boolean -> JSONObject().put("booleanValue", value)
+                    is Int -> JSONObject().put("integerValue", value.toString())
+                    is Long -> JSONObject().put("integerValue", value.toString())
+                    else -> JSONObject().put("stringValue", value.toString())
+                },
+            )
+        }
+        return out
+    }
+
+    private fun writeUpdate(
+        path: String,
+        fields: JSONObject,
+        fieldPaths: List<String>,
+        updateTime: String? = null,
+        mustNotExist: Boolean = false,
+    ): JSONObject {
+        val write = JSONObject()
+            .put("update", JSONObject().put("name", "$documentPrefix/$path").put("fields", fields))
+            .put("updateMask", JSONObject().put("fieldPaths", JSONArray(fieldPaths)))
+        val condition = JSONObject()
+        if (mustNotExist) condition.put("exists", false)
+        else if (updateTime != null) condition.put("updateTime", updateTime)
+        if (condition.length() > 0) write.put("currentDocument", condition)
+        return write
+    }
+
+    private fun writeDelete(path: String, updateTime: String? = null): JSONObject {
+        val write = JSONObject().put("delete", "$documentPrefix/$path")
+        if (updateTime != null) write.put("currentDocument", JSONObject().put("updateTime", updateTime))
+        return write
+    }
+
+    private class FirestoreDoc(val json: JSONObject) {
+        val id: String get() = json.getString("name").substringAfterLast('/')
+        val updateTime: String get() = json.optString("updateTime")
+        val fields: JSONObject get() = json.optJSONObject("fields") ?: JSONObject()
+
+        fun str(key: String): String = fields.optJSONObject(key)?.optString("stringValue") ?: ""
+
+        fun long(key: String): Long =
+            fields.optJSONObject(key)?.optString("integerValue")?.toLongOrNull() ?: 0L
+
+        fun bool(key: String): Boolean = fields.optJSONObject(key)?.optBoolean("booleanValue") ?: false
+    }
+
+    /** A job read from Firestore, or the state written by this sync when the job is new. */
+    private class JobState(val doc: FirestoreDoc?, val pair: Pair<TeamJobDto, Long>?)
+
+    private class HttpError(val status: Int, private val body: String) : Exception("HTTP $status") {
+        val parsed: JSONObject by lazy { runCatching { JSONObject(body) }.getOrNull() ?: JSONObject() }
+        fun value(key: String): String {
+            val error = parsed.optJSONObject("error")
+            if (error != null) return error.optString(key)
+            return parsed.optString(key)
+        }
+    }
+
+    private class RetryConflict : Exception()
+
+    companion object {
+        const val DEFAULT_PROJECT_ID = "kostas-coding-ai"
+        const val DEFAULT_API_KEY = "AIzaSyDy2gLpY1OwOeGO4iaE7kpTJ-xf2PPdu9I"
+        const val MAX_TEAM_MEMBERS = 50L
+        private const val MAX_CONFLICT_RETRIES = 4
+        private const val INVITE_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"
+        private val CURRENCIES = setOf("GBP", "EUR", "NOK")
+    }
+}

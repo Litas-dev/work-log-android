@@ -1,0 +1,280 @@
+package com.worklog.app.team
+
+import java.security.SecureRandom
+import java.util.UUID
+
+/**
+ * In-memory team backend for tests (debug builds only). It has the same rules and
+ * protocol as [FirebaseTeamApi], so unit and instrumented tests run without network access.
+ */
+object InMemoryTeamStore {
+    /** Set to true to simulate a network failure on every backend call. */
+    @Volatile
+    var networkDown: Boolean = false
+
+    val lock = Any()
+    val teams = linkedMapOf<String, Team>()
+    val invites = mutableMapOf<String, String>()
+
+    class Team(
+        val id: String,
+        val name: String,
+        val ownerUid: String,
+        var inviteCode: String,
+        val createdAt: Long,
+    ) {
+        var seq: Long = 0
+        val members = linkedMapOf<String, Member>()
+        val jobs = linkedMapOf<String, TeamJobDto>()
+        val jobSeqs = mutableMapOf<String, Long>()
+        val entries = linkedMapOf<String, TeamEntryDto>()
+        val entrySeqs = mutableMapOf<String, Long>()
+    }
+
+    class Member(val uid: String, val name: String, val role: String, val joinedAt: Long)
+
+    fun reset() {
+        synchronized(lock) {
+            networkDown = false
+            teams.clear()
+            invites.clear()
+        }
+    }
+}
+
+class InMemoryTeamBackend(session: TeamSession? = null) : TeamBackend {
+    private val teamId: String? = session?.teamId
+    private var uid: String? = session?.memberId?.takeIf { it.isNotBlank() }
+        ?: session?.token?.takeIf { it.startsWith("mem:") }?.removePrefix("mem:")
+
+    override var refreshToken: String? = session?.token?.takeIf { it.startsWith("mem:") }
+        private set
+
+    private val random = SecureRandom()
+
+    override fun createTeam(name: String, ownerName: String): AuthResponse = guarded {
+        val userId = requireUid()
+        val id = UUID.randomUUID().toString()
+        val code = newInviteCode()
+        val now = System.currentTimeMillis()
+        val team = InMemoryTeamStore.Team(id, name, userId, code, now)
+        team.members[userId] = InMemoryTeamStore.Member(userId, ownerName, "owner", now)
+        InMemoryTeamStore.teams[id] = team
+        InMemoryTeamStore.invites[code] = id
+        AuthResponse(
+            token = refreshToken!!,
+            session = TeamInfoDto(
+                teamId = id,
+                teamName = name,
+                memberId = userId,
+                memberName = ownerName,
+                role = "owner",
+                inviteCode = code,
+            ),
+            members = listOf(TeamMemberDto(userId, ownerName, "owner", now)),
+            seq = 0,
+        )
+    }
+
+    override fun joinTeam(inviteCode: String, name: String): AuthResponse = guarded {
+        val userId = requireUid()
+        val code = inviteCode.trim().uppercase()
+        val joinedTeamId = InMemoryTeamStore.invites[code] ?: throw TeamException(TeamError.INVITE_INVALID)
+        val team = InMemoryTeamStore.teams[joinedTeamId] ?: throw TeamException(TeamError.INVITE_INVALID)
+        if (team.inviteCode != code) throw TeamException(TeamError.INVITE_INVALID)
+        val existing = team.members[userId]
+        val memberName = if (existing != null) {
+            existing.name.ifBlank { name }
+        } else {
+            if (team.members.size >= FirebaseTeamApi.MAX_TEAM_MEMBERS) throw TeamException(TeamError.TEAM_FULL)
+            team.members[userId] = InMemoryTeamStore.Member(userId, name, "member", System.currentTimeMillis())
+            name
+        }
+        val role = team.members.getValue(userId).role
+        AuthResponse(
+            token = refreshToken!!,
+            session = TeamInfoDto(
+                teamId = joinedTeamId,
+                teamName = team.name,
+                memberId = userId,
+                memberName = memberName,
+                role = role,
+                inviteCode = team.inviteCode,
+            ),
+            members = membersOf(team),
+            seq = team.seq,
+        )
+    }
+
+    override fun getTeam(): TeamInfoResponse = guarded {
+        val (team, userId) = requireMembership()
+        val me = team.members.getValue(userId)
+        TeamInfoResponse(
+            session = TeamInfoDto(
+                teamId = team.id,
+                teamName = team.name,
+                memberId = userId,
+                memberName = me.name,
+                role = me.role,
+                inviteCode = team.inviteCode,
+            ),
+            members = membersOf(team),
+            seq = team.seq,
+        )
+    }
+
+    override fun rotateInvite(): String = guarded {
+        val (team, userId) = requireMembership()
+        if (team.ownerUid != userId) throw TeamException(TeamError.FORBIDDEN)
+        val oldCode = team.inviteCode
+        var newCode = newInviteCode()
+        while (InMemoryTeamStore.invites.containsKey(newCode)) newCode = newInviteCode()
+        InMemoryTeamStore.invites.remove(oldCode)
+        team.inviteCode = newCode
+        InMemoryTeamStore.invites[newCode] = team.id
+        newCode
+    }
+
+    override fun removeMember(memberId: String) = guarded {
+        val (team, userId) = requireMembership()
+        if (team.ownerUid != userId) throw TeamException(TeamError.FORBIDDEN)
+        if (memberId == team.ownerUid) throw TeamException(TeamError.OWNER_CANNOT_LEAVE)
+        if (team.members.remove(memberId) == null) throw TeamException(TeamError.NOT_FOUND)
+    }
+
+    override fun leaveTeam() {
+        guarded {
+            val (team, userId) = requireMembership()
+            val me = team.members.getValue(userId)
+            if (me.role == "owner" || team.ownerUid == userId) throw TeamException(TeamError.OWNER_CANNOT_LEAVE)
+            team.members.remove(userId)
+            Unit
+        }
+    }
+
+    override fun sync(since: Long, jobs: List<TeamJobDto>, entries: List<TeamEntryDto>): SyncResponse = guarded {
+        val (team, userId) = requireMembership()
+        val me = team.members.getValue(userId)
+        var seq = team.seq
+        val finalJobs = linkedMapOf<String, TeamJobDto>()
+        val finalEntries = linkedMapOf<String, TeamEntryDto>()
+
+        for (input in jobs) {
+            validateJob(input)
+            val existing = team.jobs[input.id]
+            if (existing != null && me.role != "owner" && existing.createdBy != userId) {
+                throw TeamException(TeamError.FORBIDDEN)
+            }
+            if (existing != null && existing.updatedAt >= input.updatedAt) {
+                finalJobs[input.id] = existing
+                continue
+            }
+            seq += 1
+            val stored = input.copy(
+                title = input.title.trim(),
+                description = input.description.trim(),
+                address = input.address.trim(),
+                createdBy = existing?.createdBy?.ifBlank { null } ?: userId,
+                createdByName = existing?.createdByName?.ifBlank { null } ?: me.name,
+            )
+            team.jobs[input.id] = stored
+            team.jobSeqs[input.id] = seq
+            finalJobs[input.id] = stored
+        }
+
+        for (input in entries) {
+            validateEntry(input)
+            val existing = team.entries[input.id]
+            if (existing != null && me.role != "owner" && existing.memberId != userId) {
+                throw TeamException(TeamError.FORBIDDEN)
+            }
+            if (existing != null && existing.jobId != input.jobId) throw TeamException(TeamError.INVALID_INPUT)
+            val job = team.jobs[input.jobId]
+            if (existing == null && job == null) throw TeamException(TeamError.NOT_FOUND)
+            if (existing != null && existing.updatedAt >= input.updatedAt) {
+                finalEntries[input.id] = existing
+                continue
+            }
+            seq += 1
+            val stored = input.copy(
+                memberId = existing?.memberId?.ifBlank { null } ?: userId,
+                memberName = existing?.memberName?.ifBlank { null } ?: me.name,
+                note = input.note.trim(),
+                deleted = input.deleted || (existing == null && job?.deleted == true),
+            )
+            team.entries[input.id] = stored
+            team.entrySeqs[input.id] = seq
+            finalEntries[input.id] = stored
+        }
+        team.seq = seq
+
+        val pulledJobs = team.jobs.filter { (team.jobSeqs[it.key] ?: 0L) > since }
+        val pulledEntries = team.entries.filter { (team.entrySeqs[it.key] ?: 0L) > since }
+        SyncResponse(
+            seq = seq,
+            jobs = LinkedHashMap<String, TeamJobDto>().apply {
+                putAll(pulledJobs)
+                putAll(finalJobs)
+            }.values.toList(),
+            entries = LinkedHashMap<String, TeamEntryDto>().apply {
+                putAll(pulledEntries)
+                putAll(finalEntries)
+            }.values.toList(),
+            members = membersOf(team),
+        )
+    }
+
+    private inline fun <T> guarded(block: () -> T): T = synchronized(InMemoryTeamStore.lock) {
+        if (InMemoryTeamStore.networkDown) throw TeamException(TeamError.NETWORK)
+        block()
+    }
+
+    private fun requireUid(): String {
+        uid?.takeIf { it.isNotBlank() }?.let { return it }
+        val newUid = UUID.randomUUID().toString()
+        uid = newUid
+        refreshToken = "mem:$newUid"
+        return newUid
+    }
+
+    private fun requireMembership(): Pair<InMemoryTeamStore.Team, String> {
+        val currentTeamId = teamId ?: throw TeamException(TeamError.UNAUTHORIZED)
+        val userId = requireUid()
+        val team = InMemoryTeamStore.teams[currentTeamId] ?: throw TeamException(TeamError.UNAUTHORIZED)
+        if (!team.members.containsKey(userId)) throw TeamException(TeamError.UNAUTHORIZED)
+        return team to userId
+    }
+
+    private fun membersOf(team: InMemoryTeamStore.Team): List<TeamMemberDto> =
+        team.members.values
+            .sortedWith(compareBy({ it.joinedAt }, { it.uid }))
+            .map { TeamMemberDto(it.uid, it.name, it.role, it.joinedAt) }
+
+    private fun newInviteCode(): String {
+        val alphabet = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"
+        return String(CharArray(8) { alphabet[random.nextInt(alphabet.length)] })
+    }
+
+    private fun validateJob(job: TeamJobDto) {
+        val title = job.title.trim()
+        if (job.id.isBlank() || job.id.length > 100) throw TeamException(TeamError.INVALID_INPUT)
+        if (title.isEmpty() || title.length > 200) throw TeamException(TeamError.INVALID_INPUT)
+        if (job.description.length > 4000 || job.address.length > 500) throw TeamException(TeamError.INVALID_INPUT)
+        if (job.workDate < 0 || job.workDate > 3_000_000) throw TeamException(TeamError.INVALID_INPUT)
+        if (job.currency !in setOf("GBP", "EUR", "NOK")) throw TeamException(TeamError.INVALID_INPUT)
+        if (job.updatedAt < 0) throw TeamException(TeamError.INVALID_INPUT)
+    }
+
+    private fun validateEntry(entry: TeamEntryDto) {
+        if (entry.id.isBlank() || entry.id.length > 100) throw TeamException(TeamError.INVALID_INPUT)
+        if (entry.jobId.isBlank() || entry.jobId.length > 100) throw TeamException(TeamError.INVALID_INPUT)
+        if (entry.workDate < 0 || entry.workDate > 3_000_000) throw TeamException(TeamError.INVALID_INPUT)
+        if (entry.minutes !in 0..(24 * 60)) throw TeamException(TeamError.INVALID_INPUT)
+        if (entry.expenseMinor < 0) throw TeamException(TeamError.INVALID_INPUT)
+        if (entry.note.length > 2000) throw TeamException(TeamError.INVALID_INPUT)
+        if (!entry.deleted && entry.minutes == 0 && entry.expenseMinor == 0L) {
+            throw TeamException(TeamError.INVALID_INPUT)
+        }
+        if (entry.updatedAt < 0) throw TeamException(TeamError.INVALID_INPUT)
+    }
+}
