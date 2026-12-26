@@ -1,0 +1,55 @@
+name: Apply 1.2.0 patch
+on:
+  push:
+    branches: [release-1.2.0]
+permissions:
+  contents: write
+jobs:
+  apply:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: release-1.2.0
+          fetch-depth: 0
+      - name: Verify and apply release patch
+        run: |
+          set -euo pipefail
+          if [ ! -d patch ]; then echo "patch already applied"; exit 0; fi
+          declare -A want=(
+          [p01]=481b44680e3b77998e93b7758582e1f20db3d7a2fa4fa7e87fbb0461efcfd978
+          [p02]=6ff4693481973edf382bf0fae20280d96dc9d8dd9e2b97a4fc23293135257d8b
+          [p03]=a77f990e869bfd2e494f45917654ae5ba425447b2db5e7bddc76253d8fc13655
+          [p04]=eecd008cfd3bc33202f41857131888cc2b50d622d8a35ea408522fa0648c2b27
+          [p05]=8f56d61fd2092a521a92145833a889ac2b9af82206abea6b37bc2b09fa731f79
+          [p06]=ee0525fbf9513f4aa3a9e5cf0a3ce9a80efe8114c51f8587ab6529d66492f340
+          [p07]=79759ce65f0e2207e7d832aa45946ee02450daaf64ba58ee3981773c3884aae4
+          [p08]=06e38aec070fd2d5ad0702b9eea56f9bc3d3137eb9dc7f372c036d2a775c13f6
+          [p09]=6cd397480aa235d524827b2bb202c0bf558690576550ad396c50738fb985320e
+          [p10]=2232210a6393d9fb2d5d8ed40952c43a6e53f76b486d6e8f7f9b203e1b132eab
+          [p11]=a31b1305e066e624632b5890b81cd02b3c350e5dbbfd4fe9425dc2b12486b9c0
+          [p12]=63e15ff44aa8773e9fa46e7c262d7cd2357d98ca36bca3633424e02e66e38107
+          )
+          rm -f /tmp/join.b64
+          ok=1
+          for n in p01 p02 p03 p04 p05 p06 p07 p08 p09 p10 p11 p12; do
+            if [ -f "patch/$n.b64" ]; then
+              tr -d ' \n\r' < "patch/$n.b64" > "/tmp/$n.clean"
+              got=$(sha256sum "/tmp/$n.clean" | cut -d' ' -f1)
+              if [ "$got" = "${want[$n]}" ]; then echo "$n OK"; else echo "::error::$n BAD $got"; ok=0; fi
+              cat "/tmp/$n.clean" >> /tmp/join.b64
+            else
+              echo "::error::$n MISSING"; ok=0
+            fi
+          done
+          [ "$ok" = 1 ] || { echo "chunks not ready"; exit 1; }
+          got=$(sha256sum /tmp/join.b64 | cut -d' ' -f1)
+          [ "$got" = "222aaaa0e997423cd85b47b576640f5aca6933a187ea06373181be44bbe7fc9a" ] || { echo "::error::whole BAD $got"; exit 1; }
+          base64 -d /tmp/join.b64 | bzip2 -dc > /tmp/release.patch
+          git apply --whitespace=nowarn /tmp/release.patch
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git rm -rq patch .github/workflows/apply-v120.yml
+          git add -A
+          git commit -q -m "Release 1.2.0: repeating jobs, one invoice for several jobs, week planner, client page, VAT, mileage, photos, app lock"
+          git push origin HEAD:release-1.2.0
