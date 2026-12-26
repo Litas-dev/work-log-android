@@ -1,0 +1,24 @@
+name: Phase 2c push
+on:
+  push:
+    branches: [staff-phase-2]
+permissions:
+  contents: write
+jobs:
+  push:
+    if: github.actor != 'github-actions[bot]'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Fetch archive
+        run: curl -fsSL https://work-log-download-bb4b47-preview.freebuff.site/phase2c.tar.gz -o /tmp/phase2c.tar.gz
+      - name: Extract and commit
+        run: |
+          tar -xzf /tmp/phase2c.tar.gz
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add -A
+          git commit -m 'Test: leave Team tab through the Settings tab (top-level tab has no Back arrow)'
+          git push origin HEAD:staff-phase-2
