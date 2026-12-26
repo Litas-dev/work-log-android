@@ -8,8 +8,10 @@ v1.2.1 (versionCode 10) adds the Russian language, a language dropdown during se
 
 - **99 JVM/Robolectric unit tests: pass** (`:app:testDebugUnitTest`), including 3 new `RepositoryWorkflowTest` invoice edit tests (single-job edit rebuilds line items, VAT, snapshots and job billing; VAT recalculation; combined invoice edit, sent-invoice block and validation), three-language resource parity (keys, placeholders, Lithuanian diacritics, Cyrillic text) and Russian backup, CSV and PDF tests.
 - **2 Node.js server tests: pass** (`node --test server/test/server.test.mjs`).
-- **Instrumented tests compile clean** (`:app:compileDebugAndroidTestKotlin`, 11 tests). They run on an Android emulator in the tag-driven release workflow.
+- **11 instrumented tests: pass** on the Android 14 emulator in the tag-driven release workflow (rerun of the failed emulator job; the first run had one flaky `TeamScreenInstrumentedTest` failure on periodic team sync scheduling). The Russian PDF, email and backup checks and the onboarding dropdown UI journey passed.
 - **Not verified for v1.2.1:** a physical phone, the Russian layout on a small screen, the invoice edit flow on a real device, a real HTTPS team server, two phones in one team, real camera and gallery apps, the real fingerprint/PIN prompt and release-build team sync.
+
+Verified v1.2.1 release asset: `work-log-1.2.1.apk`, 11,894,329 bytes, SHA-256 `f0c185e630e5319e9cb41cc4e105062f270937c91d3d344e47e03ffa2a71abf0` (matches the `.sha256` asset), package `com.worklog.app`, versionCode `10`, versionName `1.2.1`, signing certificate SHA-256 `9f0c5cc56fbbf21bc1d3e32cb54bff88ff9d998dc7c1e6ff5f3040470682dabb`. Built and published as a pre-release by the tag-driven workflow ([run 51960813125](https://github.com/Litas-dev/work-log-android/actions/runs/51960813125), attempt 2) on 2026-12-26. The unit job (99 unit tests plus the 2 Node server tests) passed in the first attempt; the emulator job passed on rerun, then the release job built and signed the APK. The downloaded APK was checked with `aapt` and `apksigner`.
 
 ### v1.2.0 source checks
 
