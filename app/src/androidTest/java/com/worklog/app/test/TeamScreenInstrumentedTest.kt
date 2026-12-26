@@ -93,6 +93,10 @@ class TeamScreenInstrumentedTest {
         InstrumentationRegistry.getInstrumentation().runOnMainSync {
             AppCompatDelegate.setApplicationLocales(LocaleListCompat.forLanguageTags("en"))
         }
+        // The worker app asks for notifications when it opens. Without this the system dialog
+        // covers the app and the test cannot see the worker screens.
+        InstrumentationRegistry.getInstrumentation().uiAutomation
+            .executeShellCommand("pm grant ${context.packageName} android.permission.POST_NOTIFICATIONS").close()
         TeamSyncScheduler.apply(context, false)
         WorkManager.getInstance(context).cancelUniqueWork("team_sync_test").result.get()
             scenario = ActivityScenario.launch(MainActivity::class.java)
@@ -357,6 +361,8 @@ class TeamScreenInstrumentedTest {
         }
         fillField(text(R.string.jobs_description), "Office clean")
         clickButton("Ben")
+        // The time and money fields appear when the worker is on the job.
+        waitForText(text(R.string.team_job_start_time))
         fillField(text(R.string.team_job_start_time), "09:00")
         fillField(text(R.string.team_job_end_time), "11:00")
         fillField(text(R.string.jobs_hours), "2")
