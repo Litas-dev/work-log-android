@@ -1,4 +1,5 @@
 name: Android tests
+# Jobs: unit tests, Firestore rules tests (emulator), instrumented tests.
 
 on:
   push:
@@ -89,6 +90,34 @@ jobs:
             app/build/test-results/testDebugUnitTest
             app/build/reports/tests/testDebugUnitTest
           if-no-files-found: ignore
+
+  rules:
+    name: Firestore rules tests (emulator)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+
+      - name: Set up JDK 17 for the Firestore emulator
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Install rules test dependencies
+        run: npm --prefix firebase/rules-test ci --no-audit --no-fund
+
+      - name: Run Firestore rules tests
+        run: |
+          cd firebase
+          npx --yes firebase-tools@14 emulators:exec --only firestore --project demo-worklog "node --test rules-test/rules.test.mjs"
 
   instrumented:
     name: Instrumented tests on Android 14 emulator

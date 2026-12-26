@@ -313,24 +313,24 @@ private fun TeamHomeContent(
                     style = MaterialTheme.typography.bodyMedium,
                     color = extra.secondaryText,
                 )
-                Spacer(Modifier.height(12.dp))
-                Text(stringResource(R.string.team_invite_title), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
-                Spacer(Modifier.height(2.dp))
-                Text(stringResource(R.string.team_invite_desc), style = MaterialTheme.typography.bodySmall, color = extra.secondaryText)
-                Spacer(Modifier.height(8.dp))
-                Text(session.inviteCode, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
-                Spacer(Modifier.height(8.dp))
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-                    SecondaryButton(
-                        text = stringResource(R.string.team_copy_code),
-                        onClick = {
-                            val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-                            clipboard.setPrimaryClip(ClipData.newPlainText("invite", session.inviteCode))
-                            scope.launch { snackbar.showSnackbar(context.getString(R.string.team_code_copied)) }
-                        },
-                        modifier = Modifier.weight(1f),
-                    )
-                    if (session.isOwner) {
+                if (session.isOwner) {
+                    Spacer(Modifier.height(12.dp))
+                    Text(stringResource(R.string.team_invite_title), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                    Spacer(Modifier.height(2.dp))
+                    Text(stringResource(R.string.team_invite_desc), style = MaterialTheme.typography.bodySmall, color = extra.secondaryText)
+                    Spacer(Modifier.height(8.dp))
+                    Text(session.inviteCode, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
+                    Spacer(Modifier.height(8.dp))
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                        SecondaryButton(
+                            text = stringResource(R.string.team_copy_code),
+                            onClick = {
+                                val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                                clipboard.setPrimaryClip(ClipData.newPlainText("invite", session.inviteCode))
+                                scope.launch { snackbar.showSnackbar(context.getString(R.string.team_code_copied)) }
+                            },
+                            modifier = Modifier.weight(1f),
+                        )
                         SecondaryButton(
                             text = stringResource(R.string.team_rotate_code),
                             onClick = { confirmRotate = true },
@@ -406,21 +406,25 @@ private fun TeamHomeContent(
             item {
                 SectionCard {
                     Text(stringResource(R.string.team_jobs_empty), style = MaterialTheme.typography.bodyMedium, color = extra.secondaryText)
-                    Spacer(Modifier.height(10.dp))
+                    if (session.isOwner) {
+                        Spacer(Modifier.height(10.dp))
+                        PrimaryButton(
+                            text = stringResource(R.string.team_add_job),
+                            onClick = { jobForm = TeamJobFormState() },
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                    }
+                }
+            }
+        } else {
+            if (session.isOwner) {
+                item {
                     PrimaryButton(
                         text = stringResource(R.string.team_add_job),
                         onClick = { jobForm = TeamJobFormState() },
                         modifier = Modifier.fillMaxWidth(),
                     )
                 }
-            }
-        } else {
-            item {
-                PrimaryButton(
-                    text = stringResource(R.string.team_add_job),
-                    onClick = { jobForm = TeamJobFormState() },
-                    modifier = Modifier.fillMaxWidth(),
-                )
             }
             items(jobs, key = { it.job.id }) { item ->
                 val job = item.job
@@ -507,7 +511,7 @@ private fun TeamHomeContent(
                             onClick = { entryForm = TeamEntryFormState(jobId = job.id) },
                             modifier = Modifier.weight(1f),
                         )
-                        if (canEdit(job.createdBy)) {
+                        if (session.isOwner) {
                             SecondaryButton(
                                 text = stringResource(R.string.team_edit_job),
                                 onClick = {
@@ -523,7 +527,7 @@ private fun TeamHomeContent(
                             )
                         }
                     }
-                    if (canEdit(job.createdBy)) {
+                    if (session.isOwner) {
                         Spacer(Modifier.height(6.dp))
                         DangerButton(
                             text = stringResource(R.string.team_delete_job),

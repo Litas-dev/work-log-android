@@ -15,12 +15,13 @@ object InMemoryTeamStore {
     val lock = Any()
     val teams = linkedMapOf<String, Team>()
     val invites = mutableMapOf<String, String>()
+    /** Owner-only invite code per team (mirrors teams/{teamId}/private/invite). */
+    val privateInvites = mutableMapOf<String, String>()
 
     class Team(
         val id: String,
         val name: String,
         val ownerUid: String,
-        var inviteCode: String,
         val createdAt: Long,
     ) {
         var seq: Long = 0
@@ -38,6 +39,7 @@ object InMemoryTeamStore {
             networkDown = false
             teams.clear()
             invites.clear()
+            privateInvites.clear()
         }
     }
 }
@@ -57,10 +59,11 @@ class InMemoryTeamBackend(session: TeamSession? = null) : TeamBackend {
         val id = UUID.randomUUID().toString()
         val code = newInviteCode()
         val now = System.currentTimeMillis()
-        val team = InMemoryTeamStore.Team(id, name, userId, code, now)
+        val team = InMemoryTeamStore.Team(id, name, userId, now)
         team.members[userId] = InMemoryTeamStore.Member(userId, ownerName, "owner", now)
         InMemoryTeamStore.teams[id] = team
         InMemoryTeamStore.invites[code] = id
+        InMemoryTeamStore.privateInvites[id] = code
         AuthResponse(
             token = refreshToken!!,
             session = TeamInfoDto(
@@ -81,7 +84,6 @@ class InMemoryTeamBackend(session: TeamSession? = null) : TeamBackend {
         val code = inviteCode.trim().uppercase()
         val joinedTeamId = InMemoryTeamStore.invites[code] ?: throw TeamException(TeamError.INVITE_INVALID)
         val team = InMemoryTeamStore.teams[joinedTeamId] ?: throw TeamException(TeamError.INVITE_INVALID)
-        if (team.inviteCode != code) throw TeamException(TeamError.INVITE_INVALID)
         val existing = team.members[userId]
         val memberName = if (existing != null) {
             existing.name.ifBlank { name }
@@ -99,7 +101,7 @@ class InMemoryTeamBackend(session: TeamSession? = null) : TeamBackend {
                 memberId = userId,
                 memberName = memberName,
                 role = role,
-                inviteCode = team.inviteCode,
+                inviteCode = "",
             ),
             members = membersOf(team),
             seq = team.seq,
@@ -116,7 +118,7 @@ class InMemoryTeamBackend(session: TeamSession? = null) : TeamBackend {
                 memberId = userId,
                 memberName = me.name,
                 role = me.role,
-                inviteCode = team.inviteCode,
+                inviteCode = if (team.ownerUid == userId) InMemoryTeamStore.privateInvites[team.id].orEmpty() else "",
             ),
             members = membersOf(team),
             seq = team.seq,
@@ -126,12 +128,12 @@ class InMemoryTeamBackend(session: TeamSession? = null) : TeamBackend {
     override fun rotateInvite(): String = guarded {
         val (team, userId) = requireMembership()
         if (team.ownerUid != userId) throw TeamException(TeamError.FORBIDDEN)
-        val oldCode = team.inviteCode
+        val oldCode = InMemoryTeamStore.privateInvites[team.id]
         var newCode = newInviteCode()
         while (InMemoryTeamStore.invites.containsKey(newCode)) newCode = newInviteCode()
-        InMemoryTeamStore.invites.remove(oldCode)
-        team.inviteCode = newCode
+        if (oldCode != null) InMemoryTeamStore.invites.remove(oldCode)
         InMemoryTeamStore.invites[newCode] = team.id
+        InMemoryTeamStore.privateInvites[team.id] = newCode
         newCode
     }
 
@@ -159,12 +161,11 @@ class InMemoryTeamBackend(session: TeamSession? = null) : TeamBackend {
         val finalJobs = linkedMapOf<String, TeamJobDto>()
         val finalEntries = linkedMapOf<String, TeamEntryDto>()
 
+        // Only the owner creates and edits team jobs (same as the Firestore rules).
+        if (jobs.isNotEmpty() && me.role != "owner") throw TeamException(TeamError.FORBIDDEN)
         for (input in jobs) {
             validateJob(input)
             val existing = team.jobs[input.id]
-            if (existing != null && me.role != "owner" && existing.createdBy != userId) {
-                throw TeamException(TeamError.FORBIDDEN)
-            }
             if (existing != null && existing.updatedAt >= input.updatedAt) {
                 finalJobs[input.id] = existing
                 continue

@@ -1,5 +1,17 @@
 # Testing and release status
 
+## Unreleased: staff app, Phase 1 (team roles and security)
+
+No database schema change (Room schema v4). No release. Rules are **not** published to the production project.
+
+### Phase 1 checks
+
+- **Firestore rules tests: 13 pass** on the local Firestore emulator (`firebase/rules-test/rules.test.mjs`, via `firebase-tools emulators:exec`). They cover: team creation without the invite code in the team document; join by code with the member document and `memberCount + 1` in one commit (a member document alone, or the count alone, is rejected); an existing member cannot raise the count; 50-member limit; wrong code; outsider and signed-out access; `memberCount` decrease by outsider, by a member without leaving, by a member leaving, and by the owner removing a member (a member delete without the count drop is rejected); owner cannot leave; member document updates by the owner only (`jobsRev`); invite code rotation (only the owner; the old code stops working; the private copy must point to an existing code for the team); removed member has no team access; jobs by the owner only; entries by author or owner; migration of a 1.3.0 team document with the same write the app makes. A CI job (`Firestore rules tests (emulator)`) runs them in GitHub Actions.
+- **JVM/Robolectric unit tests: pass** (`:app:testDebugUnitTest`), including the new Phase 1 team tests (owner-only jobs, invite code only for the owner, rotation stops the old code, removed member loses access) against the in-memory backend, which follows the same rules.
+- **Live Firestore test: pass** (`FIREBASE_LIVE_TEST=1`, run on 2026-12-26) with the new create/join/getTeam/rotate/remove protocol.** This ran under the Firebase Console test rules that were active, not under `firebase/firestore.rules`. Test teams were removed afterwards.
+- **Instrumented tests compile clean** (`:app:compileDebugAndroidTestKotlin`); they use the in-memory backend and were not run on an emulator for Phase 1 locally (the GitHub workflow runs them on pull requests).
+- **Not verified for Phase 1:** `firebase/firestore.rules` is not published to the real project and was not tested against real Firestore (only the emulator); no physical phone; the Team screen changes (owner-only invite card and job buttons) were not viewed on a device; release build not tested.
+
 ## v1.3.0: team sharing on Firebase (pre-release)
 
 v1.3.0 (versionCode 12) replaces the Node team server with Firebase (Cloud Firestore + anonymous Firebase Authentication). No database schema or backup change (Room schema v4, backup format v2).

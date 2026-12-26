@@ -1,19 +1,22 @@
 rules_version = '2';
 
-// Security rules for Work Log team sharing.
+// Security rules for Work Log team sharing (Phase 1: roles).
 //
 // Data layout:
-//   teams/{teamId}                       name, ownerUid, inviteCode, seq, memberCount, createdAt
-//   teams/{teamId}/members/{uid}         name, role, joinedAt, uid (+ inviteCode for members who joined)
-//   teams/{teamId}/jobs/{jobId}          shared job + serverSeq
-//   teams/{teamId}/entries/{entryId}     shared work entry + serverSeq
-//   inviteCodes/{code}                   teamId, ownerUid
+//   teams/{teamId}                        name, ownerUid, seq, memberCount, createdAt
+//   teams/{teamId}/private/invite         code (owner only)
+//   teams/{teamId}/members/{uid}          name, role, joinedAt, uid, jobsRev (+ inviteCode for members)
+//   teams/{teamId}/jobs/{jobId}           shared job + serverSeq (written by the owner only)
+//   teams/{teamId}/entries/{entryId}      shared work entry + serverSeq
+//   inviteCodes/{code}                    teamId, ownerUid
 //
 // Publish these rules in Firebase Console -> Firestore Database -> Rules
 // (or with `firebase deploy --only firestore:rules` from this folder).
 //
-// The app talks to Firestore with anonymous Firebase Authentication. The member document ID
-// is the Firebase user ID, so membership is one document lookup.
+// Rules for teams created by app version 1.3.0: those team documents still contain
+// inviteCode. The owner removes it on the first team read (migration in the app); rule
+// "1b" below allows that one field to be deleted by the owner. A join does not read the
+// team document, so the old code does not help a removed member.
 
 service cloud.firestore {
   match /databases/{database}/documents {
@@ -30,6 +33,14 @@ service cloud.firestore {
       return /databases/$(database)/documents/teams/$(teamId)/members/$(uid);
     }
 
+    function inviteDoc(code) {
+      return /databases/$(database)/documents/inviteCodes/$(code);
+    }
+
+    function teamExists(teamId) {
+      return exists(teamDoc(teamId));
+    }
+
     function teamData(teamId) {
       return get(teamDoc(teamId)).data;
     }
@@ -39,7 +50,18 @@ service cloud.firestore {
     }
 
     function isOwner(teamId) {
-      return signedIn() && exists(teamDoc(teamId)) && teamData(teamId).ownerUid == request.auth.uid;
+      return signedIn() && teamExists(teamId) && teamData(teamId).ownerUid == request.auth.uid;
+    }
+
+    // True when the new member document of auth.uid in the same commit carries a code
+    // that resolves to this team.
+    function joinedWithCurrentCode(teamId) {
+      return existsAfter(memberDoc(teamId, request.auth.uid))
+        && getAfter(memberDoc(teamId, request.auth.uid)).data.role == 'member'
+        && getAfter(memberDoc(teamId, request.auth.uid)).data.get('inviteCode', '') is string
+        && getAfter(memberDoc(teamId, request.auth.uid)).data.get('inviteCode', '') != ''
+        && exists(inviteDoc(getAfter(memberDoc(teamId, request.auth.uid)).data.inviteCode))
+        && get(inviteDoc(getAfter(memberDoc(teamId, request.auth.uid)).data.inviteCode)).data.teamId == teamId;
     }
 
     function validJob(d) {
@@ -84,48 +106,68 @@ service cloud.firestore {
     // ------------------------------------------------------------------
 
     match /teams/{teamId} {
-      // Any signed-in user who has the team ID (it is in the invite flow) can read the team.
-      // The team list cannot be read.
-      allow get: if signedIn();
+      // Only members and the owner can read the team. Joining does not read it.
+      allow get: if isMember(teamId) || isOwner(teamId);
       allow list: if false;
 
       allow create: if signedIn()
-        && request.resource.data.keys().hasAll(['name', 'ownerUid', 'inviteCode', 'seq', 'memberCount', 'createdAt'])
-        && request.resource.data.keys().hasOnly(['name', 'ownerUid', 'inviteCode', 'seq', 'memberCount', 'createdAt'])
+        && request.resource.data.keys().hasAll(['name', 'ownerUid', 'seq', 'memberCount', 'createdAt'])
+        && request.resource.data.keys().hasOnly(['name', 'ownerUid', 'seq', 'memberCount', 'createdAt'])
         && request.resource.data.ownerUid == request.auth.uid
         && request.resource.data.name is string && request.resource.data.name.size() > 0 && request.resource.data.name.size() <= 80
-        && request.resource.data.inviteCode is string && request.resource.data.inviteCode.size() == 8
         && request.resource.data.seq == 0
         && request.resource.data.memberCount == 1
         && request.resource.data.createdAt is int;
 
       allow update: if signedIn()
-        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['seq', 'inviteCode', 'memberCount'])
         && (
-          // 1. Sync moves the sequence forward.
+          // 1. Sync moves the sequence forward (members only).
           (isMember(teamId)
             && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['seq'])
             && request.resource.data.seq is int
             && request.resource.data.seq > resource.data.seq)
-          // 2. Owner makes a new invite code.
+          // 1b. Migration of a 1.3.0 team: the owner removes the legacy inviteCode field.
           || (isOwner(teamId)
             && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['inviteCode'])
-            && request.resource.data.inviteCode is string
-            && request.resource.data.inviteCode.size() == 8)
-          // 3. A new member joins: memberCount + 1 and the new member used the current code.
+            && 'inviteCode' in resource.data
+            && !('inviteCode' in request.resource.data))
+          // 2. A new member joins: memberCount + 1 together with a valid invite code.
+          //    The joiner must not have a member document before the commit (an existing
+          //    member has an inviteCode field and must not raise the count).
           || (request.resource.data.diff(resource.data).affectedKeys().hasOnly(['memberCount'])
             && request.resource.data.memberCount is int
             && request.resource.data.memberCount == resource.data.memberCount + 1
             && resource.data.memberCount < 50
-            && existsAfter(memberDoc(teamId, request.auth.uid))
-            && getAfter(memberDoc(teamId, request.auth.uid)).data.inviteCode == resource.data.inviteCode)
-          // 4. A member leaves (own member document is gone after the commit) or the owner removes a member.
+            && !exists(memberDoc(teamId, request.auth.uid))
+            && joinedWithCurrentCode(teamId))
+          // 3. The count drops by one: a member leaves (their own member document is gone
+          //    after the commit), or the owner removes a member. The owner is trusted for
+          //    their own team: rules cannot see which member document was deleted in the
+          //    same commit, so an owner-only decrement is allowed.
           || (request.resource.data.diff(resource.data).affectedKeys().hasOnly(['memberCount'])
             && request.resource.data.memberCount is int
+            && request.resource.data.memberCount >= 1
             && request.resource.data.memberCount == resource.data.memberCount - 1
-            && (isOwner(teamId) || !existsAfter(memberDoc(teamId, request.auth.uid))))
+            && (isOwner(teamId)
+              || (exists(memberDoc(teamId, request.auth.uid))
+                && teamData(teamId).ownerUid != request.auth.uid
+                && !existsAfter(memberDoc(teamId, request.auth.uid)))))
         );
 
+      allow delete: if false;
+    }
+
+    // Owner-only data of a team (the current invite code).
+    match /teams/{teamId}/private/{docId} {
+      allow get: if isOwner(teamId) && docId == 'invite';
+      allow list: if false;
+      // The owner-only copy must always point to a code that exists for this team.
+      allow create, update: if isOwner(teamId) && docId == 'invite'
+        && request.resource.data.keys().hasOnly(['code'])
+        && request.resource.data.code is string
+        && request.resource.data.code.size() == 8
+        && existsAfter(inviteDoc(request.resource.data.code))
+        && getAfter(inviteDoc(request.resource.data.code)).data.teamId == teamId;
       allow delete: if false;
     }
 
@@ -134,40 +176,49 @@ service cloud.firestore {
     // ------------------------------------------------------------------
 
     match /teams/{teamId}/members/{uid} {
-      allow get: if signedIn() && (uid == request.auth.uid || isMember(teamId));
-      allow list: if isMember(teamId);
+      allow get: if signedIn() && (uid == request.auth.uid || isMember(teamId) || isOwner(teamId));
+      allow list: if isMember(teamId) || isOwner(teamId);
 
       allow create: if signedIn() && uid == request.auth.uid
         && request.resource.data.uid == uid
         && request.resource.data.name is string
         && request.resource.data.name.size() > 0 && request.resource.data.name.size() <= 80
         && request.resource.data.joinedAt is int
+        && request.resource.data.jobsRev == 0
         && (
           // Owner membership, created right after the team document.
           (request.resource.data.role == 'owner'
-            && request.resource.data.keys().hasOnly(['name', 'role', 'joinedAt', 'uid'])
-            && exists(teamDoc(teamId))
+            && request.resource.data.keys().hasOnly(['name', 'role', 'joinedAt', 'uid', 'jobsRev'])
+            && teamExists(teamId)
             && teamData(teamId).ownerUid == uid
             && teamData(teamId).seq == 0)
-          // A member joins with the current invite code.
+          // A member joins with a code that resolves to this team, and the team count goes
+          // up by one in the same commit.
           || (request.resource.data.role == 'member'
-            && request.resource.data.keys().hasOnly(['name', 'role', 'joinedAt', 'uid', 'inviteCode'])
+            && request.resource.data.keys().hasOnly(['name', 'role', 'joinedAt', 'uid', 'inviteCode', 'jobsRev'])
             && request.resource.data.inviteCode is string
-            && exists(teamDoc(teamId))
-            && request.resource.data.inviteCode == teamData(teamId).inviteCode
-            && teamData(teamId).memberCount < 50)
+            && exists(inviteDoc(request.resource.data.inviteCode))
+            && get(inviteDoc(request.resource.data.inviteCode)).data.teamId == teamId
+            && teamData(teamId).memberCount < 50
+            && getAfter(teamDoc(teamId)).data.memberCount == teamData(teamId).memberCount + 1)
         );
 
-      allow update: if false;
+      // Only the owner changes a member document, and only the job revision counter.
+      allow update: if isOwner(teamId)
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['jobsRev'])
+        && request.resource.data.jobsRev is int
+        && request.resource.data.jobsRev == resource.data.get('jobsRev', 0) + 1;
 
-      // A member removes themselves, or the owner removes another member.
-      allow delete: if signedIn() && exists(teamDoc(teamId))
+      // A member removes themselves, or the owner removes another member. The team count
+      // must drop by one in the same commit.
+      allow delete: if signedIn()
+        && getAfter(teamDoc(teamId)).data.memberCount == teamData(teamId).memberCount - 1
         && ((uid == request.auth.uid && teamData(teamId).ownerUid != uid)
           || (teamData(teamId).ownerUid == request.auth.uid && uid != request.auth.uid));
     }
 
     // ------------------------------------------------------------------
-    // Invite codes
+    // Invite codes (the code is the key to join; it is not listable)
     // ------------------------------------------------------------------
 
     match /inviteCodes/{code} {
@@ -176,11 +227,12 @@ service cloud.firestore {
       allow list: if false;
 
       allow create: if signedIn()
+        && code.size() == 8
         && request.resource.data.keys().hasOnly(['teamId', 'ownerUid'])
         && request.resource.data.keys().hasAll(['teamId', 'ownerUid'])
         && request.resource.data.ownerUid == request.auth.uid
         && request.resource.data.teamId is string
-        && exists(teamDoc(request.resource.data.teamId))
+        && teamExists(request.resource.data.teamId)
         && teamData(request.resource.data.teamId).ownerUid == request.auth.uid;
 
       allow update: if false;
@@ -189,23 +241,22 @@ service cloud.firestore {
     }
 
     // ------------------------------------------------------------------
-    // Shared jobs
+    // Shared jobs (the owner creates, assigns and edits them)
     // ------------------------------------------------------------------
 
     match /teams/{teamId}/jobs/{jobId} {
-      allow read: if isMember(teamId);
+      allow read: if isMember(teamId) || isOwner(teamId);
 
-      allow create: if isMember(teamId)
+      allow create: if isOwner(teamId)
         && request.resource.data.id == jobId
         && request.resource.data.createdBy == request.auth.uid
         && validJob(request.resource.data);
 
-      allow update: if isMember(teamId)
+      allow update: if isOwner(teamId)
         && validJob(request.resource.data)
         && request.resource.data.id == resource.data.id
         && request.resource.data.createdBy == resource.data.createdBy
         && request.resource.data.createdByName == resource.data.createdByName
-        && (resource.data.createdBy == request.auth.uid || isOwner(teamId))
         && request.resource.data.updatedAt > resource.data.updatedAt
         && request.resource.data.serverSeq > resource.data.serverSeq;
 
@@ -217,7 +268,7 @@ service cloud.firestore {
     // ------------------------------------------------------------------
 
     match /teams/{teamId}/entries/{entryId} {
-      allow read: if isMember(teamId);
+      allow read: if isMember(teamId) || isOwner(teamId);
 
       allow create: if isMember(teamId)
         && request.resource.data.id == entryId

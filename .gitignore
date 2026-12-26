@@ -25,5 +25,8 @@ release/
 *.log
 .DS_Store
 
-# Team server local data
-server/data/
+# Firebase emulator and rules test output
+firebase/rules-test/node_modules/
+firebase/*-debug.log
+firebase/.firebase/
+firebase/rules-test/*-debug.log
