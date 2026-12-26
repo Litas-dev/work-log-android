@@ -240,6 +240,8 @@ class TeamScreenInstrumentedTest {
         val benAuth = InMemoryTeamBackend().joinTeam(owner.inviteCode, "Ben")
         val benSession = benAuth.session.toSession(BuildConfig.FIREBASE_PROJECT_ID, benAuth.token)
         val benApi = InMemoryTeamBackend(benSession)
+        // Only the owner creates jobs; the owner phone's own backend is used for the background job.
+        val ownerApi = InMemoryTeamBackend(owner)
         waitForServerState {
             val snapshot = benApi.sync(0, emptyList(), emptyList())
             snapshot.jobs.any { it.title == "Office clean" } &&
@@ -252,7 +254,7 @@ class TeamScreenInstrumentedTest {
         waitForText(text(R.string.team_title))
 
         val backgroundJobId = "bg-job-${System.nanoTime()}"
-        benApi.sync(
+        ownerApi.sync(
             since = 0,
             jobs = listOf(
                 TeamJobDto(

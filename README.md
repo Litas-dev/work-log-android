@@ -146,16 +146,26 @@ The team feature uses Firebase project `kostas-coding-ai`: anonymous Firebase Au
 Firestore layout:
 
 ```
-teams/{teamId}                      name, ownerUid, inviteCode, seq, memberCount, createdAt
-teams/{teamId}/members/{uid}        name, role, joinedAt, uid, inviteCode (for members)
-teams/{teamId}/jobs/{jobId}         shared job + serverSeq
-teams/{teamId}/entries/{entryId}    shared work entry + serverSeq
-inviteCodes/{code}                  teamId, ownerUid
+teams/{teamId}                        name, ownerUid, seq, memberCount, createdAt
+teams/{teamId}/private/invite         code (owner read only)
+teams/{teamId}/members/{uid}          name, role, joinedAt, uid, jobsRev (+ inviteCode for members)
+teams/{teamId}/jobs/{jobId}           shared job + serverSeq
+teams/{teamId}/entries/{entryId}      shared work entry + serverSeq
+inviteCodes/{code}                    teamId, ownerUid
 ```
 
 The security rules are in [firebase/firestore.rules](firebase/firestore.rules) with [firebase/firebase.json](firebase/firebase.json). Paste the rules in Firebase Console → Firestore Database → Rules, or run `firebase deploy --only firestore:rules` from the `firebase` folder. The app needs these rules: the default test rules allow only short-lived access and do not enforce membership.
 
-What is shared: team jobs (title, description, address, date, currency) and work entries (member, date, hours, expense, note). Private clients, payments, invoices, business details, settings and backups stay on the phone. Any team member can create a shared job; only the job author or the team owner can edit or delete it. Only the entry author or the team owner can edit or delete an entry. A colleague can see all shared jobs in the team. Newest edit time wins on the same record; separate entries are never merged. Sync batches are atomic commits with `updateTime` preconditions; a concurrent change makes the commit fail and the app retries with fresh data.
+Access rules (enforced in the rules, not only in the UI):
+
+- The invite code is stored only in the owner-only `teams/{teamId}/private/invite` document. Only the owner can read it. A joiner resolves `inviteCodes/{code}` without reading the team document, so a removed member cannot read the code again. Invite codes cannot be listed.
+- Team documents are readable by members and the owner only. Only the owner can create, edit or delete shared jobs. Work entries: a member writes only their own entries; the owner can edit every entry. Nobody deletes jobs or entries (a delete is a tombstone update).
+- A join adds the member document and increases `memberCount` in one atomic commit, with an invite code that resolves to this team. `memberCount` can decrease only when a member deletes their own member document in the same commit, or when the owner removes another member. The owner cannot leave their own team. Rules cannot see which member document the owner deleted in the same commit, so an owner-only decrement of their own team is allowed (documented limit).
+- Teams created by app version 1.3.0 still have an `inviteCode` field in the team document. The owner moves it to `private/invite` and removes the field on the first team refresh or invite rotation.
+
+The rules have automated tests in [firebase/rules-test](firebase/rules-test/rules.test.mjs) that run on the Firestore emulator (owner, worker, removed member, outsider). See TESTING.md.
+
+What is shared: team jobs (title, description, address, date, currency) and work entries (member, date, hours, expense, note). Private clients, payments, invoices, business details, settings and backups stay on the phone. The owner creates shared jobs; only the owner or the entry author can edit an entry, and the author of an entry never changes. Newest edit time wins on the same record; separate entries are never merged. Sync batches are atomic commits with `updateTime` preconditions; a concurrent change makes the commit fail and the app retries with fresh data.
 
 Limits of the Firebase design:
 

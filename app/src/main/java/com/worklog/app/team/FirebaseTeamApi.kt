@@ -12,8 +12,9 @@ import java.util.UUID
  * Team backend on Firebase: anonymous Firebase Authentication plus Cloud Firestore.
  *
  * Data layout (all access is checked by Firestore security rules):
- *   teams/{teamId}                       name, ownerUid, inviteCode, seq, memberCount, createdAt
- *   teams/{teamId}/members/{uid}         name, role, joinedAt, uid (+ inviteCode for new members)
+ *   teams/{teamId}                       name, ownerUid, seq, memberCount, createdAt
+ *   teams/{teamId}/private/invite        code (owner read only)
+ *   teams/{teamId}/members/{uid}         name, role, joinedAt, uid, jobsRev (+ inviteCode for new members)
  *   teams/{teamId}/jobs/{jobId}          job fields + serverSeq
  *   teams/{teamId}/entries/{entryId}     work entry fields + serverSeq
  *   inviteCodes/{code}                   teamId, ownerUid
@@ -58,18 +59,18 @@ class FirebaseTeamApi(
                     fields(
                         "name" to name,
                         "ownerUid" to userId,
-                        "inviteCode" to code,
                         "seq" to 0L,
                         "memberCount" to 1L,
                         "createdAt" to created,
                     ),
-                    listOf("name", "ownerUid", "inviteCode", "seq", "memberCount", "createdAt"),
+                    listOf("name", "ownerUid", "seq", "memberCount", "createdAt"),
                     mustNotExist = true,
                 ),
             ),
         )
         try {
-            // 2. Add the owner to the members and publish the invite code.
+            // 2. Add the owner to the members, publish the invite code and store the
+            //    owner-only copy of the code.
             commit(
                 listOf(
                     writeUpdate(
@@ -79,14 +80,21 @@ class FirebaseTeamApi(
                             "role" to "owner",
                             "joinedAt" to created,
                             "uid" to userId,
+                            "jobsRev" to 0L,
                         ),
-                        listOf("name", "role", "joinedAt", "uid"),
+                        listOf("name", "role", "joinedAt", "uid", "jobsRev"),
                         mustNotExist = true,
                     ),
                     writeUpdate(
                         "inviteCodes/$code",
                         fields("teamId" to newTeamId, "ownerUid" to userId),
                         listOf("teamId", "ownerUid"),
+                        mustNotExist = true,
+                    ),
+                    writeUpdate(
+                        "teams/$newTeamId/private/invite",
+                        fields("code" to code),
+                        listOf("code"),
                         mustNotExist = true,
                     ),
                 ),
@@ -120,18 +128,15 @@ class FirebaseTeamApi(
 
         repeat(MAX_CONFLICT_RETRIES) { attempt ->
             try {
-                val team = getDoc("teams/$joinedTeamId", allowMissing = true)
-                    ?: throw TeamException(TeamError.INVITE_INVALID)
-                if (team.str("inviteCode") != code) throw TeamException(TeamError.INVITE_INVALID)
-
                 // Already a member (for example after a retry or reinstall with the same login).
                 val existingMember = getDocAllowForbidden("teams/$joinedTeamId/members/$userId")
                 val memberName = if (existingMember != null) {
                     existingMember.str("name").ifBlank { name }
                 } else {
-                    val count = team.long("memberCount")
-                    if (count >= MAX_TEAM_MEMBERS) throw TeamException(TeamError.TEAM_FULL)
                     val now = System.currentTimeMillis()
+                    // The joiner cannot read the team document before joining. The rules
+                    // check the invite code and the member limit, and count the new member
+                    // with an atomic increment.
                     commit(
                         listOf(
                             writeUpdate(
@@ -142,16 +147,12 @@ class FirebaseTeamApi(
                                     "joinedAt" to now,
                                     "uid" to userId,
                                     "inviteCode" to code,
+                                    "jobsRev" to 0L,
                                 ),
-                                listOf("name", "role", "joinedAt", "uid", "inviteCode"),
+                                listOf("name", "role", "joinedAt", "uid", "inviteCode", "jobsRev"),
                                 mustNotExist = true,
                             ),
-                            writeUpdate(
-                                "teams/$joinedTeamId",
-                                fields("memberCount" to (count + 1)),
-                                listOf("memberCount"),
-                                updateTime = team.updateTime,
-                            ),
+                            writeIncrement("teams/$joinedTeamId", "memberCount", 1L),
                         ),
                     )
                     name
@@ -168,7 +169,8 @@ class FirebaseTeamApi(
                         memberId = userId,
                         memberName = memberName,
                         role = role,
-                        inviteCode = freshTeam.str("inviteCode"),
+                        // The invite code is for the owner only.
+                        inviteCode = "",
                     ),
                     members = members,
                     seq = freshTeam.long("seq"),
@@ -187,18 +189,58 @@ class FirebaseTeamApi(
             ?: throw TeamException(TeamError.UNAUTHORIZED)
         val team = getDoc("teams/$sessionTeamId", allowMissing = true)
             ?: throw TeamException(TeamError.UNAUTHORIZED)
+        val role = member.str("role")
+        val owner = team.str("ownerUid") == userId || role == "owner"
         return TeamInfoResponse(
             session = TeamInfoDto(
                 teamId = sessionTeamId,
                 teamName = team.str("name"),
                 memberId = userId,
                 memberName = member.str("name"),
-                role = member.str("role"),
-                inviteCode = team.str("inviteCode"),
+                role = role,
+                // Members never read the invite code.
+                inviteCode = if (owner) ownerInviteCode(sessionTeamId, team) else "",
             ),
             members = listMembers(sessionTeamId),
             seq = team.long("seq"),
         )
+    }
+
+    /** Reads the owner-only invite code. Migrates a 1.3.0 team that still has it in the team document. */
+    private fun ownerInviteCode(sessionTeamId: String, team: FirestoreDoc): String {
+        val secret = getDoc("teams/$sessionTeamId/private/invite", allowMissing = true)
+        val stored = secret?.str("code").orEmpty()
+        if (stored.isNotBlank()) return stored
+        val legacy = team.str("inviteCode")
+        if (legacy.isBlank()) return ""
+        // Teams created by app version 1.3.0 store the code in the team document, where every
+        // member could read it. Move it to the owner-only document and remove the field.
+        runCatching {
+            val kept = listOf(
+                "name" to team.str("name"),
+                "ownerUid" to team.str("ownerUid"),
+                "seq" to team.long("seq"),
+                "memberCount" to team.long("memberCount"),
+                "createdAt" to team.long("createdAt"),
+            )
+            commit(
+                listOf(
+                    writeUpdate(
+                        "teams/$sessionTeamId/private/invite",
+                        fields("code" to legacy),
+                        listOf("code"),
+                        mustNotExist = true,
+                    ),
+                    writeUpdate(
+                        "teams/$sessionTeamId",
+                        fields(*kept.toTypedArray()),
+                        kept.map { it.first },
+                        updateTime = team.updateTime,
+                    ),
+                ),
+            )
+        }
+        return legacy
     }
 
     override fun rotateInvite(): String {
@@ -207,10 +249,11 @@ class FirebaseTeamApi(
         val team = getDoc("teams/$sessionTeamId", allowMissing = true)
             ?: throw TeamException(TeamError.UNAUTHORIZED)
         if (team.str("ownerUid") != userId) throw TeamException(TeamError.FORBIDDEN)
-        val oldCode = team.str("inviteCode")
+        val secret = getDoc("teams/$sessionTeamId/private/invite", allowMissing = true)
+        val oldCode = secret?.str("code")?.takeIf { it.isNotBlank() } ?: ownerInviteCode(sessionTeamId, team)
         val newCode = newInviteCode()
-        // Create the new code first, then switch the team, then remove the old code, so a
-        // failure never leaves the team with a code that does not resolve.
+        // Create the new code first, then switch the owner-only copy, then remove the old
+        // code, so a failure never leaves the team with a code that does not resolve.
         commit(
             listOf(
                 writeUpdate(
@@ -221,13 +264,15 @@ class FirebaseTeamApi(
                 ),
             ),
         )
+        val latestSecret = getDoc("teams/$sessionTeamId/private/invite", allowMissing = true)
         commit(
             listOf(
                 writeUpdate(
-                    "teams/$sessionTeamId",
-                    fields("inviteCode" to newCode),
-                    listOf("inviteCode"),
-                    updateTime = team.updateTime,
+                    "teams/$sessionTeamId/private/invite",
+                    fields("code" to newCode),
+                    listOf("code"),
+                    mustNotExist = latestSecret == null,
+                    updateTime = latestSecret?.updateTime,
                 ),
             ),
         )
@@ -339,6 +384,8 @@ class FirebaseTeamApi(
         // Jobs first, so a new entry can point to a job in the same sync.
         for (input in jobs) {
             validateJob(input)
+            // Only the owner creates and edits team jobs (enforced here and in the rules).
+            if (myRole != "owner") throw TeamException(TeamError.FORBIDDEN)
             val path = "teams/$sessionTeamId/jobs/${input.id}"
             val existingState = readJob(input.id)
             val existing = existingState.doc
@@ -866,6 +913,22 @@ class FirebaseTeamApi(
         val write = JSONObject().put("delete", "$documentPrefix/$path")
         if (updateTime != null) write.put("currentDocument", JSONObject().put("updateTime", updateTime))
         return write
+    }
+
+    private fun writeIncrement(path: String, field: String, amount: Long): JSONObject {
+        return JSONObject().put(
+            "transform",
+            JSONObject()
+                .put("document", "$documentPrefix/$path")
+                .put(
+                    "fieldTransforms",
+                    JSONArray().put(
+                        JSONObject()
+                            .put("fieldPath", field)
+                            .put("increment", JSONObject().put("integerValue", amount.toString())),
+                    ),
+                ),
+        )
     }
 
     private class FirestoreDoc(val json: JSONObject) {

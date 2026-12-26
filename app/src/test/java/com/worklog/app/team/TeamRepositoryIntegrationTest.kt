@@ -197,12 +197,8 @@ class TeamRepositoryIntegrationTest {
     @Test
     fun editMadeDuringSyncIsNotOverwrittenByAColleaguesChange() = runBlocking {
         val owner = repoA.createTeam("Busy Team", "Anna")
-        val member = repoB.joinTeam(owner.inviteCode, "Ben")
-        val jobId = repoB.saveJob(null, "Original", "", "", day, "GBP")
-        repoB.sync()
+        val jobId = repoA.saveJob(null, "Original", "", "", day, "GBP")
         repoA.sync()
-        repoB.saveJob(jobId, "Changed by Ben", "", "", day, "GBP")
-        repoB.sync()
 
         // The backend is created after sync() has read the unsent rows, so this edit lands in the middle of the sync.
         var editDuringSync = true
@@ -215,12 +211,102 @@ class TeamRepositoryIntegrationTest {
         }
         repoA.sync()
         val kept = databaseA.workLogDao().getTeamJob(jobId, owner.teamId)!!
-        assertEquals("Changed by Anna", kept.title)
         assertTrue("The edit still waits for the next sync", kept.dirty)
 
         repoA.sync()
+        assertFalse(databaseA.workLogDao().getTeamJob(jobId, owner.teamId)!!.dirty)
+        val member = repoB.joinTeam(owner.inviteCode, "Ben")
         repoB.sync()
         assertEquals("Changed by Anna", databaseB.workLogDao().getTeamJob(jobId, member.teamId)!!.title)
+    }
+
+    @Test
+    fun onlyOwnerManagesTeamJobsAndReadsTheInviteCode() = runBlocking {
+        val owner = repoA.createTeam("Roles Team", "Anna")
+        assertTrue(owner.inviteCode.length == 8)
+        val member = repoB.joinTeam(owner.inviteCode, "Ben")
+        assertTrue("A member never gets the invite code", member.inviteCode.isBlank())
+
+        // Owner reads the code in the overview; the member gets no code.
+        val ownerInfo = InMemoryTeamBackend(owner).getTeam()
+        assertEquals(owner.inviteCode, ownerInfo.session.inviteCode)
+        val memberInfo = InMemoryTeamBackend(member).getTeam()
+        assertTrue(memberInfo.session.inviteCode.isBlank())
+
+        // A member cannot create, edit or delete team jobs.
+        try {
+            repoB.saveJob(null, "Not allowed", "", "", day, "GBP")
+            fail("Expected FORBIDDEN for a member creating a job")
+        } catch (error: TeamException) {
+            assertEquals(TeamError.FORBIDDEN, error.error)
+        }
+        val jobId = repoA.saveJob(null, "Owner job", "", "", day, "GBP")
+        repoA.sync()
+        repoB.sync()
+        try {
+            repoB.saveJob(jobId, "Changed by member", "", "", day, "GBP")
+            fail("Expected FORBIDDEN for a member editing a job")
+        } catch (error: TeamException) {
+            assertEquals(TeamError.FORBIDDEN, error.error)
+        }
+        try {
+            repoB.deleteJob(jobId)
+            fail("Expected FORBIDDEN for a member deleting a job")
+        } catch (error: TeamException) {
+            assertEquals(TeamError.FORBIDDEN, error.error)
+        }
+        // The backend refuses job writes from a member too, also when called directly.
+        try {
+            InMemoryTeamBackend(member).sync(
+                since = 0,
+                jobs = listOf(TeamJobDto(id = "m-job", title = "Member job", workDate = day, updatedAt = System.currentTimeMillis())),
+                entries = emptyList(),
+            )
+            fail("Expected FORBIDDEN from the backend")
+        } catch (error: TeamException) {
+            assertEquals(TeamError.FORBIDDEN, error.error)
+        }
+    }
+
+    @Test
+    fun rotatingTheInviteCodeStopsTheOldCode() = runBlocking {
+        val owner = repoA.createTeam("Code Team", "Anna")
+        val oldCode = owner.inviteCode
+        val newCode = repoA.rotateInvite()
+        assertEquals(8, newCode.length)
+        assertTrue(newCode != oldCode)
+        assertEquals(newCode, InMemoryTeamBackend(owner).getTeam().session.inviteCode)
+        try {
+            repoB.joinTeam(oldCode, "Ben")
+            fail("Expected INVITE_INVALID for the old code")
+        } catch (error: TeamException) {
+            assertEquals(TeamError.INVITE_INVALID, error.error)
+        }
+        val member = repoB.joinTeam(newCode, "Ben")
+        assertEquals(owner.teamId, member.teamId)
+    }
+
+    @Test
+    fun removedMemberLosesAccessAndCannotReadTheInviteCode() = runBlocking {
+        val owner = repoA.createTeam("Removal Team", "Anna")
+        val member = repoB.joinTeam(owner.inviteCode, "Ben")
+        repoA.removeMember(member.memberId)
+        // The backend refuses team reads for the removed member.
+        try {
+            InMemoryTeamBackend(member).getTeam()
+            fail("Expected UNAUTHORIZED for a removed member")
+        } catch (error: TeamException) {
+            assertEquals(TeamError.UNAUTHORIZED, error.error)
+        }
+        // The removed member's next sync clears the local team copy and the session.
+        try {
+            repoB.sync()
+            fail("Expected UNAUTHORIZED at the next sync")
+        } catch (error: TeamException) {
+            assertEquals(TeamError.UNAUTHORIZED, error.error)
+        }
+        assertNull(storeB.load())
+        assertTrue(databaseB.workLogDao().getAllTeamJobs(member.teamId).isEmpty())
     }
 
     @Test
