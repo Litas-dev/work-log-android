@@ -8,6 +8,13 @@ import java.net.URL
 import java.net.URLEncoder
 import java.util.UUID
 
+/** Base addresses of the Firebase services. Tests point them to the local emulators. */
+data class FirebaseEndpoints(
+    val firestore: String = "https://firestore.googleapis.com",
+    val identity: String = "https://identitytoolkit.googleapis.com",
+    val token: String = "https://securetoken.googleapis.com",
+)
+
 /**
  * Team backend on Firebase: anonymous Firebase Authentication plus Cloud Firestore.
  *
@@ -29,9 +36,12 @@ class FirebaseTeamApi(
     private val projectId: String,
     private val apiKey: String,
     session: TeamSession? = null,
+    private val endpoints: FirebaseEndpoints = FirebaseEndpoints(),
+    /** Sent to the sign-in services, so the API key can be restricted to this Android app. */
+    private val clientHeaders: Map<String, String> = emptyMap(),
 ) : TeamBackend {
-    private val teamId: String? = session?.teamId
-    private val memberId: String? = session?.memberId
+    private val teamId: String? = session?.teamId?.takeIf { it.isNotBlank() }
+    private val memberId: String? = session?.memberId?.takeIf { it.isNotBlank() }
 
     override var refreshToken: String? = session?.token
         private set
@@ -40,7 +50,7 @@ class FirebaseTeamApi(
     private var uid: String? = memberId
 
     private val documents =
-        "https://firestore.googleapis.com/v1/projects/$projectId/databases/(default)/documents"
+        "${endpoints.firestore}/v1/projects/$projectId/databases/(default)/documents"
     private val documentPrefix = "projects/$projectId/databases/(default)/documents"
 
     // ------------------------------------------------------------------
@@ -54,23 +64,23 @@ class FirebaseTeamApi(
         val code = newInviteCode()
         // 1. Create the team document. The owner membership is added in step 2, because
         //    Firestore rules see the pre-commit state when several documents change together.
-        commit(
-            listOf(
-                writeUpdate(
-                    "teams/$newTeamId",
-                    fields(
-                        "name" to name,
-                        "ownerUid" to userId,
-                        "seq" to 0L,
-                        "memberCount" to 1L,
-                        "createdAt" to created,
+        retrying {
+            commit(
+                listOf(
+                    writeUpdate(
+                        "teams/$newTeamId",
+                        fields(
+                            "name" to name,
+                            "ownerUid" to userId,
+                            "seq" to 0L,
+                            "memberCount" to 1L,
+                            "createdAt" to created,
+                        ),
+                        listOf("name", "ownerUid", "seq", "memberCount", "createdAt"),
+                        mustNotExist = true,
                     ),
-                    listOf("name", "ownerUid", "seq", "memberCount", "createdAt"),
-                    mustNotExist = true,
                 ),
-            ),
-        )
-        try {
+            )
             // 2. Add the owner to the members, publish the invite code and store the
             //    owner-only copy of the code.
             commit(
@@ -101,12 +111,11 @@ class FirebaseTeamApi(
                     ),
                 ),
             )
-            // 3. Remember the team of this account so email sign-in on a new phone finds it.
-            setUserTeam(userId, newTeamId)
-        } catch (error: TeamException) {
-            runCatching { commit(listOf(writeDelete("teams/$newTeamId"))) }
-            throw error
         }
+        // 3. Remember the team of this account so email sign-in on a new phone finds it. The
+        //    team exists already, so a failure here must not fail the creation; linkEmail
+        //    writes the pointer again.
+        rememberUserTeam(userId, newTeamId)
         return AuthResponse(
             token = refreshToken ?: throw TeamException(TeamError.UNAUTHORIZED),
             session = TeamInfoDto(
@@ -125,22 +134,21 @@ class FirebaseTeamApi(
     override fun joinTeam(inviteCode: String, name: String): AuthResponse {
         val userId = requireUid()
         val code = inviteCode.trim().uppercase()
+        if (code.length != 8 || code.any { it !in INVITE_ALPHABET }) throw TeamException(TeamError.INVITE_INVALID)
         val invite = getDoc("inviteCodes/$code", allowMissing = true)
             ?: throw TeamException(TeamError.INVITE_INVALID)
         val joinedTeamId = invite.str("teamId")
         if (joinedTeamId.isBlank()) throw TeamException(TeamError.INVITE_INVALID)
 
-        repeat(MAX_CONFLICT_RETRIES) { attempt ->
+        // Already a member (for example after a retry or a new sign-in with the same account).
+        val existingMember = getDocAllowForbidden("teams/$joinedTeamId/members/$userId")
+        val memberName = existingMember?.str("name")?.ifBlank { null } ?: name
+        if (existingMember == null) {
+            // The joiner cannot read the team document before joining. The rules check the
+            // invite code and the member limit, and count the new member with an atomic
+            // increment.
             try {
-                // Already a member (for example after a retry or reinstall with the same login).
-                val existingMember = getDocAllowForbidden("teams/$joinedTeamId/members/$userId")
-                val memberName = if (existingMember != null) {
-                    existingMember.str("name").ifBlank { name }
-                } else {
-                    val now = System.currentTimeMillis()
-                    // The joiner cannot read the team document before joining. The rules
-                    // check the invite code and the member limit, and count the new member
-                    // with an atomic increment.
+                retrying {
                     commit(
                         listOf(
                             writeUpdate(
@@ -148,7 +156,7 @@ class FirebaseTeamApi(
                                 fields(
                                     "name" to name,
                                     "role" to "member",
-                                    "joinedAt" to now,
+                                    "joinedAt" to System.currentTimeMillis(),
                                     "uid" to userId,
                                     "inviteCode" to code,
                                     "jobsRev" to 0L,
@@ -159,32 +167,31 @@ class FirebaseTeamApi(
                             writeIncrement("teams/$joinedTeamId", "memberCount", 1L),
                         ),
                     )
-                    name
                 }
-                setUserTeam(userId, joinedTeamId)
-                val members = listMembers(joinedTeamId)
-                val role = members.firstOrNull { it.id == userId }?.role ?: "member"
-                val freshTeam = getDoc("teams/$joinedTeamId", allowMissing = true)
-                    ?: throw TeamException(TeamError.UNAUTHORIZED)
-                return AuthResponse(
-                    token = refreshToken ?: throw TeamException(TeamError.UNAUTHORIZED),
-                    session = TeamInfoDto(
-                        teamId = joinedTeamId,
-                        teamName = freshTeam.str("name"),
-                        memberId = userId,
-                        memberName = memberName,
-                        role = role,
-                        // The invite code is for the owner only.
-                        inviteCode = "",
-                    ),
-                    members = members,
-                    seq = freshTeam.long("seq"),
-                )
-            } catch (conflict: RetryConflict) {
-                if (attempt == MAX_CONFLICT_RETRIES - 1) throw TeamException(TeamError.SERVER)
+            } catch (error: TeamException) {
+                // The code is valid, so the rules refuse a join only when the team is full.
+                if (error.error == TeamError.FORBIDDEN) throw TeamException(TeamError.TEAM_FULL, error)
+                throw error
             }
         }
-        throw TeamException(TeamError.SERVER)
+        rememberUserTeam(userId, joinedTeamId)
+        val members = listMembers(joinedTeamId)
+        val team = getDoc("teams/$joinedTeamId", allowMissing = true)
+            ?: throw TeamException(TeamError.UNAUTHORIZED)
+        return AuthResponse(
+            token = refreshToken ?: throw TeamException(TeamError.UNAUTHORIZED),
+            session = TeamInfoDto(
+                teamId = joinedTeamId,
+                teamName = team.str("name"),
+                memberId = userId,
+                memberName = memberName,
+                role = members.firstOrNull { it.id == userId }?.role ?: "member",
+                // The invite code is for the owner only.
+                inviteCode = "",
+            ),
+            members = members,
+            seq = team.long("seq"),
+        )
     }
 
     override fun getTeam(): TeamInfoResponse {
@@ -248,7 +255,9 @@ class FirebaseTeamApi(
         return legacy
     }
 
-    override fun rotateInvite(): String {
+    override fun rotateInvite(): String = retrying { rotateInviteOnce() }
+
+    private fun rotateInviteOnce(): String {
         val sessionTeamId = requireTeamId()
         val userId = requireUid()
         val team = getDoc("teams/$sessionTeamId", allowMissing = true)
@@ -287,7 +296,9 @@ class FirebaseTeamApi(
         return newCode
     }
 
-    override fun removeMember(memberId: String) {
+    override fun removeMember(memberId: String) = retrying { removeMemberOnce(memberId) }
+
+    private fun removeMemberOnce(memberId: String) {
         val sessionTeamId = requireTeamId()
         val userId = requireUid()
         val team = getDoc("teams/$sessionTeamId", allowMissing = true)
@@ -309,7 +320,9 @@ class FirebaseTeamApi(
         )
     }
 
-    override fun leaveTeam() {
+    override fun leaveTeam() = retrying { leaveTeamOnce() }
+
+    private fun leaveTeamOnce() {
         val sessionTeamId = requireTeamId()
         val userId = requireUid()
         val team = getDoc("teams/$sessionTeamId", allowMissing = true)
@@ -332,9 +345,19 @@ class FirebaseTeamApi(
         )
     }
 
+    /** [setUserTeam] for a team that was just created or joined: a failure is not fatal. */
+    private fun rememberUserTeam(userId: String, targetTeamId: String) {
+        try {
+            retrying { setUserTeam(userId, targetTeamId) }
+        } catch (_: TeamException) {
+            // Without the pointer only email sign-in is affected, and linkEmail writes it again.
+        }
+    }
+
     /** Writes users/{uid}.teamId for this account (read and write by the same user only). */
     private fun setUserTeam(userId: String, targetTeamId: String) {
         val existing = getDoc("users/$userId", allowMissing = true)
+        if (existing?.str("teamId") == targetTeamId) return
         commit(
             listOf(
                 writeUpdate(
@@ -353,25 +376,28 @@ class FirebaseTeamApi(
         if (!clean.contains('@') || clean.length > 120 || password.length < 6) {
             throw TeamException(TeamError.INVALID_INPUT)
         }
+        // Write the team pointer first. If this fails, the email is not linked yet and the user
+        // can try again.
+        val userId = requireUid()
+        teamId?.let { current -> retrying { setUserTeam(userId, current) } }
+        // accounts:signUp with the current idToken adds the email to the same account.
+        // (accounts:update refuses a new email in projects with email enumeration protection.)
         val body = JSONObject()
             .put("idToken", authorise())
             .put("email", clean)
             .put("password", password)
             .put("returnSecureToken", true)
         val response = try {
-            http("POST", "https://identitytoolkit.googleapis.com/v1/accounts:update?key=$apiKey", body, null)
+            http("POST", "${endpoints.identity}/v1/accounts:signUp?key=$apiKey", body, null)
         } catch (error: HttpError) {
             val message = error.value("message")
             throw when {
                 message.contains("EMAIL_EXISTS", true) -> TeamException(TeamError.EMAIL_IN_USE, error)
                 message.contains("WEAK_PASSWORD", true) ||
-                    message.contains("INVALID_EMAIL", true) ||
-                    message.contains("INVALID_PASSWORD", true) -> TeamException(TeamError.INVALID_INPUT, error)
-                message.contains("TOO_MANY_ATTEMPTS", true) -> TeamException(TeamError.SERVER, error)
-                else -> mapAuthError(error)
+                    message.contains("PASSWORD_DOES_NOT_MEET", true) ||
+                    message.contains("INVALID_EMAIL", true) -> TeamException(TeamError.INVALID_INPUT, error)
+                else -> TeamException(TeamError.SERVER, error)
             }
-        } catch (error: IOException) {
-            throw TeamException(TeamError.NETWORK, error)
         }
         val newId = response.optString("idToken")
         if (newId.isNotBlank()) {
@@ -384,6 +410,23 @@ class FirebaseTeamApi(
         return response.optString("email").ifBlank { clean }
     }
 
+    override fun sendPasswordReset(email: String) {
+        val clean = email.trim().lowercase()
+        if (!clean.contains('@') || clean.length > 120) throw TeamException(TeamError.INVALID_INPUT)
+        val body = JSONObject().put("requestType", "PASSWORD_RESET").put("email", clean)
+        try {
+            http("POST", "${endpoints.identity}/v1/accounts:sendOobCode?key=$apiKey", body, null)
+        } catch (error: HttpError) {
+            val message = error.value("message")
+            // Do not tell whether an account with this email exists.
+            if (message.contains("EMAIL_NOT_FOUND", true)) return
+            throw TeamException(
+                if (message.contains("INVALID_EMAIL", true)) TeamError.INVALID_INPUT else TeamError.SERVER,
+                error,
+            )
+        }
+    }
+
     override fun signInWithEmail(email: String, password: String): AuthResponse {
         val clean = email.trim().lowercase()
         if (!clean.contains('@') || clean.length > 120 || password.isEmpty()) {
@@ -394,20 +437,14 @@ class FirebaseTeamApi(
             .put("password", password)
             .put("returnSecureToken", true)
         val response = try {
-            http("POST", "https://identitytoolkit.googleapis.com/v1/accounts:signInWithPassword?key=$apiKey", body, null)
+            http("POST", "${endpoints.identity}/v1/accounts:signInWithPassword?key=$apiKey", body, null)
         } catch (error: HttpError) {
             val message = error.value("message")
-            throw when {
-                message.contains("TOO_MANY_ATTEMPTS", true) -> TeamException(TeamError.SERVER, error)
-                message.contains("INVALID_PASSWORD", true) ||
-                    message.contains("INVALID_LOGIN_CREDENTIALS", true) ||
-                    message.contains("EMAIL_NOT_FOUND", true) -> TeamException(TeamError.BAD_CREDENTIALS, error)
-                message.contains("OPERATION_NOT_ALLOWED", true) ||
-                    message.contains("API_KEY", true) -> TeamException(TeamError.SERVER, error)
-                else -> TeamException(TeamError.BAD_CREDENTIALS, error)
-            }
-        } catch (error: IOException) {
-            throw TeamException(TeamError.NETWORK, error)
+            val wrong = listOf("INVALID_PASSWORD", "INVALID_LOGIN_CREDENTIALS", "EMAIL_NOT_FOUND", "INVALID_EMAIL", "USER_DISABLED")
+            throw TeamException(
+                if (wrong.any { message.contains(it, true) }) TeamError.BAD_CREDENTIALS else TeamError.SERVER,
+                error,
+            )
         }
         val newId = response.optString("idToken")
         val newRefresh = response.optString("refreshToken")
@@ -423,10 +460,11 @@ class FirebaseTeamApi(
         val pointer = getDoc("users/$localId", allowMissing = true)
         val targetTeamId = pointer?.str("teamId").orEmpty()
         if (targetTeamId.isBlank()) throw TeamException(TeamError.NO_TEAM)
+        // The pointer stays after a member leaves or is removed.
         val member = getDoc("teams/$targetTeamId/members/$localId", allowMissing = true)
-            ?: throw TeamException(TeamError.UNAUTHORIZED)
+            ?: throw TeamException(TeamError.NO_TEAM)
         val team = getDoc("teams/$targetTeamId", allowMissing = true)
-            ?: throw TeamException(TeamError.UNAUTHORIZED)
+            ?: throw TeamException(TeamError.NO_TEAM)
         val role = member.str("role")
         val owner = team.str("ownerUid") == localId
         return AuthResponse(
@@ -448,14 +486,13 @@ class FirebaseTeamApi(
     override fun markPaymentHandedOver(paymentId: String, handedAt: Long) {
         val sessionTeamId = requireTeamId()
         val userId = requireUid()
-        repeat(MAX_CONFLICT_RETRIES) { attempt ->
-            try {
-                val team = getDoc("teams/$sessionTeamId", allowMissing = true)
-                    ?: throw TeamException(TeamError.UNAUTHORIZED)
-                if (team.str("ownerUid") != userId) throw TeamException(TeamError.FORBIDDEN)
-                val path = "teams/$sessionTeamId/payments/$paymentId"
-                val existing = getDoc(path, allowMissing = true) ?: throw TeamException(TeamError.NOT_FOUND)
-                if (existing.long("cashHandedOverAt") > 0) return
+        retrying {
+            val team = getDoc("teams/$sessionTeamId", allowMissing = true)
+                ?: throw TeamException(TeamError.UNAUTHORIZED)
+            if (team.str("ownerUid") != userId) throw TeamException(TeamError.FORBIDDEN)
+            val path = "teams/$sessionTeamId/payments/$paymentId"
+            val existing = getDoc(path, allowMissing = true) ?: throw TeamException(TeamError.NOT_FOUND)
+            if (existing.long("cashHandedOverAt") == 0L) {
                 commit(
                     listOf(
                         writeUpdate(
@@ -466,12 +503,8 @@ class FirebaseTeamApi(
                         ),
                     ),
                 )
-                return
-            } catch (conflict: RetryConflict) {
-                if (attempt == MAX_CONFLICT_RETRIES - 1) throw TeamException(TeamError.SERVER)
             }
         }
-        throw TeamException(TeamError.SERVER)
     }
 
     override fun sync(
@@ -488,20 +521,64 @@ class FirebaseTeamApi(
         val myRole = me.str("role")
         val myName = me.str("name")
 
+        // Workers push only their own status changes and entries, and pull only the
+        // jobs assigned to them. The owner pushes and pulls all jobs.
+        return retrying {
+            if (myRole == "owner") {
+                syncOnce(sessionTeamId, userId, myRole, myName, since, jobs, entries, payments)
+            } else {
+                syncWorker(sessionTeamId, userId, myName, since, jobs, entries, payments)
+            }
+        }
+    }
+
+    /** Repeats [block] with fresh data when another phone changed the same documents. */
+    private fun <T> retrying(block: () -> T): T {
         repeat(MAX_CONFLICT_RETRIES) { attempt ->
             try {
-                // Workers push only their own status changes and entries, and pull only the
-                // jobs assigned to them. The owner pushes and pulls all jobs.
-                return if (myRole == "owner") {
-                    syncOnce(sessionTeamId, userId, myRole, myName, since, jobs, entries, payments)
-                } else {
-                    syncWorker(sessionTeamId, userId, myName, since, jobs, entries, payments)
-                }
+                return block()
             } catch (conflict: RetryConflict) {
-                if (attempt == MAX_CONFLICT_RETRIES - 1) throw TeamException(TeamError.SERVER)
+                if (attempt < MAX_CONFLICT_RETRIES - 1) Thread.sleep(100L * (attempt + 1) + (0..100L).random())
             }
         }
         throw TeamException(TeamError.SERVER)
+    }
+
+    /**
+     * Writes changed records in small commits. The security rules evaluate at most 1000
+     * expressions for one commit, so a phone that was offline for a long time cannot send
+     * everything at once. Every commit moves the team sequence and requires that no other
+     * phone moved it in the meantime. An interrupted sync continues safely: records that are
+     * already stored are skipped the next time.
+     */
+    private inner class SequencedWriter(private val sessionTeamId: String, team: FirestoreDoc) {
+        var seq = team.long("seq")
+            private set
+        private var teamUpdateTime = team.updateTime
+        private val waiting = mutableListOf<JSONObject>()
+        private var records = 0
+
+        fun nextSeq(): Long = ++seq
+
+        fun add(vararg writes: JSONObject) {
+            waiting += writes
+            records += 1
+            if (records >= RECORDS_PER_COMMIT) flush()
+        }
+
+        fun flush() {
+            if (waiting.isEmpty()) return
+            waiting += writeUpdate(
+                "teams/$sessionTeamId",
+                fields("seq" to seq),
+                listOf("seq"),
+                updateTime = teamUpdateTime,
+            )
+            val results = commit(waiting.toList())?.optJSONArray("writeResults")
+            teamUpdateTime = results?.optJSONObject(results.length() - 1)?.optString("updateTime").orEmpty()
+            waiting.clear()
+            records = 0
+        }
     }
 
     // ------------------------------------------------------------------
@@ -518,14 +595,13 @@ class FirebaseTeamApi(
         entries: List<TeamEntryDto>,
         payments: List<TeamPaymentDto>,
     ): SyncResponse {
-        // No read/write transaction: the batch is a single atomic commit, and every write is
-        // guarded by an updateTime precondition. A concurrent change makes the commit fail
-        // with FAILED_PRECONDITION and the caller retries with fresh data.
+        // No read/write transaction: every write is guarded by an updateTime precondition. A
+        // concurrent change makes the commit fail with FAILED_PRECONDITION and the caller
+        // retries with fresh data.
         val team = getDoc("teams/$sessionTeamId", allowMissing = true)
             ?: throw TeamException(TeamError.UNAUTHORIZED)
         if (team.long("seq") < 0) throw TeamException(TeamError.UNAUTHORIZED)
-        var seq = team.long("seq")
-        val writes = mutableListOf<JSONObject>()
+        val writer = SequencedWriter(sessionTeamId, team)
         val jobCache = mutableMapOf<String, JobState>()
 
         fun readJob(jobId: String): JobState {
@@ -538,6 +614,7 @@ class FirebaseTeamApi(
 
         // Echo of the final server state for every job and entry in this batch.
         val finalJobs = linkedMapOf<String, TeamJobDto>()
+        val newlyAssigned = linkedSetOf<String>()
         val finalEntries = linkedMapOf<String, TeamEntryDto>()
 
         // Jobs first, so a new entry can point to a job in the same sync.
@@ -553,7 +630,7 @@ class FirebaseTeamApi(
                 finalJobs[input.id] = existingJob
                 continue
             }
-            seq += 1
+            val seq = writer.nextSeq()
             val stored = input.copy(
                 title = input.title.trim(),
                 description = input.description.trim(),
@@ -563,20 +640,23 @@ class FirebaseTeamApi(
             )
             val fields = jobFields(stored, seq)
             val keys = fields.keys().asSequence().toList()
-            writes += if (existing == null) {
-                writeUpdate(path, fields, keys, mustNotExist = true)
-            } else {
-                writeUpdate(path, fields, keys, updateTime = existing.updateTime)
-            }
+            writer.add(
+                if (existing == null) {
+                    writeUpdate(path, fields, keys, mustNotExist = true)
+                } else {
+                    writeUpdate(path, fields, keys, updateTime = existing.updateTime)
+                },
+            )
             jobCache[input.id] = JobState(null, stored to seq)
             finalJobs[input.id] = stored
-            // A new assignment bumps the worker's job revision so their next sync refreshes.
-            val oldAssigned = existingJob?.assignedUids ?: emptyList()
-            val addedUids = stored.assignedUids.filter { it != userId && it !in oldAssigned }
-            for (uid in addedUids) {
-                if (getDoc("teams/$sessionTeamId/members/$uid", allowMissing = true) != null) {
-                    writes += writeIncrement("teams/$sessionTeamId/members/$uid", "jobsRev", 1)
-                }
+            // A new assignment moves the worker's job revision.
+            newlyAssigned += stored.assignedUids.filter { it != userId && it !in existingJob?.assignedUids.orEmpty() }
+        }
+        writer.flush()
+        // Once per worker: the rules allow the revision to grow by one in a commit.
+        for (uid in newlyAssigned) {
+            if (getDoc("teams/$sessionTeamId/members/$uid", allowMissing = true) != null) {
+                commit(listOf(writeIncrement("teams/$sessionTeamId/members/$uid", "jobsRev", 1)))
             }
         }
 
@@ -606,7 +686,7 @@ class FirebaseTeamApi(
                 finalEntries[input.id] = existingEntry
                 continue
             }
-            seq += 1
+            val seq = writer.nextSeq()
             // A colleague may have added work offline before they learned the job was deleted.
             // Store it as a tombstone so their sync succeeds.
             val deleted = input.deleted || (existing == null && jobDeleted)
@@ -618,23 +698,17 @@ class FirebaseTeamApi(
             )
             val fields = entryFields(stored, seq)
             val keys = fields.keys().asSequence().toList()
-            writes += if (existing == null) {
-                writeUpdate(path, fields, keys, mustNotExist = true)
-            } else {
-                writeUpdate(path, fields, keys, updateTime = existing.updateTime)
-            }
+            writer.add(
+                if (existing == null) {
+                    writeUpdate(path, fields, keys, mustNotExist = true)
+                } else {
+                    writeUpdate(path, fields, keys, updateTime = existing.updateTime)
+                },
+            )
             finalEntries[input.id] = stored
         }
 
-        if (writes.isNotEmpty()) {
-            writes += writeUpdate(
-                "teams/$sessionTeamId",
-                fields("seq" to seq),
-                listOf("seq"),
-                updateTime = team.updateTime,
-            )
-        }
-        commit(writes)
+        writer.flush()
 
         // Pull everything that changed since the caller's cursor.
         val pulledJobs = queryServerSeqGt(sessionTeamId, "jobs", since).associate { doc ->
@@ -654,7 +728,7 @@ class FirebaseTeamApi(
             putAll(finalEntries)
         }
         return SyncResponse(
-            seq = seq,
+            seq = writer.seq,
             jobs = mergedJobs.values.toList(),
             entries = mergedEntries.values.toList(),
             members = listMembers(sessionTeamId),
@@ -677,30 +751,29 @@ class FirebaseTeamApi(
     ): SyncResponse {
         val team = getDoc("teams/$sessionTeamId", allowMissing = true)
             ?: throw TeamException(TeamError.UNAUTHORIZED)
-        var seq = team.long("seq")
-        val writes = mutableListOf<JSONObject>()
+        val writer = SequencedWriter(sessionTeamId, team)
         val finalEntries = linkedMapOf<String, TeamEntryDto>()
 
         // Start / Finish: only the status may change on a job assigned to this worker.
         for (input in jobs) {
             validateJob(input)
             val path = "teams/$sessionTeamId/jobs/${input.id}"
-            // A worker cannot create a job; a missing job is refused like the rules do.
-            val existing = getDoc(path, allowMissing = true) ?: throw TeamException(TeamError.FORBIDDEN)
+            // The owner may have taken the job away, cancelled it or finished it while this phone
+            // was offline. Then the server copy wins: one outdated change must not stop the
+            // sync of everything else. The job list pulled below corrects this phone.
+            val existing = getDocAllowForbidden(path) ?: continue
             val old = jobFromDoc(existing).first
-            if (userId !in old.assignedUids) throw TeamException(TeamError.FORBIDDEN)
+            if (userId !in old.assignedUids) continue
             if (input.updatedAt <= old.updatedAt) continue
-            if (!allowedWorkerStatusChange(old.status, input.status)) {
-                throw TeamException(TeamError.FORBIDDEN)
-            }
-            seq += 1
-            val stored = old.copy(status = input.status, updatedAt = input.updatedAt)
-            val fields = jobFields(stored, seq)
-            writes += writeUpdate(
-                path,
-                fields,
-                fields.keys().asSequence().toList(),
-                updateTime = existing.updateTime,
+            if (!allowedWorkerStatusChange(old.status, input.status)) continue
+            val seq = writer.nextSeq()
+            writer.add(
+                writeUpdate(
+                    path,
+                    fields("status" to input.status, "updatedAt" to input.updatedAt, "serverSeq" to seq),
+                    listOf("status", "updatedAt", "serverSeq"),
+                    updateTime = existing.updateTime,
+                ),
             )
         }
 
@@ -715,15 +788,15 @@ class FirebaseTeamApi(
             if (existing != null && existing.str("jobId") != input.jobId) {
                 throw TeamException(TeamError.INVALID_INPUT)
             }
-            val jobDoc = getDoc("teams/$sessionTeamId/jobs/${input.jobId}", allowMissing = true)
-            if (existing == null && jobDoc == null) throw TeamException(TeamError.NOT_FOUND)
+            // Not readable when the owner took the job away; the work done before still counts.
+            val jobDoc = getDocAllowForbidden("teams/$sessionTeamId/jobs/${input.jobId}")
             val jobDeleted = jobDoc?.bool("deleted") ?: false
             val existingEntry = existing?.let { entryFromDoc(it).first }
             if (existingEntry != null && existingEntry.updatedAt >= input.updatedAt) {
                 finalEntries[input.id] = existingEntry
                 continue
             }
-            seq += 1
+            val seq = writer.nextSeq()
             val deleted = input.deleted || (existing == null && jobDeleted)
             val stored = input.copy(
                 memberId = existing?.str("memberId")?.ifBlank { null } ?: userId,
@@ -733,17 +806,22 @@ class FirebaseTeamApi(
             )
             val fields = entryFields(stored, seq)
             val keys = fields.keys().asSequence().toList()
-            writes += if (existing == null) {
-                writeUpdate(path, fields, keys, mustNotExist = true)
-            } else {
-                writeUpdate(path, fields, keys, updateTime = existing.updateTime)
-            }
+            writer.add(
+                if (existing == null) {
+                    writeUpdate(path, fields, keys, mustNotExist = true)
+                } else {
+                    writeUpdate(path, fields, keys, updateTime = existing.updateTime)
+                },
+            )
             finalEntries[input.id] = stored
         }
 
+        writer.flush()
+
         // Collected payments are write-once: the document id is the local UUID, so a retry
         // rewrites nothing, and an existing document is never changed here.
-        for (input in payments) {
+        // Corrections go last, because the rules look up the stored original payment.
+        for (input in payments.sortedBy { it.kind == TeamPaymentKind.CORRECTION }) {
             validatePayment(input)
             val path = "teams/$sessionTeamId/payments/${input.id}"
             val existing = getDoc(path, allowMissing = true)
@@ -751,41 +829,18 @@ class FirebaseTeamApi(
                 if (existing.str("workerUid") != userId) throw TeamException(TeamError.FORBIDDEN)
                 continue
             }
-            val jobDoc = getDoc("teams/$sessionTeamId/jobs/${input.jobId}", allowMissing = true)
-                ?: throw TeamException(TeamError.NOT_FOUND)
-            val job = jobFromDoc(jobDoc).first
-            if (userId !in job.assignedUids) throw TeamException(TeamError.FORBIDDEN)
-            if (input.kind == TeamPaymentKind.CORRECTION) {
-                val original = getDoc("teams/$sessionTeamId/payments/${input.correctsId}", allowMissing = true)
-                    ?: throw TeamException(TeamError.NOT_FOUND)
-                if (original.str("workerUid") != userId ||
-                    original.str("jobId") != input.jobId ||
-                    original.str("kind") != TeamPaymentKind.PAYMENT
-                ) {
-                    throw TeamException(TeamError.FORBIDDEN)
-                }
-            }
+            // The money was collected, also when the owner took the job away or changed it
+            // afterwards. Keep the currency that the worker recorded.
             val stored = input.copy(
                 workerUid = userId,
                 workerName = myName,
-                currency = job.currency,
                 note = input.note.trim(),
                 cashHandedOverAt = 0,
                 ownerConfirmed = false,
             )
             val fields = paymentFields(stored)
-            writes += writeUpdate(path, fields, fields.keys().asSequence().toList(), mustNotExist = true)
+            commit(listOf(writeUpdate(path, fields, fields.keys().asSequence().toList(), mustNotExist = true)))
         }
-
-        if (writes.isNotEmpty()) {
-            writes += writeUpdate(
-                "teams/$sessionTeamId",
-                fields("seq" to seq),
-                listOf("seq"),
-                updateTime = team.updateTime,
-            )
-        }
-        commit(writes)
 
         // Assigned jobs: a full list, so an unassigned job disappears from this phone.
         val assigned = queryAssignedJobs(sessionTeamId, userId)
@@ -798,7 +853,7 @@ class FirebaseTeamApi(
             putAll(finalEntries)
         }
         return SyncResponse(
-            seq = seq,
+            seq = writer.seq,
             jobs = assigned,
             entries = mergedEntries.values.toList(),
             members = listMembers(sessionTeamId),
@@ -870,7 +925,7 @@ class FirebaseTeamApi(
         if (entry.jobId.isBlank() || entry.jobId.length > 100) throw TeamException(TeamError.INVALID_INPUT)
         if (entry.workDate < 0 || entry.workDate > 3_000_000) throw TeamException(TeamError.INVALID_INPUT)
         if (entry.minutes !in 0..(24 * 60)) throw TeamException(TeamError.INVALID_INPUT)
-        if (entry.expenseMinor < 0) throw TeamException(TeamError.INVALID_INPUT)
+        if (entry.expenseMinor < 0 || entry.expenseMinor > MAX_AMOUNT_MINOR) throw TeamException(TeamError.INVALID_INPUT)
         if (entry.note.length > 2000) throw TeamException(TeamError.INVALID_INPUT)
         if (!entry.deleted && entry.minutes == 0 && entry.expenseMinor == 0L) {
             throw TeamException(TeamError.INVALID_INPUT)
@@ -890,21 +945,19 @@ class FirebaseTeamApi(
         return FirestoreDoc(json)
     }
 
-    /** Used before joining, when the caller is not a member yet and rules answer 403. */
+    /** Null when the document is missing or the rules do not let this user read it. */
     private fun getDocAllowForbidden(path: String): FirestoreDoc? {
         return try {
-            val suffix = "/$path"
-            val token = authorise()
-            FirestoreDoc(http("GET", documents + suffix, null, token))
+            FirestoreDoc(http("GET", "$documents/$path", null, authorise()))
         } catch (error: HttpError) {
             if (error.status == 404 || error.status == 403) null else throw mapFirestoreError(error)
         }
     }
 
-    private fun commit(writes: List<JSONObject>) {
-        if (writes.isEmpty()) return
+    private fun commit(writes: List<JSONObject>): JSONObject? {
+        if (writes.isEmpty()) return null
         val body = JSONObject().put("writes", JSONArray(writes))
-        firestore("POST", ":commit", body)
+        return firestore("POST", ":commit", body)
     }
 
     private fun listMembers(sessionTeamId: String): List<TeamMemberDto> {
@@ -1116,29 +1169,28 @@ class FirebaseTeamApi(
             return RetryConflict()
         }
         return when {
-            error.status == 401 -> TeamException(TeamError.UNAUTHORIZED, error)
-            error.status == 403 -> {
-                if (membershipExists()) TeamException(TeamError.FORBIDDEN, error)
-                else TeamException(TeamError.UNAUTHORIZED, error)
-            }
+            // UNAUTHORIZED makes the app remove its copy of the team, so report it only when the
+            // server confirms that this user is not a member. Closed rules, an outage or a
+            // refused token must never delete data on the phone.
+            error.status == 401 -> TeamException(TeamError.SERVER, error)
+            error.status == 403 ->
+                TeamException(if (membershipRemoved()) TeamError.UNAUTHORIZED else TeamError.FORBIDDEN, error)
             error.status == 404 -> TeamException(TeamError.NOT_FOUND, error)
             error.status == 400 -> TeamException(TeamError.INVALID_INPUT, error)
             else -> TeamException(TeamError.SERVER, error)
         }
     }
 
-    /** True when the current anonymous user still has a member document in this team. */
-    private fun membershipExists(): Boolean {
+    /** True only when the server says that this user has no member document in the team. */
+    private fun membershipRemoved(): Boolean {
         val sessionTeamId = teamId ?: return false
         val userId = uid ?: return false
         return try {
             http("GET", "$documents/teams/$sessionTeamId/members/$userId", null, authorise())
-            true
-        } catch (_: HttpError) {
             false
+        } catch (error: HttpError) {
+            error.status == 404
         } catch (_: TeamException) {
-            false
-        } catch (_: IOException) {
             false
         }
     }
@@ -1154,11 +1206,10 @@ class FirebaseTeamApi(
         if (token == null) {
             val body = JSONObject().put("returnSecureToken", true)
             val response = try {
-                http("POST", "https://identitytoolkit.googleapis.com/v1/accounts:signUp?key=$apiKey", body, null)
+                http("POST", "${endpoints.identity}/v1/accounts:signUp?key=$apiKey", body, null)
             } catch (error: HttpError) {
-                throw mapAuthError(error)
-            } catch (error: IOException) {
-                throw TeamException(TeamError.NETWORK, error)
+                // A new account cannot be "removed": wrong key, sign-in switched off or too many tries.
+                throw TeamException(TeamError.SERVER, error)
             }
             idToken = response.optString("idToken").takeIf { it.isNotBlank() }
             val newRefresh = response.optString("refreshToken")
@@ -1169,12 +1220,13 @@ class FirebaseTeamApi(
         } else {
             val body = JSONObject().put("grant_type", "refresh_token").put("refresh_token", token)
             val response = try {
-                http("POST", "https://securetoken.googleapis.com/v1/token?key=$apiKey", body, null)
+                http("POST", "${endpoints.token}/v1/token?key=$apiKey", body, null)
             } catch (error: HttpError) {
-                if (error.status in 400..403) throw TeamException(TeamError.UNAUTHORIZED, error)
-                throw TeamException(TeamError.SERVER, error)
-            } catch (error: IOException) {
-                throw TeamException(TeamError.NETWORK, error)
+                // Only these answers mean that the account itself is gone. A rejected API key also
+                // answers 400 or 403, and it must not remove the team from the phone.
+                val message = error.value("message")
+                val accountGone = ACCOUNT_GONE.any { message.contains(it, true) }
+                throw TeamException(if (accountGone) TeamError.UNAUTHORIZED else TeamError.SERVER, error)
             }
             idToken = response.optString("id_token").ifBlank { response.optString("idToken") }
                 .takeIf { it.isNotBlank() }
@@ -1186,17 +1238,6 @@ class FirebaseTeamApi(
             idTokenExpiresAt = now + (expires - 60L).coerceAtLeast(30L) * 1000L
         }
         return idToken ?: throw TeamException(TeamError.UNAUTHORIZED)
-    }
-
-    private fun mapAuthError(error: HttpError): TeamException {
-        val message = error.value("message")
-        return when {
-            message.contains("TOO_MANY_ATTEMPTS", true) -> TeamException(TeamError.SERVER, error)
-            message.contains("OPERATION_NOT_ALLOWED", true) ||
-                message.contains("ADMIN_ONLY", true) ||
-                message.contains("API_KEY", true) -> TeamException(TeamError.SERVER, error)
-            else -> TeamException(TeamError.UNAUTHORIZED, error)
-        }
     }
 
     private fun http(method: String, url: String, body: JSONObject?, token: String?): JSONObject {
@@ -1223,7 +1264,11 @@ class FirebaseTeamApi(
             connection.useCaches = false
             connection.instanceFollowRedirects = false
             connection.setRequestProperty("Accept", "application/json")
-            if (token != null) connection.setRequestProperty("Authorization", "Bearer $token")
+            if (token != null) {
+                connection.setRequestProperty("Authorization", "Bearer $token")
+            } else {
+                clientHeaders.forEach { (name, value) -> connection.setRequestProperty(name, value) }
+            }
             if (body != null) {
                 connection.doOutput = true
                 connection.setRequestProperty("Content-Type", "application/json; charset=utf-8")
@@ -1474,7 +1519,9 @@ class FirebaseTeamApi(
         const val DEFAULT_PROJECT_ID = "kostas-coding-ai"
         const val MAX_TEAM_MEMBERS = 50L
         const val MAX_AMOUNT_MINOR = 100_000_000_000L
-        private const val MAX_CONFLICT_RETRIES = 4
+        private const val MAX_CONFLICT_RETRIES = 5
+        private const val RECORDS_PER_COMMIT = 3
+        private val ACCOUNT_GONE = listOf("TOKEN_EXPIRED", "USER_DISABLED", "USER_NOT_FOUND", "INVALID_REFRESH_TOKEN")
         private const val INVITE_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"
         private val CURRENCIES = setOf("GBP", "EUR", "NOK")
     }

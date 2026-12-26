@@ -9,14 +9,17 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
@@ -79,6 +82,7 @@ import com.worklog.app.team.TeamMemberDto
 import com.worklog.app.team.TeamPaymentKind
 import com.worklog.app.team.TeamSession
 import com.worklog.app.team.assignedList
+import com.worklog.app.team.correctablePart
 import com.worklog.app.team.outstandingCashByCurrency
 import com.worklog.app.ui.components.AppDropdown
 import com.worklog.app.ui.components.AppTopBar
@@ -305,15 +309,13 @@ fun TeamCalendarScreen(
                             val day = weekStart + offset
                             val count = jobs.count { !it.deleted && it.workDate == day }
                             val date = LocalDate.ofEpochDay(day)
-                            ChoiceChip(
-                                label = date.dayOfMonth.toString(),
+                            CalendarDayCell(
+                                date = date,
+                                hasJobs = count > 0,
                                 selected = selectedDay == day,
                                 onClick = { selectedDay = day },
                                 modifier = Modifier.weight(1f),
                             )
-                            if (count > 0) {
-                                // The chip itself is the day; the job count is shown for the selected day.
-                            }
                         }
                     }
                     Spacer(Modifier.height(4.dp))
@@ -498,7 +500,7 @@ private fun WorkerTodayScreen(
     val next = todayJobs.firstOrNull()
 
     LazyColumn(
-        modifier = Modifier.fillMaxSize(),
+        modifier = Modifier.fillMaxSize().statusBarsPadding(),
         contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 28.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
@@ -631,7 +633,8 @@ private fun WorkerJobScreen(
     Scaffold(
         modifier = Modifier.fillMaxSize(),
         containerColor = extra.background,
-        contentWindowInsets = WindowInsets(0, 0, 0, 0),
+        // No bottom bar on this screen, so keep the last button above the system navigation bar.
+        contentWindowInsets = WindowInsets.navigationBars,
         topBar = { AppTopBar(title = stringResource(R.string.team_title), onBack = onBack) },
         snackbarHost = { SnackbarHost(snackbar) },
     ) { padding ->
@@ -714,9 +717,9 @@ private fun WorkerJobScreen(
                                     Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
                                         Column(Modifier.weight(1f)) {
                                             Text(teamPaymentLine(payment), style = MaterialTheme.typography.bodyMedium)
-                                            Text(teamPaymentStatusLine(payment), style = MaterialTheme.typography.bodySmall, color = extra.secondaryText)
+                                            Text(teamPaymentStatusLine(payment, payments), style = MaterialTheme.typography.bodySmall, color = extra.secondaryText)
                                         }
-                                        if (payment.kind == TeamPaymentKind.PAYMENT) {
+                                        if (payment.kind == TeamPaymentKind.PAYMENT && correctablePart(payment, payments) > 0) {
                                             TextButton(onClick = { correctionTarget = payment }) {
                                                 Text(stringResource(R.string.team_payment_correct))
                                             }
@@ -755,6 +758,7 @@ private fun WorkerJobScreen(
             correctionTarget?.let { original ->
                 TeamCorrectionDialog(
                     original = original,
+                    remainingMinor = correctablePart(original, payments),
                     onDismiss = { correctionTarget = null },
                     onSave = { amountMinor, note ->
                         scope.launch {
@@ -823,7 +827,7 @@ private fun WorkerPaymentsScreen(session: TeamSession, jobs: List<TeamJobItem>, 
         !item.job.deleted && item.entries.any { it.memberId == session.memberId && !it.deleted && (it.minutes > 0 || it.expenseMinor > 0) }
     }.sortedByDescending { it.job.workDate }
     LazyColumn(
-        modifier = Modifier.fillMaxSize(),
+        modifier = Modifier.fillMaxSize().statusBarsPadding(),
         contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 28.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
@@ -848,7 +852,7 @@ private fun WorkerPaymentsScreen(session: TeamSession, jobs: List<TeamJobItem>, 
                     )
                     Spacer(Modifier.height(2.dp))
                     Text(teamPaymentLine(payment), style = MaterialTheme.typography.bodyMedium)
-                    Text(teamPaymentStatusLine(payment), style = MaterialTheme.typography.bodySmall, color = extra.secondaryText)
+                    Text(teamPaymentStatusLine(payment, payments), style = MaterialTheme.typography.bodySmall, color = extra.secondaryText)
                 }
             }
         }
@@ -933,7 +937,7 @@ private fun WorkerTeamSettingsScreen(vm: WorkLogViewModel, session: TeamSession)
                 SectionCard {
                     Text(stringResource(R.string.team_reminder_section), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
                     Spacer(Modifier.height(8.dp))
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
                         com.worklog.app.notifications.TeamAlertPrefs.LEAD_CHOICES.forEach { minutes ->
                             ChoiceChip(
                                 label = stringResource(R.string.team_reminder_option, minutes),
@@ -942,7 +946,6 @@ private fun WorkerTeamSettingsScreen(vm: WorkLogViewModel, session: TeamSession)
                                     reminderMinutes = minutes
                                     vm.setTeamReminderMinutes(minutes)
                                 },
-                                modifier = Modifier.weight(1f),
                             )
                         }
                     }
@@ -1050,5 +1053,43 @@ private fun WorkerTeamSettingsScreen(vm: WorkLogViewModel, session: TeamSession)
                 TextButton(onClick = { confirmLeave = false }) { Text(stringResource(R.string.team_cancel)) }
             },
         )
+    }
+}
+
+/** One day of the week row: weekday letter, day number and a dot when there are jobs. */
+@Composable
+private fun CalendarDayCell(
+    date: LocalDate,
+    hasJobs: Boolean,
+    selected: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val locale = LocalConfiguration.current.locales[0]
+    val scheme = MaterialTheme.colorScheme
+    val content = if (selected) scheme.onPrimary else scheme.onSurface
+    androidx.compose.material3.Surface(
+        selected = selected,
+        onClick = onClick,
+        modifier = modifier,
+        shape = androidx.compose.foundation.shape.RoundedCornerShape(12.dp),
+        color = if (selected) scheme.primary else LocalWorkLogColors.current.card,
+        contentColor = content,
+        border = androidx.compose.foundation.BorderStroke(1.dp, LocalWorkLogColors.current.cardBorder),
+    ) {
+        Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.padding(vertical = 8.dp)) {
+            Text(
+                date.dayOfWeek.getDisplayName(java.time.format.TextStyle.NARROW_STANDALONE, locale),
+                style = MaterialTheme.typography.labelSmall,
+                maxLines = 1,
+            )
+            Text(
+                date.dayOfMonth.toString(),
+                style = MaterialTheme.typography.titleSmall,
+                fontWeight = FontWeight.Bold,
+                maxLines = 1,
+            )
+            Text(if (hasJobs) "•" else " ", style = MaterialTheme.typography.labelSmall, maxLines = 1)
+        }
     }
 }

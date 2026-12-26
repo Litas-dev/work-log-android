@@ -13,7 +13,7 @@
     <string name="team_email_invalid">Enter a valid email and a password of at least 6 characters</string>
     <string name="team_error_email_in_use">This email is already used by another account</string>
     <string name="team_error_bad_credentials">Wrong email or password</string>
-    <string name="team_error_no_team">No team found for this email</string>
+    <string name="team_error_no_team">No team found for this email. Join or create a team below. Your email stays linked.</string>
 
     <string name="team_payment_record">Record payment</string>
     <string name="team_payment_correct">Correct</string>
@@ -41,7 +41,7 @@
     <string name="team_cash_worker_total">Not handed over: %1$s</string>
     <string name="team_cash_collected">Collected: %1$s</string>
     <string name="team_cash_no_payments">No payments recorded</string>
-    <string name="team_cash_mark_handed">Cash handed over</string>
+    <string name="team_cash_mark_handed">Mark cash as handed over</string>
     <string name="team_cash_handed">Handed over</string>
     <string name="team_cash_pending">Not handed over</string>
     <string name="team_cash_differs">Recorded %1$s, amount due %2$s</string>
@@ -59,4 +59,8 @@
     <string name="team_leave_warning_cash">Cash not handed over yet: %1$s</string>
     <string name="team_remove_warning_cash">%1$s has cash not handed over yet: %2$s</string>
     <string name="team_leave_anyway">Leave anyway</string>
+    <string name="team_password_forgot">Forgot password?</string>
+    <string name="team_password_reset_sent">If this email has an account, a reset link is on its way.</string>
+    <string name="team_password_reset_email_first">Enter your email first</string>
+    <string name="team_cash_deleted_job">Deleted job</string>
 </resources>

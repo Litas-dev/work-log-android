@@ -57,6 +57,7 @@ class InMemoryTeamBackend(session: TeamSession? = null) : TeamBackend {
     private val teamId: String? = session?.teamId
     private var uid: String? = session?.memberId?.takeIf { it.isNotBlank() }
         ?: session?.token?.takeIf { it.startsWith("mem:") }?.removePrefix("mem:")
+        ?: session?.token?.takeIf { it.startsWith("mem:") }?.removePrefix("mem:")
 
     override var refreshToken: String? = session?.token?.takeIf { it.startsWith("mem:") }
         private set
@@ -177,16 +178,20 @@ class InMemoryTeamBackend(session: TeamSession? = null) : TeamBackend {
         clean
     }
 
+    override fun sendPasswordReset(email: String) = guarded {
+        if (!email.contains('@')) throw TeamException(TeamError.INVALID_INPUT)
+    }
+
     override fun signInWithEmail(email: String, password: String): AuthResponse = guarded {
         val clean = email.trim().lowercase()
         val account = InMemoryTeamStore.accounts[clean]
         if (account == null || account.second != password) throw TeamException(TeamError.BAD_CREDENTIALS)
         val userId = account.first
-        val targetTeamId = InMemoryTeamStore.userTeams[userId] ?: throw TeamException(TeamError.NO_TEAM)
-        val team = InMemoryTeamStore.teams[targetTeamId] ?: throw TeamException(TeamError.NO_TEAM)
-        val me = team.members[userId] ?: throw TeamException(TeamError.UNAUTHORIZED)
         uid = userId
         refreshToken = "mem:$userId"
+        val targetTeamId = InMemoryTeamStore.userTeams[userId] ?: throw TeamException(TeamError.NO_TEAM)
+        val team = InMemoryTeamStore.teams[targetTeamId] ?: throw TeamException(TeamError.NO_TEAM)
+        val me = team.members[userId] ?: throw TeamException(TeamError.NO_TEAM)
         return AuthResponse(
             token = refreshToken!!,
             session = TeamInfoDto(
@@ -326,16 +331,11 @@ class InMemoryTeamBackend(session: TeamSession? = null) : TeamBackend {
 
         for (input in jobs) {
             validateJob(input)
-            // A worker cannot create a job; a missing job is refused like the rules do.
-            val existing = team.jobs[input.id] ?: throw TeamException(TeamError.FORBIDDEN)
-            if (userId !in existing.assignedUids) throw TeamException(TeamError.FORBIDDEN)
-            // Only the status (and the counters) may differ, as in the Firestore rules.
-            val normalized = input.copy(status = existing.status, updatedAt = existing.updatedAt)
-            if (normalized != existing) throw TeamException(TeamError.FORBIDDEN)
+            // Same as FirebaseTeamApi: only the status is used, and an outdated change is skipped.
+            val existing = team.jobs[input.id] ?: continue
+            if (userId !in existing.assignedUids) continue
             if (input.updatedAt <= existing.updatedAt) continue
-            if (!allowedWorkerStatusChange(existing.status, input.status)) {
-                throw TeamException(TeamError.FORBIDDEN)
-            }
+            if (!allowedWorkerStatusChange(existing.status, input.status)) continue
             seq += 1
             val stored = existing.copy(status = input.status, updatedAt = input.updatedAt)
             team.jobs[input.id] = stored
@@ -368,15 +368,14 @@ class InMemoryTeamBackend(session: TeamSession? = null) : TeamBackend {
         }
 
         // Payments are write-once: an existing document never changes and a retry is a no-op.
-        for (input in payments) {
+        for (input in payments.sortedBy { it.kind == TeamPaymentKind.CORRECTION }) {
             validatePayment(input)
             val existing = team.payments[input.id]
             if (existing != null) {
                 if (existing.workerUid != userId) throw TeamException(TeamError.FORBIDDEN)
                 continue
             }
-            val job = team.jobs[input.jobId] ?: throw TeamException(TeamError.NOT_FOUND)
-            if (userId !in job.assignedUids) throw TeamException(TeamError.FORBIDDEN)
+            if (input.jobId !in team.jobs) throw TeamException(TeamError.FORBIDDEN)
             if (input.kind == TeamPaymentKind.CORRECTION) {
                 val original = team.payments[input.correctsId] ?: throw TeamException(TeamError.NOT_FOUND)
                 if (original.workerUid != userId ||
@@ -389,7 +388,6 @@ class InMemoryTeamBackend(session: TeamSession? = null) : TeamBackend {
             team.payments[input.id] = input.copy(
                 workerUid = userId,
                 workerName = me.name,
-                currency = job.currency,
                 note = input.note.trim(),
                 cashHandedOverAt = 0,
                 ownerConfirmed = false,

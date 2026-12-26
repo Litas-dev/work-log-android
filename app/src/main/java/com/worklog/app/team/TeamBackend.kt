@@ -24,6 +24,9 @@ interface TeamBackend {
     /** Links an email and password to the current account (same user id). Returns the email. */
     fun linkEmail(email: String, password: String): String
 
+    /** Sends the Firebase "reset your password" email. Does not tell whether the account exists. */
+    fun sendPasswordReset(email: String)
+
     /** Signs in with email and password and returns the team session of that account. */
     fun signInWithEmail(email: String, password: String): AuthResponse
 
@@ -36,6 +39,10 @@ object TeamBackends {
     @Volatile
     var override: ((TeamSession?) -> TeamBackend)? = null
 
+    /** X-Android-Package and X-Android-Cert, so the API key can be restricted to this app. */
+    @Volatile
+    var clientHeaders: Map<String, String> = emptyMap()
+
     fun create(projectId: String, apiKey: String, session: TeamSession?): TeamBackend =
-        override?.invoke(session) ?: FirebaseTeamApi(projectId, apiKey, session)
+        override?.invoke(session) ?: FirebaseTeamApi(projectId, apiKey, session, clientHeaders = clientHeaders)
 }

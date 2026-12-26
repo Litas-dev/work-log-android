@@ -266,16 +266,14 @@ class TeamRepositoryIntegrationTest {
         } catch (error: TeamException) {
             assertEquals(TeamError.FORBIDDEN, error.error)
         }
-        // The backend refuses job writes from a member too, also when called directly.
-        try {
+        // The backend ignores a job from a member too, also when called directly.
+        run {
             InMemoryTeamBackend(member).sync(
                 since = 0,
                 jobs = listOf(TeamJobDto(id = "m-job", title = "Member job", workDate = day, updatedAt = System.currentTimeMillis())),
                 entries = emptyList(),
             )
-            fail("Expected FORBIDDEN from the backend")
-        } catch (error: TeamException) {
-            assertEquals(TeamError.FORBIDDEN, error.error)
+            assertFalse("m-job" in InMemoryTeamStore.teams.getValue(owner.teamId).jobs)
         }
     }
 
@@ -512,8 +510,8 @@ class TeamRepositoryIntegrationTest {
         repoA.sync()
         assertEquals(TeamJobStatus.STARTED, databaseA.workLogDao().getTeamJob(jobId, owner.teamId)!!.status)
 
-        // A worker cannot change any other job field; the backend refuses it like the rules do.
-        try {
+        // A worker cannot change any other job field: only the status is taken from the request.
+        run {
             InMemoryTeamBackend(member).sync(
                 since = 0,
                 jobs = listOf(
@@ -533,12 +531,7 @@ class TeamRepositoryIntegrationTest {
                 ),
                 entries = emptyList(),
             )
-            fail("Expected FORBIDDEN for a worker changing the title")
-        } catch (error: TeamException) {
-            assertEquals(TeamError.FORBIDDEN, error.error)
         }
-
-        repoB.finishJob(jobId)
         repoB.sync()
         repoA.sync()
         assertEquals(TeamJobStatus.DONE, databaseA.workLogDao().getTeamJob(jobId, owner.teamId)!!.status)
@@ -750,6 +743,12 @@ class TeamRepositoryIntegrationTest {
         } catch (error: TeamException) {
             assertEquals(TeamError.INVALID_INPUT, error.error)
         }
+        try {
+            repoB.correctPayment(paymentId, -9_000)
+            fail("Expected INVALID_INPUT: only 8,000 is left")
+        } catch (error: TeamException) {
+            assertEquals(TeamError.INVALID_INPUT, error.error)
+        }
         // Another worker cannot correct Ben's payment.
         val otherStore = MemoryTeamSessionStore()
         val otherDb = Room.inMemoryDatabaseBuilder(
@@ -790,6 +789,8 @@ class TeamRepositoryIntegrationTest {
         repoA.markPaymentHandedOver(paymentId)
         assertTrue(databaseA.workLogDao().getTeamPayment(paymentId, owner.teamId)!!.ownerConfirmed)
         assertTrue(databaseA.workLogDao().getTeamPayment(paymentId, owner.teamId)!!.cashHandedOverAt > 0)
+        // The correction follows its payment, so nothing is left to hand over.
+        assertTrue(outstandingCashByCurrency(databaseA.workLogDao().getAllTeamPayments(owner.teamId)).isEmpty())
         repoB.sync()
         assertTrue(databaseB.workLogDao().getTeamPayment(paymentId, member.teamId)!!.cashHandedOverAt > 0)
 

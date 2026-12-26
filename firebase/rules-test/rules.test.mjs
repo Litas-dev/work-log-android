@@ -53,7 +53,7 @@ const deadline = Date.now() + 120_000
 
 before(async () => {
   testEnv = await initializeTestEnvironment({
-    projectId: 'demo-worklog',
+    projectId: 'demo-worklog-rules',
     firestore: {
       rules,
       host: process.env.FIRESTORE_EMULATOR_HOST?.split(':')[0] ?? '127.0.0.1',
@@ -535,6 +535,14 @@ describe('shared jobs', () => {
     await assertFails(updateDoc(doc(owner, 'teams', TEAM), { seq: 1 }))
     await assertFails(updateDoc(doc(db(OUTSIDER), 'teams', TEAM), { seq: 2 }))
     await assertFails(updateDoc(doc(owner, 'teams', TEAM), { name: 'Renamed' }))
+    // A jump to the end of the number range would stop the sync of the whole team.
+    await seedMember(WORKER, 'Ben')
+    const worker = db(WORKER)
+    await assertFails(updateDoc(doc(worker, 'teams', TEAM), { seq: 9000000000000000 }))
+    await assertFails(
+      setDoc(doc(worker, 'teams', TEAM, 'entries', 'e-far'), entryFields('e-far', 'job-1', WORKER, 'Ben', 9000000000000)),
+    )
+    await assertSucceeds(updateDoc(doc(worker, 'teams', TEAM), { seq: 2 }))
   })
 })
 
@@ -735,19 +743,34 @@ describe('collected payments', () => {
     await assertFails(
       setDoc(doc(worker, 'teams', TEAM, 'payments', 'p-1'), paymentFields('p-1', 'job-1', WORKER, 99999)),
     )
-    // Another worker cannot create a payment for Ben or for a job not assigned to them.
+    // Another worker cannot create a payment in Ben's name.
     await assertFails(
       setDoc(doc(dan, 'teams', TEAM, 'payments', 'p-x'), paymentFields('p-x', 'job-1', WORKER, 1000)),
     )
-    await assertFails(
+    // A record of a worker who no longer has the job is accepted (money collected before the
+    // owner changed the assignment), but the job must exist.
+    await assertSucceeds(
       setDoc(doc(dan, 'teams', TEAM, 'payments', 'p-y'), paymentFields('p-y', 'job-1', 'worker-dan', 1000)),
     )
+    await assertFails(
+      setDoc(doc(dan, 'teams', TEAM, 'payments', 'p-nojob'), paymentFields('p-nojob', 'job-404', 'worker-dan', 1000)),
+    )
+    // The app checks that a record does not exist yet before it writes it.
+    await assertSucceeds(getDoc(doc(worker, 'teams', TEAM, 'payments', 'p-new')))
+    await assertFails(getDoc(doc(db(OUTSIDER), 'teams', TEAM, 'payments', 'p-new')))
     // Bad amounts, methods, future hand-over values and zero values are refused.
     await assertFails(setDoc(doc(worker, 'teams', TEAM, 'payments', 'p-zero'), paymentFields('p-zero', 'job-1', WORKER, 0)))
     await assertFails(setDoc(doc(worker, 'teams', TEAM, 'payments', 'p-neg'), paymentFields('p-neg', 'job-1', WORKER, -500)))
     await assertFails(setDoc(doc(worker, 'teams', TEAM, 'payments', 'p-method'), paymentFields('p-method', 'job-1', WORKER, 500, { method: 'cheque' })))
     await assertFails(setDoc(doc(worker, 'teams', TEAM, 'payments', 'p-handed'), paymentFields('p-handed', 'job-1', WORKER, 500, { cashHandedOverAt: 99 })))
-    await assertFails(setDoc(doc(worker, 'teams', TEAM, 'payments', 'p-curr'), paymentFields('p-curr', 'job-1', WORKER, 500, { currency: 'EUR' })))
+    await assertFails(setDoc(doc(worker, 'teams', TEAM, 'payments', 'p-curr'), paymentFields('p-curr', 'job-1', WORKER, 500, { currency: 'USD' })))
+    // A correction cannot take off more than the payment.
+    await assertFails(
+      setDoc(
+        doc(worker, 'teams', TEAM, 'payments', 'p-big'),
+        paymentFields('p-big', 'job-1', WORKER, -10001, { kind: 'correction', correctsId: 'p-1' }),
+      ),
+    )
 
     // Correction: negative, linked to the worker's original payment of the same job.
     await assertSucceeds(
@@ -781,7 +804,7 @@ describe('collected payments', () => {
     const danList = await assertSucceeds(
       getDocs(query(collection(dan, 'teams', TEAM, 'payments'), where('workerUid', '==', 'worker-dan'))),
     )
-    if (danList.size !== 0) throw new Error('Dan must see only own payments')
+    if (danList.docs.some((d) => d.id !== 'p-y')) throw new Error('Dan must see only own payments')
     await assertFails(getDocs(collection(dan, 'teams', TEAM, 'payments')))
     // The owner reads every payment.
     await assertSucceeds(getDoc(doc(owner, 'teams', TEAM, 'payments', 'p-1')))

@@ -343,10 +343,24 @@ data class TeamSyncResult(
 fun netPaidForJob(payments: List<TeamPaymentEntity>, jobId: String): Long =
     payments.filter { it.jobId == jobId }.sumOf { it.amountMinor }
 
+/** What is left of a payment after its corrections. */
+fun correctablePart(original: TeamPaymentEntity, payments: List<TeamPaymentEntity>): Long =
+    original.amountMinor + payments
+        .filter { it.kind == TeamPaymentKind.CORRECTION && it.correctsId == original.id }
+        .sumOf { it.amountMinor }
+
+/** True when the cash is with the owner. A correction follows the payment that it corrects. */
+fun isCashHandedOver(payment: TeamPaymentEntity, payments: List<TeamPaymentEntity>): Boolean =
+    payment.cashHandedOverAt > 0L ||
+        (
+            payment.kind == TeamPaymentKind.CORRECTION &&
+                payments.any { it.id == payment.correctsId && it.cashHandedOverAt > 0L }
+            )
+
 /** Cash that was collected and is not yet marked as handed over to the owner. */
 fun outstandingCashByCurrency(payments: List<TeamPaymentEntity>, workerUid: String? = null): Map<String, Long> =
     payments
-        .filter { it.method == TeamPaymentMethod.CASH && it.cashHandedOverAt == 0L }
+        .filter { it.method == TeamPaymentMethod.CASH && !isCashHandedOver(it, payments) }
         .filter { workerUid == null || it.workerUid == workerUid }
         .groupBy { it.currency }
         .mapValues { (_, rows) -> rows.sumOf { it.amountMinor } }
@@ -361,9 +375,6 @@ fun doneJobHasNoPayment(job: TeamJobEntity, payments: List<TeamPaymentEntity>): 
 fun jobAmountDiffers(job: TeamJobEntity, payments: List<TeamPaymentEntity>): Boolean {
     if (job.deleted || job.amountToCollectMinor <= 0) return false
     val rows = payments.filter { it.jobId == job.id }
-    return rows.isNotEmpty() && rows.sumOf { it.amountMinor } != job.amountToCollectMinor
+    return rows.isNotEmpty() &&
+        (rows.any { it.currency != job.currency } || rows.sumOf { it.amountMinor } != job.amountToCollectMinor)
 }
-
-/** Cash collected by a worker that the owner has not marked as handed over yet. */
-fun unsyncedRowCount(jobs: List<TeamJobEntity>, entries: List<TeamWorkEntryEntity>, payments: List<TeamPaymentEntity>): Int =
-    jobs.count { it.dirty } + entries.count { it.dirty } + payments.count { it.dirty }

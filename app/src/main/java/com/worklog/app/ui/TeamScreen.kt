@@ -3,6 +3,7 @@ package com.worklog.app.ui
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -136,6 +137,7 @@ fun TeamScreen(vm: WorkLogViewModel, onBack: (() -> Unit)? = null) {
             jobs = jobs.map { it.job },
             members = members,
             privatePayments = privatePayments,
+            snackbar = snackbar,
             onBack = { showCash = false },
             onMarkHandedOver = { payment ->
                 scope.launch {
@@ -161,6 +163,7 @@ fun TeamScreen(vm: WorkLogViewModel, onBack: (() -> Unit)? = null) {
         return
     }
     if (currentSession != null && currentSession.isOwner && showCalendar) {
+        BackHandler { showCalendar = false }
         TeamCalendarScreen(
             title = stringResource(R.string.team_calendar_title),
             jobs = jobs.map { it.job },

@@ -12,7 +12,7 @@
     <string name="team_email_invalid">Введите правильный email и пароль от 6 символов</string>
     <string name="team_error_email_in_use">Этот email уже занят другой учётной записью</string>
     <string name="team_error_bad_credentials">Неверный email или пароль</string>
-    <string name="team_error_no_team">Команда с этим email не найдена</string>
+    <string name="team_error_no_team">Для этой почты команда не найдена. Присоединитесь к команде или создайте её ниже. Почта останется привязанной.</string>
 
     <string name="team_payment_record">Записать платёж</string>
     <string name="team_payment_correct">Исправить</string>
@@ -40,7 +40,7 @@
     <string name="team_cash_worker_total">Не передано: %1$s</string>
     <string name="team_cash_collected">Собрано: %1$s</string>
     <string name="team_cash_no_payments">Платежей нет</string>
-    <string name="team_cash_mark_handed">Наличные переданы</string>
+    <string name="team_cash_mark_handed">Отметить передачу наличных</string>
     <string name="team_cash_handed">Передано</string>
     <string name="team_cash_pending">Не передано</string>
     <string name="team_cash_differs">Записано %1$s, причитается %2$s</string>
@@ -58,4 +58,8 @@
     <string name="team_leave_warning_cash">Наличные ещё не переданы: %1$s</string>
     <string name="team_remove_warning_cash">%1$s ещё не передал наличные: %2$s</string>
     <string name="team_leave_anyway">Всё равно выйти</string>
+    <string name="team_password_forgot">Забыли пароль?</string>
+    <string name="team_password_reset_sent">Если у этого адреса есть учётная запись, ссылка для сброса скоро придёт.</string>
+    <string name="team_password_reset_email_first">Сначала введите эл. почту</string>
+    <string name="team_cash_deleted_job">Удалённая работа</string>
 </resources>

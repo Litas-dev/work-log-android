@@ -43,6 +43,13 @@ class TeamRepository(
     private val dao = database.workLogDao()
     private val syncMutex = Mutex()
 
+    /**
+     * An email account without a team (after leaving, or signed in with no team). The next
+     * create or join uses it, so the email keeps working for the new team.
+     */
+    @Volatile
+    private var teamlessAccount: TeamSession? = null
+
     val session: Flow<TeamSession?> = store.session
 
     fun observeJobs(teamId: String): Flow<List<TeamJobEntity>> = dao.observeTeamJobs(teamId)
@@ -61,9 +68,13 @@ class TeamRepository(
         }
         dropStaleSession()
         if (store.load() != null) throw TeamException(TeamError.FORBIDDEN)
-        val api = backend(null)
+        val account = teamlessAccount
+        val api = backend(account)
         val response = withContext(Dispatchers.IO) { api.createTeam(name, owner) }
-        val session = response.session.toSession(projectId, api.refreshToken ?: response.token)
+        val session = response.session.toSession(
+            projectId, api.refreshToken ?: response.token, email = account?.email.orEmpty(),
+        )
+        teamlessAccount = null
         clearAllTeamTables()
         store.save(session)
         return session
@@ -75,10 +86,12 @@ class TeamRepository(
         if (code.isEmpty() || name.isEmpty() || name.length > 80) throw TeamException(TeamError.INVALID_INPUT)
         dropStaleSession()
         if (store.load() != null) throw TeamException(TeamError.FORBIDDEN)
-        val api = backend(null)
+        val account = teamlessAccount
+        val api = backend(account)
         val response = withContext(Dispatchers.IO) { api.joinTeam(code, name) }
         // Start from cursor 0 so the first sync downloads all existing team jobs and entries.
-        val session = response.session.toSession(projectId, api.refreshToken ?: response.token, lastSeq = 0)
+        val session = response.session.toSession(projectId, api.refreshToken ?: response.token, lastSeq = 0, email = account?.email.orEmpty())
+        teamlessAccount = null
         clearAllTeamTables()
         store.save(session)
         return session
@@ -104,12 +117,39 @@ class TeamRepository(
         dropStaleSession()
         if (store.load() != null) throw TeamException(TeamError.FORBIDDEN)
         val api = backend(null)
-        val response = withContext(Dispatchers.IO) { api.signInWithEmail(clean, password) }
+        val response = try {
+            withContext(Dispatchers.IO) { api.signInWithEmail(clean, password) }
+        } catch (error: TeamException) {
+            val token = api.refreshToken
+            if (error.error == TeamError.NO_TEAM && token != null) teamlessAccount = accountOnly(token, clean)
+            throw error
+        }
+        teamlessAccount = null
         val session = response.session.toSession(projectId, api.refreshToken ?: response.token, lastSeq = 0, email = clean)
         clearAllTeamTables()
         store.save(session)
         return session
     }
+
+    /** Sends an email with a link to set a new password. */
+    suspend fun sendPasswordReset(email: String) {
+        val clean = email.trim().lowercase()
+        if (!clean.contains('@') || clean.length > 120) throw TeamException(TeamError.INVALID_INPUT)
+        withContext(Dispatchers.IO) { backend(null).sendPasswordReset(clean) }
+    }
+
+    /** Sign-in data without a team, for the next create or join. */
+    private fun accountOnly(token: String, email: String) = TeamSession(
+        serverUrl = projectId,
+        teamId = "",
+        teamName = "",
+        memberId = "",
+        memberName = "",
+        role = "",
+        token = token,
+        inviteCode = "",
+        email = email,
+    )
 
     /** A session from the old Node team server can no longer sync, so remove it and its data. */
     private suspend fun dropStaleSession() {
@@ -132,6 +172,7 @@ class TeamRepository(
                 if (error.error != TeamError.UNAUTHORIZED) throw error
             }
             forgetTeamLocked()
+            if (current.email.isNotBlank()) teamlessAccount = accountOnly(current.token, current.email)
         }
     }
 
@@ -231,18 +272,9 @@ class TeamRepository(
             } else {
                 emptyList()
             }
-            for (jobId in removedJobIds) {
-                dao.deleteTeamJobRow(jobId, current.teamId)
-                for (entry in dao.getAllTeamEntries(current.teamId).filter { it.jobId == jobId }) {
-                    val sentAt = sentEntryTimes[entry.id]
-                    if (entry.dirty && sentAt == entry.updatedAt) {
-                        // An unsynced entry for a job the worker no longer has: send a tombstone.
-                        dao.upsertTeamEntries(listOf(entry.copy(deleted = true, dirty = true)))
-                    } else if (!entry.dirty) {
-                        dao.deleteTeamEntryRow(entry.id, current.teamId)
-                    }
-                }
-            }
+            // Work entries stay: the hours were done, and the screens show only entries of jobs
+            // that are still on this phone.
+            for (jobId in removedJobIds) dao.deleteTeamJobRow(jobId, current.teamId)
 
             val localEntries = dao.getAllTeamEntries(current.teamId).associateBy { it.id }
             val entriesToSave = response.entries.mapNotNull { remote ->
@@ -258,7 +290,12 @@ class TeamRepository(
             val localPayments = dao.getAllTeamPayments(current.teamId).associateBy { it.id }
             val paymentsToSave = response.payments.map { remote ->
                 val local = localPayments[remote.id]
-                remote.toEntity(
+                // The owner may mark cash as handed over while this sync runs. That mark never
+                // goes back.
+                remote.copy(
+                    cashHandedOverAt = maxOf(remote.cashHandedOverAt, local?.cashHandedOverAt ?: 0L),
+                    ownerConfirmed = remote.ownerConfirmed || local?.ownerConfirmed == true,
+                ).toEntity(
                     teamId = current.teamId,
                     dirty = false,
                     updatedAt = local?.updatedAt ?: remote.paidAt,
@@ -418,7 +455,7 @@ class TeamRepository(
         if (job.deleted) throw TeamException(TeamError.NOT_FOUND)
         val cleanNote = note.trim()
         if (workDate < 0 || workDate > 3_000_000 || cleanNote.length > 2000) throw TeamException(TeamError.INVALID_INPUT)
-        if (minutes !in 0..1440 || expenseMinor < 0) throw TeamException(TeamError.INVALID_INPUT)
+        if (minutes !in 0..1440 || expenseMinor < 0 || expenseMinor > FirebaseTeamApi.MAX_AMOUNT_MINOR) throw TeamException(TeamError.INVALID_INPUT)
         if (minutes == 0 && expenseMinor == 0L) throw TeamException(TeamError.INVALID_INPUT)
         val id = existing?.id ?: UUID.randomUUID().toString()
         val row = TeamWorkEntryEntity(
@@ -501,7 +538,9 @@ class TeamRepository(
         if (original.workerUid != current.memberId) throw TeamException(TeamError.FORBIDDEN)
         if (original.kind != TeamPaymentKind.PAYMENT) throw TeamException(TeamError.INVALID_INPUT)
         val cleanNote = note.trim()
-        if (amountMinor >= 0 || -amountMinor > original.amountMinor) throw TeamException(TeamError.INVALID_INPUT)
+        // All corrections together cannot take off more than was paid.
+        val remaining = correctablePart(original, dao.getAllTeamPayments(current.teamId))
+        if (amountMinor >= 0 || -amountMinor > remaining) throw TeamException(TeamError.INVALID_INPUT)
         if (paidAt <= 0 || cleanNote.length > 500) throw TeamException(TeamError.INVALID_INPUT)
         val row = TeamPaymentEntity(
             id = UUID.randomUUID().toString(),

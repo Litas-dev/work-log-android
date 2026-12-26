@@ -505,6 +505,9 @@ class WorkLogViewModel(application: Application) : AndroidViewModel(application)
         teamRepo.linkEmail(email, password)
     }
 
+    /** Sends an email with a link to set a new password. */
+    suspend fun sendTeamPasswordReset(email: String): Result<Unit> = teamResult { teamRepo.sendPasswordReset(email) }
+
     /** Signs in with email and password on a new phone and restores the team session. */
     suspend fun signInTeamEmail(email: String, password: String): Result<TeamSession> = teamResult {
         val session = teamRepo.signInWithEmail(email, password)

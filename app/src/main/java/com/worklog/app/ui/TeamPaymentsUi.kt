@@ -1,8 +1,10 @@
 package com.worklog.app.ui
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
@@ -17,6 +19,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -51,6 +54,7 @@ import com.worklog.app.team.TeamPaymentKind
 import com.worklog.app.team.TeamPaymentMethod
 import com.worklog.app.team.TeamSession
 import com.worklog.app.team.doneJobHasNoPayment
+import com.worklog.app.team.isCashHandedOver
 import com.worklog.app.team.jobAmountDiffers
 import com.worklog.app.team.outstandingCashByCurrency
 import com.worklog.app.ui.components.AppTextField
@@ -64,6 +68,8 @@ import com.worklog.app.ui.components.SectionHeading
 import com.worklog.app.ui.components.BannerTone
 import com.worklog.app.ui.theme.LocalWorkLogColors
 import kotlinx.coroutines.launch
+import java.time.Instant
+import java.time.ZoneId
 
 // ---------------------------------------------------------------------------
 // Email sign-in card (link an email to the current account, or sign in)
@@ -184,6 +190,26 @@ internal fun TeamSignInCard(
                     enabled = !busy && email.isNotBlank() && password.isNotBlank(),
                     modifier = Modifier.fillMaxWidth(),
                 )
+                TextButton(
+                    onClick = {
+                        val clean = email.trim()
+                        if (!clean.contains('@')) {
+                            localError = context.getString(R.string.team_password_reset_email_first)
+                            return@TextButton
+                        }
+                        busy = true
+                        scope.launch {
+                            val result = vm.sendTeamPasswordReset(clean)
+                            busy = false
+                            if (result.isSuccess) {
+                                snackbar.showSnackbar(context.getString(R.string.team_password_reset_sent))
+                            } else {
+                                localError = context.getString(teamAuthErrorText(result.exceptionOrNull()!!))
+                            }
+                        }
+                    },
+                    enabled = !busy,
+                ) { Text(stringResource(R.string.team_password_forgot)) }
             }
         }
     }
@@ -223,13 +249,12 @@ internal fun TeamPaymentDialog(
                 Spacer(Modifier.height(8.dp))
                 Text(stringResource(R.string.team_payment_method), style = MaterialTheme.typography.labelLarge)
                 Spacer(Modifier.height(6.dp))
-                Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
                     TeamPaymentMethod.ALL.forEach { option ->
                         ChoiceChip(
                             label = stringResource(teamPaymentMethodLabel(option)),
                             selected = method == option,
                             onClick = { method = option },
-                            modifier = Modifier.weight(1f),
                         )
                     }
                 }
@@ -271,6 +296,7 @@ internal fun TeamPaymentDialog(
 @Composable
 internal fun TeamCorrectionDialog(
     original: TeamPaymentEntity,
+    remainingMinor: Long,
     onDismiss: () -> Unit,
     onSave: (negativeAmountMinor: Long, note: String) -> Unit,
 ) {
@@ -311,7 +337,7 @@ internal fun TeamCorrectionDialog(
         confirmButton = {
             TextButton(onClick = {
                 val amount = parseMoneyToMinor(amountText)
-                if (amount == null || amount <= 0 || amount > original.amountMinor) {
+                if (amount == null || amount <= 0 || amount > remainingMinor) {
                     error = context.getString(R.string.team_payment_invalid_amount)
                     return@TextButton
                 }
@@ -344,16 +370,20 @@ internal fun teamPaymentLine(payment: TeamPaymentEntity): String {
     } else {
         ""
     }
-    val date = formatDate(payment.paidAt / 86_400_000L, DateFormatOption.SYSTEM, locale)
+    val date = formatDate(
+        Instant.ofEpochMilli(payment.paidAt).atZone(ZoneId.systemDefault()).toLocalDate().toEpochDay(),
+        DateFormatOption.SYSTEM,
+        locale,
+    )
     val note = if (payment.note.isNotBlank()) " · ${payment.note}" else ""
     return kind + formatMoney(payment.amountMinor, payment.currency, locale) + " · " + method + " · " + date + note
 }
 
 /** Cash status line for a payment, or the method line for card and transfer. */
 @Composable
-internal fun teamPaymentStatusLine(payment: TeamPaymentEntity): String = when {
+internal fun teamPaymentStatusLine(payment: TeamPaymentEntity, payments: List<TeamPaymentEntity>): String = when {
     payment.method != TeamPaymentMethod.CASH -> stringResource(R.string.team_payment_non_cash, stringResource(teamPaymentMethodLabel(payment.method)))
-    payment.cashHandedOverAt > 0 -> stringResource(R.string.team_payment_cash_status_done)
+    isCashHandedOver(payment, payments) -> stringResource(R.string.team_payment_cash_status_done)
     else -> stringResource(R.string.team_payment_cash_status_pending)
 }
 
@@ -367,6 +397,7 @@ internal fun CashToCollectScreen(
     jobs: List<TeamJobEntity>,
     members: List<TeamMemberDto>,
     privatePayments: List<PaymentEntity>,
+    snackbar: SnackbarHostState,
     onBack: () -> Unit,
     onMarkHandedOver: (TeamPaymentEntity) -> Unit,
     onLink: (TeamPaymentEntity, Long?) -> Unit,
@@ -374,6 +405,7 @@ internal fun CashToCollectScreen(
     val extra = LocalWorkLogColors.current
     val locale = LocalConfiguration.current.locales[0]
     val jobsById = jobs.associateBy { it.id }
+    BackHandler(onBack = onBack)
     var linkTarget by remember { mutableStateOf<TeamPaymentEntity?>(null) }
     val workerIds = members.filter { it.role != "owner" }.map { it.id } +
         payments.map { it.workerUid }.distinct().filter { uid -> members.none { it.id == uid } }
@@ -383,6 +415,7 @@ internal fun CashToCollectScreen(
         containerColor = extra.background,
         contentWindowInsets = WindowInsets(0, 0, 0, 0),
         topBar = { AppTopBar(title = stringResource(R.string.team_cash_title), onBack = onBack) },
+        snackbarHost = { SnackbarHost(snackbar) },
     ) { padding ->
         LazyColumn(
             modifier = Modifier.fillMaxSize().padding(padding),
@@ -398,7 +431,8 @@ internal fun CashToCollectScreen(
             }
             item { SectionHeading(text = stringResource(R.string.team_members_title)) }
             items(workerIds, key = { "worker-$it" }) { uid ->
-                val name = members.firstOrNull { it.id == uid }?.name ?: uid
+                val name = members.firstOrNull { it.id == uid }?.name
+                    ?: payments.firstOrNull { it.workerUid == uid }?.workerName.orEmpty()
                 val mine = payments.filter { it.workerUid == uid }
                 if (mine.isNotEmpty()) {
                     val outstanding = outstandingCashByCurrency(payments, uid)
@@ -417,7 +451,7 @@ internal fun CashToCollectScreen(
                             }
                         }
                         Spacer(Modifier.height(2.dp))
-                        val collected = mine.filter { it.amountMinor > 0 }.groupBy { it.currency }
+                        val collected = mine.groupBy { it.currency }
                             .mapValues { (_, rows) -> rows.sumOf { it.amountMinor } }
                         collected.forEach { (currency, amount) ->
                             Text(
@@ -434,27 +468,38 @@ internal fun CashToCollectScreen(
             if (payments.isNotEmpty()) {
                 val jobIds = payments.map { it.jobId }.distinct()
                 items(jobIds, key = { "job-$it" }) { jobId ->
-                    val job = jobsById[jobId] ?: return@items
+                    // The job may be deleted; the collected money must stay visible.
+                    val job = jobsById[jobId]
                     val rows = payments.filter { it.jobId == jobId }.sortedByDescending { it.paidAt }
-                    val net = rows.sumOf { it.amountMinor }
+                    val collected = rows.groupBy { it.currency }.entries.joinToString(" + ") { (currency, list) ->
+                        formatMoney(list.sumOf { it.amountMinor }, currency, locale)
+                    }
                     SectionCard {
-                        Text(job.title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                        Text(
+                            job?.title ?: stringResource(R.string.team_cash_deleted_job),
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.Bold,
+                        )
                         Spacer(Modifier.height(2.dp))
                         Text(
-                            text = stringResource(
-                                R.string.team_cash_job_collected,
-                                formatMoney(net, job.currency, locale),
-                                formatMoney(job.amountToCollectMinor, job.currency, locale),
-                            ),
+                            text = if (job != null && job.amountToCollectMinor > 0) {
+                                stringResource(
+                                    R.string.team_cash_job_collected,
+                                    collected,
+                                    formatMoney(job.amountToCollectMinor, job.currency, locale),
+                                )
+                            } else {
+                                stringResource(R.string.team_cash_collected, collected)
+                            },
                             style = MaterialTheme.typography.bodyMedium,
                             fontWeight = FontWeight.SemiBold,
                         )
-                        if (jobAmountDiffers(job, payments)) {
+                        if (job != null && jobAmountDiffers(job, payments)) {
                             Spacer(Modifier.height(4.dp))
                             InfoBanner(
                                 text = stringResource(
                                     R.string.team_cash_differs,
-                                    formatMoney(net, job.currency, locale),
+                                    collected,
                                     formatMoney(job.amountToCollectMinor, job.currency, locale),
                                 ),
                                 tone = BannerTone.WARNING,
@@ -473,7 +518,7 @@ internal fun CashToCollectScreen(
                             Spacer(Modifier.height(6.dp))
                             Text(teamPaymentLine(payment), style = MaterialTheme.typography.bodyMedium)
                             Text(
-                                text = (members.firstOrNull { it.id == payment.workerUid }?.name ?: payment.workerName) + " · " + teamPaymentStatusLine(payment),
+                                text = (members.firstOrNull { it.id == payment.workerUid }?.name ?: payment.workerName) + " · " + teamPaymentStatusLine(payment, payments),
                                 style = MaterialTheme.typography.bodySmall,
                                 color = extra.secondaryText,
                             )

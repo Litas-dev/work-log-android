@@ -111,7 +111,7 @@ service cloud.firestore {
         && d.memberName is string && d.memberName.size() <= 80
         && d.workDate is int && d.workDate >= 0 && d.workDate <= 3000000
         && d.minutes is int && d.minutes >= 0 && d.minutes <= 1440
-        && d.expenseMinor is int && d.expenseMinor >= 0
+        && d.expenseMinor is int && d.expenseMinor >= 0 && d.expenseMinor <= 100000000000
         && d.note is string && d.note.size() <= 2000
         && d.updatedAt is int && d.updatedAt >= 0
         && d.deleted is bool
@@ -142,6 +142,12 @@ service cloud.firestore {
           (d.kind == 'payment' && d.amountMinor > 0 && d.correctsId == '')
           || d.kind == 'correction'
         );
+    }
+
+    // Sequence numbers move in small steps, so a member cannot push the counter to the end of
+    // the number range and block the sync of the whole team.
+    function validSeqStep(teamId, serverSeq) {
+      return serverSeq <= teamData(teamId).seq + 1000;
     }
 
     function jobOf(teamId, jobId) {
@@ -176,7 +182,8 @@ service cloud.firestore {
           (isMember(teamId)
             && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['seq'])
             && request.resource.data.seq is int
-            && request.resource.data.seq > resource.data.seq)
+            && request.resource.data.seq > resource.data.seq
+            && request.resource.data.seq <= resource.data.seq + 1000)
           // 1b. Migration of a 1.3.0 team: the owner removes the legacy inviteCode field.
           || (isOwner(teamId)
             && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['inviteCode'])
@@ -304,9 +311,10 @@ service cloud.firestore {
       allow create: if isOwner(teamId)
         && request.resource.data.id == jobId
         && request.resource.data.createdBy == request.auth.uid
-        && validJob(request.resource.data);
+        && validJob(request.resource.data)
+        && validSeqStep(teamId, request.resource.data.serverSeq);
 
-      allow update: if
+      allow update: if validSeqStep(teamId, request.resource.data.serverSeq) && (
         // The owner edits every field of the job.
         (isOwner(teamId)
           && validJob(request.resource.data)
@@ -322,7 +330,7 @@ service cloud.firestore {
           && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'updatedAt', 'serverSeq'])
           && workerStatusChange(resource.data.status, request.resource.data.status)
           && request.resource.data.updatedAt > resource.data.updatedAt
-          && request.resource.data.serverSeq > resource.data.serverSeq);
+          && request.resource.data.serverSeq > resource.data.serverSeq));
 
       allow delete: if false;
     }
@@ -337,7 +345,8 @@ service cloud.firestore {
       allow create: if isMember(teamId)
         && request.resource.data.id == entryId
         && request.resource.data.memberId == request.auth.uid
-        && validEntry(request.resource.data);
+        && validEntry(request.resource.data)
+        && validSeqStep(teamId, request.resource.data.serverSeq);
 
       allow update: if isMember(teamId)
         && validEntry(request.resource.data)
@@ -347,7 +356,8 @@ service cloud.firestore {
         && request.resource.data.memberName == resource.data.memberName
         && (resource.data.memberId == request.auth.uid || isOwner(teamId))
         && request.resource.data.updatedAt > resource.data.updatedAt
-        && request.resource.data.serverSeq > resource.data.serverSeq;
+        && request.resource.data.serverSeq > resource.data.serverSeq
+        && validSeqStep(teamId, request.resource.data.serverSeq);
 
       allow delete: if false;
     }
@@ -358,8 +368,9 @@ service cloud.firestore {
 
     match /teams/{teamId}/payments/{paymentId} {
       // The owner reads every payment. A worker reads only their own records, also in lists.
+      // A missing document can be checked by a member (the app does this before the first write).
       allow get: if isOwner(teamId)
-        || (isMember(teamId) && resource.data.workerUid == request.auth.uid);
+        || (isMember(teamId) && (resource == null || resource.data.workerUid == request.auth.uid));
       allow list: if isOwner(teamId)
         || (isMember(teamId) && resource.data.workerUid == request.auth.uid);
 
@@ -367,9 +378,10 @@ service cloud.firestore {
         && request.resource.data.id == paymentId
         && request.resource.data.workerUid == request.auth.uid
         && validPayment(request.resource.data)
+        // The worker may send the record after the owner took the job away or changed it, so
+        // the job must exist but the current assignment is not checked: collected money must
+        // always reach the owner. The record always carries the id of its author.
         && exists(jobOf(teamId, request.resource.data.jobId))
-        && request.auth.uid in get(jobOf(teamId, request.resource.data.jobId)).data.assignedUids
-        && request.resource.data.currency == get(jobOf(teamId, request.resource.data.jobId)).data.currency
         && (
           request.resource.data.kind == 'payment'
           || (
@@ -378,6 +390,8 @@ service cloud.firestore {
             && get(paymentOf(teamId, request.resource.data.correctsId)).data.workerUid == request.auth.uid
             && get(paymentOf(teamId, request.resource.data.correctsId)).data.jobId == request.resource.data.jobId
             && get(paymentOf(teamId, request.resource.data.correctsId)).data.kind == 'payment'
+            && get(paymentOf(teamId, request.resource.data.correctsId)).data.currency == request.resource.data.currency
+            && -request.resource.data.amountMinor <= get(paymentOf(teamId, request.resource.data.correctsId)).data.amountMinor
           )
         );
 

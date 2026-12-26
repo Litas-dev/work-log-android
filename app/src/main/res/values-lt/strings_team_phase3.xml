@@ -12,7 +12,7 @@
     <string name="team_email_invalid">Įveskite tinkamą el. paštą ir bent 6 simbolių slaptažodį</string>
     <string name="team_error_email_in_use">Šis el. paštas jau naudojamas kitos paskyros</string>
     <string name="team_error_bad_credentials">Neteisingas el. paštas arba slaptažodis</string>
-    <string name="team_error_no_team">Su šiuo el. paštu komanda nerasta</string>
+    <string name="team_error_no_team">Su šiuo el. paštu komanda nerasta. Prisijunkite prie komandos arba sukurkite ją žemiau. El. paštas liks susietas.</string>
 
     <string name="team_payment_record">Įrašyti mokėjimą</string>
     <string name="team_payment_correct">Pataisyti</string>
@@ -40,7 +40,7 @@
     <string name="team_cash_worker_total">Neperduota: %1$s</string>
     <string name="team_cash_collected">Surinkta: %1$s</string>
     <string name="team_cash_no_payments">Mokėjimų neįrašyta</string>
-    <string name="team_cash_mark_handed">Grynieji perduoti</string>
+    <string name="team_cash_mark_handed">Pažymėti, kad grynieji perduoti</string>
     <string name="team_cash_handed">Perduota</string>
     <string name="team_cash_pending">Neperduota</string>
     <string name="team_cash_differs">Įrašyta %1$s, priklauso %2$s</string>
@@ -58,4 +58,8 @@
     <string name="team_leave_warning_cash">Grynieji dar neperduoti: %1$s</string>
     <string name="team_remove_warning_cash">%1$s dar neperdavė grynųjų: %2$s</string>
     <string name="team_leave_anyway">Vis tiek išeiti</string>
+    <string name="team_password_forgot">Pamiršote slaptažodį?</string>
+    <string name="team_password_reset_sent">Jei šis el. paštas turi paskyrą, netrukus gausite atkūrimo nuorodą.</string>
+    <string name="team_password_reset_email_first">Pirmiausia įveskite el. paštą</string>
+    <string name="team_cash_deleted_job">Ištrintas darbas</string>
 </resources>
