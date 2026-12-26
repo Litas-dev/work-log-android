@@ -141,7 +141,13 @@ app/src/androidTest/             Instrumented tests (PDF, DB/backup, intents/pri
 
 ## Team work on Firebase
 
-The team feature uses Firebase project `kostas-coding-ai`: anonymous Firebase Authentication plus Cloud Firestore. There is no team server to host. The app talks to the Firebase REST API directly (no Firebase SDK, no `google-services.json` in the repo). The public web config is in `app/build.gradle.kts` (`FIREBASE_PROJECT_ID`, `FIREBASE_API_KEY`; override with environment variables to use another project).
+The team feature uses Firebase project `kostas-coding-ai`: anonymous Firebase Authentication plus Cloud Firestore. There is no team server to host. The app talks to the Firebase REST API directly (no Firebase SDK, no `google-services.json` in the repo).
+
+Firebase config and the API key:
+
+- No API key is stored in this repository. `app/build.gradle.kts` reads `FIREBASE_API_KEY` from the environment, from `~/.gradle/gradle.properties`, or from `-PFIREBASE_API_KEY=...`. Release builds stop with an error when the key is missing. In GitHub Actions, set the repository secret `FIREBASE_API_KEY` (Settings → Secrets and variables → Actions). `FIREBASE_PROJECT_ID` can be set the same way and defaults to `kostas-coding-ai`.
+- A Firebase Web API key is not a server secret. It is compiled into every APK and can always be read from the app. Do not commit it and do not rely on encoding or hiding it. Restrict the key in Google Cloud Console → APIs & Services → Credentials: API restrictions to Identity Toolkit API and Cloud Firestore API, plus an Android application restriction for package `com.worklog.app` (and `com.worklog.app.debug` for debug builds). Real access control comes from `firebase/firestore.rules`.
+- If a key was ever committed or shared, treat it as leaked: delete or rotate it in Google Cloud Console, put the new key in the environment and in the `FIREBASE_API_KEY` GitHub secret, then resolve the GitHub secret scanning alert as revoked. Removing the key from files does not remove it from git history or from old APKs; rewriting history and deleting old releases is a separate, manual step.
 
 Firestore layout:
 

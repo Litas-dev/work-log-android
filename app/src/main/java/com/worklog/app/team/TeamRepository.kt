@@ -37,7 +37,7 @@ class TeamRepository(
     private val database: WorkLogDatabase,
     private val store: TeamSessionStore,
     private val projectId: String = FirebaseTeamApi.DEFAULT_PROJECT_ID,
-    private val apiKey: String = FirebaseTeamApi.DEFAULT_API_KEY,
+    private val apiKey: String = "",
 ) {
     private val dao = database.workLogDao()
     private val syncMutex = Mutex()

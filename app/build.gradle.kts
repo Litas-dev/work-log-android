@@ -39,11 +39,23 @@ android {
 
         buildConfigField("String", "GITHUB_OWNER", "\"Litas-dev\"")
         buildConfigField("String", "GITHUB_REPO", "\"work-log-android\"")
-        // Public Firebase web config. Override with environment variables to use another project.
+        // Firebase config. No API key is stored in the repository: set FIREBASE_API_KEY in the
+        // environment, in ~/.gradle/gradle.properties or with -PFIREBASE_API_KEY=... .
+        // CI and release builds read it from the GitHub Actions secret FIREBASE_API_KEY.
         val firebaseProjectId = System.getenv("FIREBASE_PROJECT_ID")?.trim().takeUnless { it.isNullOrEmpty() }
+            ?: (project.findProperty("FIREBASE_PROJECT_ID") as String?)?.trim().takeUnless { it.isNullOrEmpty() }
             ?: "kostas-coding-ai"
         val firebaseApiKey = System.getenv("FIREBASE_API_KEY")?.trim().takeUnless { it.isNullOrEmpty() }
-            ?: "AIzaSyDy2gLpY1OwOeGO4iaE7kpTJ-xf2PPdu9I"
+            ?: (project.findProperty("FIREBASE_API_KEY") as String?)?.trim().takeUnless { it.isNullOrEmpty() }
+            ?: ""
+        if (firebaseApiKey.isEmpty() &&
+            gradle.startParameter.taskNames.any { it.contains("release", ignoreCase = true) }
+        ) {
+            throw GradleException(
+                "FIREBASE_API_KEY is not set. Set it in the environment, " +
+                    "in ~/.gradle/gradle.properties, or with -PFIREBASE_API_KEY=... to build a release.",
+            )
+        }
         buildConfigField("String", "FIREBASE_PROJECT_ID", "\"${firebaseProjectId.replace("\"", "")}\"")
         buildConfigField("String", "FIREBASE_API_KEY", "\"${firebaseApiKey.replace("\"", "")}\"")
     }

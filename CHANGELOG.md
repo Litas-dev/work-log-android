@@ -6,6 +6,10 @@ All notable changes to Work Log are recorded here. Versions follow semantic vers
 
 Room schema v5 (new columns on `team_jobs`). Backup format v2 is unchanged; old backups still restore. No release yet.
 
+### Security
+
+- The Firebase Web API key is no longer stored in the repository. `app/build.gradle.kts` reads `FIREBASE_API_KEY` from the environment, from Gradle properties, or from the GitHub Actions secret `FIREBASE_API_KEY`; release builds fail when the key is missing. The key from v1.3.0 was committed and flagged by GitHub secret scanning: rotate it in Google Cloud Console, restrict the new key, and resolve the alert as revoked. Removing it from files does not remove it from git history or old APKs.
+
 ### Added
 
 - Team jobs have assigned workers, start and end time (HH:MM), contact name and phone, amount to collect (integer minor units + currency) and a status: planned, started, done, cancelled. The owner edits all fields; the job editor warns when an assigned worker already has another job at the same time.

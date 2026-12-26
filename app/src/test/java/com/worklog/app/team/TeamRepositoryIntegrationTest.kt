@@ -54,6 +54,7 @@ class TeamRepositoryIntegrationTest {
 
     private val day = LocalDate.of(2026, 12, 24).toEpochDay()
     private val projectId = FirebaseTeamApi.DEFAULT_PROJECT_ID
+    private val testApiKey = "test-api-key"
 
     @Before
     fun setUp() = runBlocking {
@@ -66,8 +67,8 @@ class TeamRepositoryIntegrationTest {
         WorkLogRepository(databaseB).initialize()
         storeA = MemoryTeamSessionStore()
         storeB = MemoryTeamSessionStore()
-        repoA = TeamRepository(databaseA, storeA, projectId, FirebaseTeamApi.DEFAULT_API_KEY)
-        repoB = TeamRepository(databaseB, storeB, projectId, FirebaseTeamApi.DEFAULT_API_KEY)
+        repoA = TeamRepository(databaseA, storeA, projectId, testApiKey)
+        repoB = TeamRepository(databaseB, storeB, projectId, testApiKey)
     }
 
     @After
@@ -144,7 +145,7 @@ class TeamRepositoryIntegrationTest {
             WorkLogDatabase::class.java,
         ).allowMainThreadQueries().build()
         try {
-            val otherRepo = TeamRepository(otherDb, otherStore, projectId, FirebaseTeamApi.DEFAULT_API_KEY)
+            val otherRepo = TeamRepository(otherDb, otherStore, projectId, testApiKey)
             val other = otherRepo.createTeam("Other Team", "Chris")
             otherRepo.sync()
             assertTrue(otherDb.workLogDao().getAllTeamJobs(other.teamId).isEmpty())
@@ -390,7 +391,7 @@ class TeamRepositoryIntegrationTest {
             assertEquals(TeamError.OWNER_CANNOT_LEAVE, error.error)
         }
         // Sync with no team is harmless for the local store.
-        val freshRepo = TeamRepository(databaseB, storeB, projectId, FirebaseTeamApi.DEFAULT_API_KEY)
+        val freshRepo = TeamRepository(databaseB, storeB, projectId, testApiKey)
         try {
             freshRepo.sync()
         } catch (error: TeamException) {
@@ -551,7 +552,7 @@ class TeamRepositoryIntegrationTest {
         val otherContext = ApplicationProvider.getApplicationContext<Context>()
         val otherDb = Room.inMemoryDatabaseBuilder(otherContext, WorkLogDatabase::class.java).allowMainThreadQueries().build()
         try {
-            val otherRepo = TeamRepository(otherDb, otherStore, projectId, FirebaseTeamApi.DEFAULT_API_KEY)
+            val otherRepo = TeamRepository(otherDb, otherStore, projectId, testApiKey)
             val other = otherRepo.joinTeam(owner.inviteCode, "Chris")
             otherRepo.sync()
             assertTrue(otherDb.workLogDao().getAllTeamJobs(other.teamId).isEmpty())

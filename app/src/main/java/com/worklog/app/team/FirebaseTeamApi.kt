@@ -1168,7 +1168,6 @@ class FirebaseTeamApi(
 
     companion object {
         const val DEFAULT_PROJECT_ID = "kostas-coding-ai"
-        const val DEFAULT_API_KEY = "AIzaSyDy2gLpY1OwOeGO4iaE7kpTJ-xf2PPdu9I"
         const val MAX_TEAM_MEMBERS = 50L
         const val MAX_AMOUNT_MINOR = 100_000_000_000L
         private const val MAX_CONFLICT_RETRIES = 4
