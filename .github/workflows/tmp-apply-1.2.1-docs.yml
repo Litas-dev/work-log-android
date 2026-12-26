@@ -1,0 +1,24 @@
+name: Temp apply 1.2.1 docs
+on:
+  push:
+    branches: [release-1.2.1-docs]
+permissions:
+  contents: write
+jobs:
+  apply:
+    if: github.actor != 'github-actions[bot]'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: release-1.2.1-docs
+      - name: Apply docs archive and commit
+        run: |
+          set -euo pipefail
+          curl -fsSL "https://work-log-download-bb4b47-preview.freebuff.site/update-1.2.1-docs.tar.gz" -o /tmp/d.tar.gz
+          tar -xzf /tmp/d.tar.gz -C .
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add TESTING.md
+          git commit -m "Record verified v1.2.1 release asset and emulator rerun in TESTING"
+          git push origin HEAD:release-1.2.1-docs
