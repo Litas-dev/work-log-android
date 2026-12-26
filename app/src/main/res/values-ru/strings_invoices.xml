@@ -1,0 +1,72 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="invoices_title">Счета</string>
+    <string name="invoices_search">Поиск счетов</string>
+    <string name="invoices_search_hint">Номер, клиент или описание работы</string>
+    <string name="invoice_filter_unpaid">Неоплаченные</string>
+    <string name="invoices_summary_title">Сводка счетов</string>
+    <string name="invoices_shown_count">Показано счетов</string>
+    <string name="invoices_shown_outstanding">Долг по показанным счетам</string>
+    <string name="invoices_empty_title">Счетов пока нет</string>
+    <string name="invoices_empty_message">Завершите работу и создайте счёт на экране работы.</string>
+    <string name="invoices_go_to_jobs">Перейти к работам</string>
+    <string name="invoices_no_matches_title">Счета не найдены</string>
+    <string name="invoices_no_matches_message">Измените фильтр или текст поиска.</string>
+    <string name="invoice_total">Сумма счёта</string>
+    <string name="invoice_balance_due">К оплате</string>
+    <string name="invoice_due_short">Срок %1$s</string>
+    <string name="invoice_dated">Дата %1$s</string>
+    <string name="invoice_create">Создать счёт</string>
+    <string name="invoice_job_fully_invoiced">Эта работа уже полностью выставлена в счёт.</string>
+    <string name="invoice_only_completed">Счёт можно создать только для завершённых работ.</string>
+
+    <string name="invoice_builder_title">Новый счёт</string>
+    <string name="invoice_builder_job_title">Работа для счёта</string>
+    <string name="invoice_builder_client">Клиент</string>
+    <string name="invoice_builder_job_total">Сумма работы</string>
+    <string name="invoice_builder_already_invoiced">Уже выставлено</string>
+    <string name="invoice_builder_unbilled">Ещё не выставлено</string>
+    <string name="invoice_builder_payments">Уже полученные платежи</string>
+    <string name="invoice_builder_existing_warning">У этой работы уже есть счетов: %1$d. Новый счёт будет дополнительным и не продублирует сумму работы автоматически.</string>
+    <string name="invoice_builder_allow_additional">Выставить дополнительный счёт за эту работу</string>
+    <string name="invoice_builder_details_title">Детали счёта</string>
+    <string name="invoice_date">Дата счёта</string>
+    <string name="invoice_due_date">Срок оплаты</string>
+    <string name="invoice_language">Язык счёта</string>
+    <string name="invoice_language_hint">PDF и письмо используют этот язык. Он совпадает с языком приложения. Его можно изменить для каждого счёта.</string>
+    <string name="invoice_builder_amount_currency">Сумма счёта (%1$s)</string>
+    <string name="invoice_builder_amount_hint">Можно выставить часть работы. Максимум: %1$s</string>
+    <string name="invoice_builder_payment_instructions">Инструкции по оплате</string>
+    <string name="invoice_notes">Заметки к счёту</string>
+    <string name="invoice_builder_save_draft">Сохранить черновик</string>
+    <string name="invoice_builder_create">Создать счёт</string>
+    <string name="invoice_business_missing">Добавьте название бизнеса в настройках перед созданием счёта.</string>
+    <string name="invoice_open_settings">Открыть настройки</string>
+
+    <string name="invoice_detail_title">Счёт</string>
+    <string name="invoice_not_found_title">Счёт не найден</string>
+    <string name="invoice_not_found_message">Возможно, этот счёт был удалён.</string>
+    <string name="invoice_draft_note">Это черновик. Он не считается выставленным счётом, пока вы не отметите его как готовый.</string>
+    <string name="invoice_ready_note">Этот счёт готов к отправке. Отмечайте как отправленный только после фактической отправки.</string>
+    <string name="invoice_sent_note">Этот счёт отмечен как отправленный. Статус оплаты обновляется автоматически при записи платежей.</string>
+    <string name="invoice_mark_ready">Отметить как готовый</string>
+    <string name="invoice_mark_sent">Отметить как отправленный</string>
+    <string name="invoice_marked_ready">Счёт отмечен как готовый.</string>
+    <string name="invoice_marked_sent">Счёт отмечен как отправленный.</string>
+    <string name="invoice_email_note">Письмо откроет ваше почтовое приложение с прикреплённым PDF. Work Log не отправляет письмо и не отмечает счёт как отправленный автоматически.</string>
+    <string name="invoice_email_opened_note">Выберите почтовое приложение и отправьте письмо. Затем отметьте счёт как отправленный.</string>
+    <string name="invoice_email_chooser_title">Отправить счёт по почте</string>
+    <string name="invoice_share_chooser_title">Поделиться PDF счёта</string>
+    <string name="invoice_pdf_saved">PDF сохранён.</string>
+    <string name="invoice_delete_draft">Удалить черновик</string>
+    <string name="invoice_delete_draft_title">Удалить черновик счёта?</string>
+    <string name="invoice_delete_draft_message">Удалить черновик %1$s? Платежи, связанные с ним, останутся на работе.</string>
+
+    <string name="invoice_edit_title">Редактировать счёт</string>
+    <string name="invoice_edit_hint">Изменения обновляют счёт, его НДС, PDF и письмо. Итоги работ и список счетов тоже обновляются.</string>
+    <string name="invoice_edit_save">Сохранить изменения</string>
+    <string name="invoice_edit_amount_hint">Сумму можно изменить максимум до %1$s.</string>
+    <string name="invoice_edit_combined_amount">Сумма общего счёта: %1$s</string>
+    <string name="invoice_edit_combined_note">Этот счёт включает несколько работ. Его сумма зависит от работ и здесь не изменяется.</string>
+    <string name="invoice_sent_no_edit">Отправленные счета нельзя редактировать.</string>
+</resources>

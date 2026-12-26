@@ -1,0 +1,44 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="clients_title">Клиенты</string>
+    <string name="clients_add">Добавить клиента</string>
+    <string name="clients_add_title">Добавить клиента</string>
+    <string name="clients_edit_title">Изменить клиента</string>
+    <string name="clients_search">Поиск клиентов</string>
+    <string name="clients_search_hint">Имя, компания, контакт или эл. почта</string>
+    <string name="clients_show_archived">Показать архив</string>
+    <string name="clients_hide_archived">Скрыть архив</string>
+    <string name="clients_empty_title">Клиентов пока нет</string>
+    <string name="clients_empty_message">Добавьте клиента, чтобы привязать к нему работы и счета.</string>
+    <string name="clients_no_matches_title">Клиенты не найдены</string>
+    <string name="clients_no_matches_message">Попробуйте другой поиск или покажите архивных клиентов.</string>
+    <string name="clients_archived_badge">В архиве</string>
+    <string name="clients_default_rate_value">Ставка по умолчанию: %1$s</string>
+    <string name="clients_job_count">Работ: %1$d</string>
+
+    <string name="client_detail_title">Детали клиента</string>
+    <string name="client_not_found_title">Клиент не найден</string>
+    <string name="client_not_found_message">Возможно, этот клиент был удалён.</string>
+    <string name="client_section_info">Информация о клиенте</string>
+    <string name="client_section_contact">Контакты и реквизиты</string>
+    <string name="clients_contact_person">Контактное лицо</string>
+    <string name="clients_email">Эл. почта</string>
+    <string name="clients_phone">Телефон</string>
+    <string name="clients_billing_address">Адрес для счетов</string>
+    <string name="clients_org_number">Номер организации</string>
+    <string name="clients_default_rate_currency">Ставка за час по умолчанию (%1$s)</string>
+    <string name="clients_name">Имя клиента</string>
+    <string name="clients_company">Название компании</string>
+    <string name="clients_save">Сохранить клиента</string>
+    <string name="clients_new_job">Новая работа для этого клиента</string>
+    <string name="clients_delete_title">Удалить клиента?</string>
+    <string name="clients_delete_message">Удалить «%1$s»? Клиенты с работами или счетами сохраняются, их можно архивировать.</string>
+    <string name="clients_has_records_title">У клиента есть записи</string>
+    <string name="clients_has_records_message">У этого клиента есть работы или счета, его нельзя удалить. Архивировать клиента, чтобы скрыть его в новых работах и сохранить историю?</string>
+    <string name="clients_archived_done">Клиент архивирован.</string>
+    <string name="client_jobs_completed">Завершённые работы</string>
+    <string name="client_job_history">История работ</string>
+    <string name="client_no_jobs">Для этого клиента пока нет работ.</string>
+    <string name="client_invoice_history">История счетов</string>
+    <string name="client_no_invoices">Для этого клиента пока нет счетов.</string>
+</resources>

@@ -46,8 +46,8 @@ import java.util.Locale
  * ViewModel, Room database and DataStore:
  *
  * onboarding -> English -> business settings -> client -> colleague -> job with split preview
- * -> mark completed -> record partial payment -> create Lithuanian invoice (while app is English)
- * -> mark invoice sent -> dashboard totals -> switch app language to Lithuanian -> restart app
+ * -> mark completed -> record partial payment -> create Russian invoice (while app is English)
+ * -> mark invoice sent -> dashboard totals -> switch app language to Russian -> restart app
  * and confirm data + language persisted.
  *
  * The test never seeds data directly: every record is entered through the Compose UI.
@@ -85,7 +85,7 @@ class WorkLogUiEndToEndInstrumentedTest {
         dao.upsertSettings(BusinessSettingsEntity(autoCheckUpdates = false))
         repo.initialize()
         app.container.preferences.replace(AppPreferences(languageTag = "en", themeKey = "light", onboardingComplete = false))
-        // AppCompat persists its own locale record; reset it too so a previous run cannot leak Lithuanian into this one.
+        // AppCompat persists its own locale record; reset it too so a previous run cannot leak Russian into this one.
         InstrumentationRegistry.getInstrumentation().runOnMainSync {
             AppCompatDelegate.setApplicationLocales(LocaleListCompat.forLanguageTags("en"))
         }
@@ -169,15 +169,16 @@ class WorkLogUiEndToEndInstrumentedTest {
     @Test
     fun fullBusinessJourneyOnRealUi_persistsDataAndSwitchesLanguage(): Unit {
         val en = context
-        val lt = localizedContext(context, "lt")
+        val ru = localizedContext(context, "ru")
         val total = formatMoney(13_000, "GBP", moneyLocale)
         val half = formatMoney(6500, "GBP", moneyLocale)
         val paid = formatMoney(3000, "GBP", moneyLocale)
         val outstanding = formatMoney(10_000, "GBP", moneyLocale)
 
-        // 1. First launch: onboarding, choose English.
+        // 1. First launch: onboarding, keep English in the language dropdown and continue.
         waitForText(composeText(R.string.onboarding_title))
-        clickText(composeText(R.string.language_english))
+        waitForText(composeText(R.string.language_english))
+        clickButton(composeText(R.string.onboarding_continue))
         waitForText(composeText(R.string.dashboard_title))
 
         // 2. Settings: enter business details and save.
@@ -275,17 +276,17 @@ class WorkLogUiEndToEndInstrumentedTest {
         scrollListTo(composeText(R.string.payments_outstanding))
         composeRule.waitUntil(15_000) { textCount(outstanding) >= 1 }
 
-        // 8. Create an invoice in Lithuanian while the app language is English.
+        // 8. Create an invoice in Russian while the app language is English.
         scrollListTo(composeText(R.string.invoice_create))
         clickButton(composeText(R.string.invoice_create))
         waitForText(composeText(R.string.invoice_builder_details_title))
-        // The invoice starts in the app language (English); switch it to Lithuanian for this journey.
+        // The invoice starts in the app language (English); switch it to Russian for this journey.
         clickButton(composeText(R.string.common_more_options))
         clickText(composeText(R.string.language_english))
-        waitForText(composeText(R.string.language_lithuanian))
-        clickText(composeText(R.string.language_lithuanian))
-        fillField(composeText(R.string.invoice_notes), "Ačiū už darbą")
-        fillField(composeText(R.string.invoice_builder_payment_instructions), "Mokėkite pavedimu")
+        waitForText(composeText(R.string.language_russian))
+        clickText(composeText(R.string.language_russian))
+        fillField(composeText(R.string.invoice_notes), "Спасибо за работу")
+        fillField(composeText(R.string.invoice_builder_payment_instructions), "Оплатите переводом")
         clickButton(composeText(R.string.invoice_builder_create))
         waitForText("INV-001")
         // The earlier partial payment is linked to the new invoice, so its displayed payment status is Partially paid.
@@ -318,43 +319,45 @@ class WorkLogUiEndToEndInstrumentedTest {
         scrollListTo("Deep clean, kitchen and stairs")
         waitForText("Deep clean, kitchen and stairs")
 
-        // 10. Switch the application language to Lithuanian from Settings.
+        // 10. Switch the application language to Russian from Settings.
         bottomNav(composeText(R.string.nav_settings))
         waitForText(composeText(R.string.settings_title))
         scrollListTo(composeText(R.string.settings_language_title))
         waitForText(composeText(R.string.settings_language_title))
-        clickText(composeText(R.string.language_lithuanian))
-        // AppCompatDelegate recreates the activity; wait for Lithuanian UI.
-        waitForText(lt.getString(R.string.settings_title))
-        composeRule.onNodeWithContentDescription(lt.getString(R.string.nav_dashboard), useUnmergedTree = true).performClick()
-        waitForText(lt.getString(R.string.dashboard_title))
-        val ltLocale = run {
+        clickText(composeText(R.string.language_english))
+        waitForText(composeText(R.string.language_russian))
+        clickText(composeText(R.string.language_russian))
+        // AppCompatDelegate recreates the activity; wait for Russian UI.
+        waitForText(ru.getString(R.string.settings_title))
+        composeRule.onNodeWithContentDescription(ru.getString(R.string.nav_dashboard), useUnmergedTree = true).performClick()
+        waitForText(ru.getString(R.string.dashboard_title))
+        val ruLocale = run {
             var found: Locale? = null
             scenario.onActivity { found = it.resources.configuration.locales[0] }
             found!!
         }
-        val ltTotal = formatMoney(13_000, "GBP", ltLocale)
-        scrollListTo(lt.getString(R.string.dashboard_outstanding))
-        scrollListTo(ltTotal, substring = true)
-        composeRule.waitUntil(15_000) { composeRule.onAllNodesWithText(ltTotal, substring = true).fetchSemanticsNodes().isNotEmpty() }
+        val ruTotal = formatMoney(13_000, "GBP", ruLocale)
+        scrollListTo(ru.getString(R.string.dashboard_outstanding))
+        scrollListTo(ruTotal, substring = true)
+        composeRule.waitUntil(15_000) { composeRule.onAllNodesWithText(ruTotal, substring = true).fetchSemanticsNodes().isNotEmpty() }
         scrollListTo("Deep clean, kitchen and stairs")
         waitForText("Deep clean, kitchen and stairs")
 
-        // 11. Restart the activity: data and Lithuanian language must persist.
+        // 11. Restart the activity: data and Russian language must persist.
         scenario.close()
         scenario = ActivityScenario.launch(MainActivity::class.java)
-        waitForText(lt.getString(R.string.dashboard_title))
-        scrollListTo(lt.getString(R.string.dashboard_outstanding))
-        scrollListTo(ltTotal, substring = true)
-        composeRule.waitUntil(15_000) { composeRule.onAllNodesWithText(ltTotal, substring = true).fetchSemanticsNodes().isNotEmpty() }
+        waitForText(ru.getString(R.string.dashboard_title))
+        scrollListTo(ru.getString(R.string.dashboard_outstanding))
+        scrollListTo(ruTotal, substring = true)
+        composeRule.waitUntil(15_000) { composeRule.onAllNodesWithText(ruTotal, substring = true).fetchSemanticsNodes().isNotEmpty() }
         scrollListTo("Deep clean, kitchen and stairs")
         waitForText("Deep clean, kitchen and stairs")
-        composeRule.onNodeWithContentDescription(lt.getString(R.string.nav_jobs), useUnmergedTree = true).performClick()
-        waitForText(lt.getString(R.string.jobs_search))
+        composeRule.onNodeWithContentDescription(ru.getString(R.string.nav_jobs), useUnmergedTree = true).performClick()
+        waitForText(ru.getString(R.string.jobs_search))
         scrollListTo("Deep clean, kitchen and stairs", substring = true)
         waitForText("Deep clean, kitchen and stairs", substring = true)
         // No onboarding after restart.
-        composeRule.waitUntil(5_000) { textCount(lt.getString(R.string.onboarding_title)) == 0 }
+        composeRule.waitUntil(5_000) { textCount(ru.getString(R.string.onboarding_title)) == 0 }
         composeRule.onAllNodesWithText("Deep clean, kitchen and stairs", substring = true).assertCountEquals(1)
     }
 }

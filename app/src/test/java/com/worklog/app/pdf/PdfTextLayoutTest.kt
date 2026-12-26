@@ -36,6 +36,15 @@ class PdfTextLayoutTest {
     }
 
     @Test
+    fun wrapText_handlesCyrillicCharactersAndEmptyInput() {
+        assertEquals(listOf(""), PdfTextLayout.wrapText("", 100f, measure))
+        assertEquals(
+            listOf("Счёт", "фактура"),
+            PdfTextLayout.wrapText("Счёт фактура", 80f, measure),
+        )
+    }
+
+    @Test
     fun wrapLimited_truncatesWithEllipsisWithinWidth() {
         val lines = PdfTextLayout.wrapLimited("one two three four five", 100f, 2, measure)
         assertEquals(2, lines.size)

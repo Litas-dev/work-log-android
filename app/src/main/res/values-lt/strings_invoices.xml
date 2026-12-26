@@ -61,4 +61,12 @@
     <string name="invoice_delete_draft">Ištrinti juodraštį</string>
     <string name="invoice_delete_draft_title">Ištrinti juodraštinę sąskaitą?</string>
     <string name="invoice_delete_draft_message">Ištrinti juodraštį %1$s? Su juo susieti mokėjimai liks darbe.</string>
+
+    <string name="invoice_edit_title">Redaguoti sąskaitą</string>
+    <string name="invoice_edit_hint">Pakeitimai atnaujina sąskaitą, jos PVM, PDF ir el. laišką. Darbo sumos ir sąskaitų sąrašas taip pat atnaujinami.</string>
+    <string name="invoice_edit_save">Išsaugoti pakeitimus</string>
+    <string name="invoice_edit_amount_hint">Sumą galite keisti iki %1$s.</string>
+    <string name="invoice_edit_combined_amount">Sudėtinės sąskaitos suma: %1$s</string>
+    <string name="invoice_edit_combined_note">Ši sąskaita apima kelis darbus. Jos suma priklauso nuo darbų ir čia jos pakeisti negalima.</string>
+    <string name="invoice_sent_no_edit">Išsiųstos sąskaitos redaguoti negalima.</string>
 </resources>

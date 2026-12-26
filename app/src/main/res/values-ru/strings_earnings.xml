@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="earnings_title">Обзор заработка</string>
+    <string name="earnings_summary_title">Сводка заработка</string>
+    <string name="earnings_completed_only">Учитываются только завершённые работы за выбранный период.</string>
+    <string name="earnings_completed_jobs">Завершённые работы</string>
+    <string name="earnings_total_generated">Всего заработано</string>
+    <string name="earnings_my_total">Мой заработок</string>
+    <string name="earnings_colleagues_total">Заработок коллег</string>
+    <string name="earnings_export_csv">Экспорт CSV</string>
+    <string name="earnings_export_pdf">Экспорт PDF</string>
+    <string name="earnings_empty_title">Нет завершённых работ за этот период</string>
+    <string name="earnings_empty_message">Выберите более длинный период или завершите работу, чтобы увидеть заработок.</string>
+    <string name="earnings_by_worker">Заработок по сотрудникам</string>
+    <string name="earnings_worker_jobs">Работ: %1$d</string>
+    <string name="earnings_no_worker_rows">Нет долей сотрудников за этот период.</string>
+    <string name="earnings_by_client">Заработок по клиентам</string>
+    <string name="earnings_by_month">Заработок по месяцам</string>
+    <string name="earnings_by_job">Заработок по работам</string>
+    <string name="earnings_my_share">Моя доля</string>
+    <string name="earnings_privacy_note">Заработок сотрудников — личные данные. Он показывается только во внутренних отчётах и никогда в счетах клиентов.</string>
+    <string name="earnings_csv_saved">Отчёт CSV сохранён.</string>
+    <string name="earnings_pdf_saved">Отчёт PDF сохранён.</string>
+</resources>

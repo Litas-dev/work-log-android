@@ -14,7 +14,7 @@ import java.io.File
 import java.util.Locale
 
 fun localizedContext(context: Context, languageTag: String): Context {
-    val tag = if (languageTag == "lt") "lt" else "en"
+    val tag = normalizeLanguageTag(languageTag)
     val configuration = Configuration(context.resources.configuration)
     val locale = Locale.forLanguageTag(tag)
     configuration.setLocale(locale)

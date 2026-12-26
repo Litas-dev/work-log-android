@@ -92,3 +92,16 @@ data class InvoiceInput(
     val saveAsDraft: Boolean = false,
     val allowAdditionalInvoice: Boolean = false,
 )
+
+/**
+ * Edits to an invoice before it is sent. [billingAmountMinor] is null for a combined invoice
+ * that covers several jobs; its amount always follows those jobs.
+ */
+data class InvoiceEditInput(
+    val invoiceDate: Long,
+    val dueDate: Long,
+    val language: AppLanguage,
+    val billingAmountMinor: Long? = null,
+    val notes: String = "",
+    val paymentInstructions: String = "",
+)

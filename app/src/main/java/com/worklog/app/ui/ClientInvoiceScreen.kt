@@ -51,6 +51,7 @@ import com.worklog.app.ui.components.EmptyState
 import com.worklog.app.ui.components.InfoBanner
 import com.worklog.app.ui.components.PrimaryButton
 import com.worklog.app.ui.components.SectionCard
+import com.worklog.app.ui.components.languageLabel
 import com.worklog.app.ui.components.ThinDivider
 import com.worklog.app.ui.theme.LocalWorkLogColors
 import kotlinx.coroutines.launch
@@ -184,11 +185,8 @@ fun ClientInvoiceScreen(
                 Spacer(Modifier.height(10.dp))
                 AppDropdown(
                     label = stringResource(R.string.invoice_language),
-                    selectedText = stringResource(if (languageTag == "lt") R.string.language_lithuanian else R.string.language_english),
-                    options = listOf(
-                        AppLanguage.ENGLISH.tag to stringResource(R.string.language_english),
-                        AppLanguage.LITHUANIAN.tag to stringResource(R.string.language_lithuanian),
-                    ),
+                    selectedText = languageLabel(languageTag),
+                    options = AppLanguage.entries.map { it.tag to languageLabel(it.tag) },
                     onSelected = { languageTag = it },
                 )
             }

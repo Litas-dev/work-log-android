@@ -5,6 +5,7 @@ import android.content.res.Configuration
 import androidx.annotation.StringRes
 import com.worklog.app.R
 import com.worklog.app.domain.model.EarningsReport
+import com.worklog.app.localisation.normalizeLanguageTag
 import java.math.BigDecimal
 import java.time.LocalDate
 import java.util.Locale
@@ -191,7 +192,7 @@ object CsvExporter {
     }
 
     private fun localizedContext(context: Context, languageTag: String): Context {
-        val tag = if (languageTag.equals("lt", ignoreCase = true)) "lt" else "en"
+        val tag = normalizeLanguageTag(languageTag)
         val locale = Locale.forLanguageTag(tag)
         val configuration = Configuration(context.resources.configuration)
         configuration.setLocale(locale)

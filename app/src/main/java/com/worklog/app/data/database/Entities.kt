@@ -194,7 +194,7 @@ data class InvoiceEntity(
     val invoiceNumber: String,
     val invoiceDate: Long, // LocalDate epoch day
     val dueDate: Long, // LocalDate epoch day
-    val language: String, // "en" or "lt", independent from the application language
+    val language: String, // "en", "lt" or "ru", independent from the application language
     val currency: String,
     val baseStatus: String,
     // Seller snapshot

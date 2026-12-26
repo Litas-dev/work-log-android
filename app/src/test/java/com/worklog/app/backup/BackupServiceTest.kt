@@ -164,7 +164,7 @@ class BackupServiceTest {
                 jobId = jobId,
                 invoiceDate = LocalDate.of(2026, 12, 20).toEpochDay(),
                 dueDate = LocalDate.of(2027, 1, 3).toEpochDay(),
-                language = AppLanguage.LITHUANIAN,
+                language = AppLanguage.RUSSIAN,
                 billingAmountMinor = 8000,
                 notes = "Stage one",
                 paymentInstructions = "Bank transfer only",
@@ -208,7 +208,7 @@ class BackupServiceTest {
     fun exportThenRestore_roundTripsAllRowsExactlyAndReplacesExistingData() = runBlocking {
         val sourceRepo = repository
         populateSampleData(sourceRepo)
-        preferences.replace(AppPreferences(languageTag = "lt", themeKey = "dark", onboardingComplete = true))
+        preferences.replace(AppPreferences(languageTag = "ru", themeKey = "dark", onboardingComplete = true))
 
         val service = BackupService(database, preferences)
         val json = service.exportBackupJson("1.0.0", 1)
@@ -272,11 +272,11 @@ class BackupServiceTest {
             assertEquals(
                 8_000L,
                 targetRepo.dao.getAllPayments().filter { it.invoiceId != null }.sumOf { pay ->
-                    if (restoredInvoices[pay.invoiceId]!!.id == restoredInvoices.values.first { it.language == "lt" }.id) pay.amountMinor else 0L
+                    if (restoredInvoices[pay.invoiceId]!!.id == restoredInvoices.values.first { it.language == "ru" }.id) pay.amountMinor else 0L
                 },
             )
             assertEquals(
-                AppPreferences(languageTag = "lt", themeKey = "dark", onboardingComplete = true),
+                AppPreferences(languageTag = "ru", themeKey = "dark", onboardingComplete = true),
                 preferences.snapshot(),
             )
         } finally {

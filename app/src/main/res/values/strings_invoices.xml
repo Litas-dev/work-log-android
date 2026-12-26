@@ -61,4 +61,12 @@
     <string name="invoice_delete_draft">Delete draft</string>
     <string name="invoice_delete_draft_title">Delete draft invoice?</string>
     <string name="invoice_delete_draft_message">Delete draft %1$s? Payments linked to it stay on the job.</string>
+
+    <string name="invoice_edit_title">Edit invoice</string>
+    <string name="invoice_edit_hint">Changes update the invoice, its VAT, PDF and email. The job totals and invoice list update too.</string>
+    <string name="invoice_edit_save">Save changes</string>
+    <string name="invoice_edit_amount_hint">You can change the amount up to %1$s.</string>
+    <string name="invoice_edit_combined_amount">Combined invoice amount: %1$s</string>
+    <string name="invoice_edit_combined_note">This invoice covers several jobs. Its amount follows the jobs and cannot be changed here.</string>
+    <string name="invoice_sent_no_edit">Sent invoices cannot be edited.</string>
 </resources>

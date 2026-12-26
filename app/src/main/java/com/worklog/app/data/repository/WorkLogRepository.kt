@@ -892,6 +892,189 @@ class WorkLogRepository(val database: WorkLogDatabase) {
         dao.getPhotosForJob(jobId).forEach { photoFile(it)?.delete() }
     }
 
+    /**
+     * Edits an invoice before it is sent. Rebuilds the line items, VAT, totals and the seller,
+     * client and job snapshots from the current records, so the preview, PDF, email, invoice list
+     * and the job's billed amount all match the edited invoice. Linked payments stay linked and
+     * balances are recalculated from the new total.
+     */
+    suspend fun updateInvoice(invoiceId: Long, input: InvoiceEditInput): Unit = database.withTransaction {
+        val existing = dao.getInvoice(invoiceId) ?: fail(AppError.INVOICE_NOT_FOUND)
+        if (existing.baseStatus.asInvoiceBaseStatus() == InvoiceBaseStatus.SENT) fail(AppError.INVOICE_NOT_EDITABLE)
+        if (!validEpochDay(input.invoiceDate) || !validEpochDay(input.dueDate)) fail(AppError.INVALID_DATE)
+        if (input.dueDate < input.invoiceDate) fail(AppError.INVALID_INVOICE_DATES)
+        val settings = getSettingsOrDefault()
+        if (settings.businessName.isBlank()) fail(AppError.SELLER_NAME_REQUIRED)
+        val client = existing.clientId?.let { dao.getClient(it) }
+        val now = System.currentTimeMillis()
+        val sellerVatNumber = { vat: Long -> if (settings.vatRegistered || vat > 0) settings.vatNumber.trim() else "" }
+        val job = existing.jobId?.let { dao.getJob(it) }
+
+        if (job != null) {
+            // One-job invoice: the amount can change, and the items and VAT are rebuilt.
+            if (job.status != JobStatus.COMPLETED.name) fail(AppError.JOB_NOT_COMPLETED)
+            if (job.totalMinor <= 0) fail(AppError.JOB_TOTAL_ZERO)
+            val otherInvoices = dao.getInvoicesForJob(job.id).filter { it.id != existing.id }
+            val remaining = job.totalMinor - otherInvoices.sumOf { it.totalMinor }
+            val amount = input.billingAmountMinor ?: existing.totalMinor
+            if (amount <= 0) fail(AppError.INVALID_INVOICE_AMOUNT)
+            if (amount > remaining) fail(AppError.AMOUNT_EXCEEDS_UNBILLED)
+            val vat = when {
+                job.vatMinor <= 0 -> 0L
+                amount == job.totalMinor -> job.vatMinor
+                else -> BigDecimal.valueOf(amount)
+                    .multiply(BigDecimal.valueOf(job.vatMinor))
+                    .divide(BigDecimal.valueOf(job.totalMinor), 0, java.math.RoundingMode.HALF_UP)
+                    .longValueExact()
+            }
+            dao.updateInvoice(
+                existing.copy(
+                    invoiceDate = input.invoiceDate,
+                    dueDate = input.dueDate,
+                    language = input.language.tag,
+                    currency = job.currency,
+                    sellerName = settings.businessName.trim(),
+                    sellerOwnerName = settings.ownerName.trim(),
+                    sellerAddress = settings.address.trim(),
+                    sellerEmail = settings.email.trim(),
+                    sellerPhone = settings.phone.trim(),
+                    sellerOrgNumber = settings.orgNumber.trim(),
+                    sellerBankAccount = settings.bankAccount.trim(),
+                    sellerVatNumber = sellerVatNumber(vat),
+                    clientName = client?.name?.trim() ?: existing.clientName,
+                    clientCompanyName = client?.companyName?.trim() ?: existing.clientCompanyName,
+                    clientContactPerson = client?.contactPerson?.trim() ?: existing.clientContactPerson,
+                    clientEmail = client?.email?.trim() ?: existing.clientEmail,
+                    clientPhone = client?.phone?.trim() ?: existing.clientPhone,
+                    clientBillingAddress = client?.billingAddress?.trim() ?: existing.clientBillingAddress,
+                    clientOrgNumber = client?.orgNumber?.trim() ?: existing.clientOrgNumber,
+                    jobDescription = job.description,
+                    jobAddress = job.address,
+                    totalMinor = amount,
+                    vatMinor = vat,
+                    vatRatePercent = if (vat > 0) job.vatRatePercent else 0.0,
+                    notes = input.notes.trim(),
+                    paymentInstructions = input.paymentInstructions.trim(),
+                    updatedAt = now,
+                ),
+            )
+            dao.deleteInvoiceItemsFor(existing.id)
+            val items = mutableListOf<InvoiceItemEntity>()
+            if (otherInvoices.isEmpty() && amount == job.totalMinor) {
+                val labourTotal = job.netMinor - job.additionalExpensesMinor
+                items += InvoiceItemEntity(
+                    invoiceId = existing.id,
+                    kind = "LABOUR",
+                    description = job.description,
+                    quantity = job.hours,
+                    unitRateMinor = job.hourlyRateMinor,
+                    totalMinor = labourTotal,
+                    sortOrder = 0,
+                )
+                if (job.additionalExpensesMinor > 0) {
+                    items += InvoiceItemEntity(
+                        invoiceId = existing.id,
+                        kind = "EXPENSES",
+                        description = "",
+                        quantity = 1.0,
+                        unitRateMinor = job.additionalExpensesMinor,
+                        totalMinor = job.additionalExpensesMinor,
+                        sortOrder = 1,
+                    )
+                }
+            } else {
+                items += InvoiceItemEntity(
+                    invoiceId = existing.id,
+                    kind = "PARTIAL",
+                    description = job.description,
+                    quantity = 1.0,
+                    unitRateMinor = amount - vat,
+                    totalMinor = amount - vat,
+                    sortOrder = 0,
+                )
+            }
+            dao.insertInvoiceItems(items)
+        } else {
+            // Combined invoice for several jobs: totals, VAT and lines follow the current jobs.
+            val jobs = dao.getJobIdsForInvoice(existing.id)
+                .mapNotNull { dao.getJob(it) }
+                .sortedWith(compareBy<JobEntity> { it.jobDate }.thenBy { it.id })
+            if (jobs.isEmpty()) fail(AppError.JOB_NOT_FOUND)
+            if (jobs.map { it.currency }.distinct().size != 1) fail(AppError.INVOICE_JOBS_INVALID)
+            if (jobs.any { it.status != JobStatus.COMPLETED.name || it.totalMinor <= 0 }) fail(AppError.INVOICE_JOBS_INVALID)
+            val total = jobs.sumOf { it.totalMinor }
+            if (total > maxMoneyMinor) fail(AppError.INVALID_INVOICE_AMOUNT)
+            val vat = jobs.sumOf { it.vatMinor }
+            val vatRate = jobs.filter { it.vatMinor > 0 }.map { it.vatRatePercent }.distinct().singleOrNull() ?: 0.0
+            val locale = java.util.Locale.forLanguageTag(input.language.tag)
+            val dateFormat = DateFormatOption.fromName(settings.dateFormat)
+            fun day(epochDay: Long) = com.worklog.app.localisation.formatDate(epochDay, dateFormat, locale)
+            val summary = jobs.map { it.description.trim() }.distinct().joinToString(", ").let {
+                if (it.length > 200) it.take(197).trimEnd() + "…" else it
+            }
+            val sharedAddress = jobs.map { it.address.trim() }.distinct().singleOrNull().orEmpty()
+            dao.updateInvoice(
+                existing.copy(
+                    invoiceDate = input.invoiceDate,
+                    dueDate = input.dueDate,
+                    language = input.language.tag,
+                    currency = jobs.first().currency,
+                    sellerName = settings.businessName.trim(),
+                    sellerOwnerName = settings.ownerName.trim(),
+                    sellerAddress = settings.address.trim(),
+                    sellerEmail = settings.email.trim(),
+                    sellerPhone = settings.phone.trim(),
+                    sellerOrgNumber = settings.orgNumber.trim(),
+                    sellerBankAccount = settings.bankAccount.trim(),
+                    sellerVatNumber = sellerVatNumber(vat),
+                    clientName = client?.name?.trim() ?: existing.clientName,
+                    clientCompanyName = client?.companyName?.trim() ?: existing.clientCompanyName,
+                    clientContactPerson = client?.contactPerson?.trim() ?: existing.clientContactPerson,
+                    clientEmail = client?.email?.trim() ?: existing.clientEmail,
+                    clientPhone = client?.phone?.trim() ?: existing.clientPhone,
+                    clientBillingAddress = client?.billingAddress?.trim() ?: existing.clientBillingAddress,
+                    clientOrgNumber = client?.orgNumber?.trim() ?: existing.clientOrgNumber,
+                    jobDescription = summary.ifBlank { client?.name?.trim() ?: existing.jobDescription },
+                    jobAddress = sharedAddress,
+                    totalMinor = total,
+                    vatMinor = vat,
+                    vatRatePercent = vatRate,
+                    notes = input.notes.trim(),
+                    paymentInstructions = input.paymentInstructions.trim(),
+                    updatedAt = now,
+                ),
+            )
+            dao.deleteInvoiceItemsFor(existing.id)
+            val items = mutableListOf<InvoiceItemEntity>()
+            jobs.forEach { job ->
+                val prefix = if (sharedAddress.isBlank() && job.address.isNotBlank()) " – ${job.address.trim()}" else ""
+                items += InvoiceItemEntity(
+                    invoiceId = existing.id,
+                    kind = "LABOUR",
+                    description = "${day(job.jobDate)} · ${job.description.trim()}$prefix",
+                    quantity = job.hours,
+                    unitRateMinor = job.hourlyRateMinor,
+                    totalMinor = job.netMinor - job.additionalExpensesMinor,
+                    sortOrder = items.size,
+                    jobId = job.id,
+                )
+                if (job.additionalExpensesMinor > 0) {
+                    items += InvoiceItemEntity(
+                        invoiceId = existing.id,
+                        kind = "EXPENSES",
+                        description = "${day(job.jobDate)} · ${job.description.trim()}",
+                        quantity = 1.0,
+                        unitRateMinor = job.additionalExpensesMinor,
+                        totalMinor = job.additionalExpensesMinor,
+                        sortOrder = items.size,
+                        jobId = job.id,
+                    )
+                }
+            }
+            dao.insertInvoiceItems(items)
+        }
+    }
+
     suspend fun updateInvoiceStatus(invoiceId: Long, newStatus: InvoiceBaseStatus) = database.withTransaction {
         val existing = dao.getInvoice(invoiceId) ?: fail(AppError.INVOICE_NOT_FOUND)
         val current = existing.baseStatus.asInvoiceBaseStatus()

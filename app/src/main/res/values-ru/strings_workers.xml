@@ -1,0 +1,41 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="workers_title">Коллеги</string>
+    <string name="workers_add">Добавить коллегу</string>
+    <string name="workers_add_title">Добавить коллегу</string>
+    <string name="workers_edit_title">Изменить коллегу</string>
+    <string name="workers_search">Поиск коллег</string>
+    <string name="workers_search_hint">Имя или контакт</string>
+    <string name="workers_show_archived">Показать архив</string>
+    <string name="workers_hide_archived">Скрыть архив</string>
+    <string name="workers_empty_title">Коллег пока нет</string>
+    <string name="workers_empty_message">Добавьте коллег, которые делят с вами работы. Затем можно разделять заработок по каждой работе.</string>
+    <string name="workers_no_matches_title">Коллеги не найдены</string>
+    <string name="workers_no_matches_message">Попробуйте другой поиск или покажите архивных коллег.</string>
+    <string name="worker_archived_suffix">(в архиве)</string>
+    <string name="workers_default_share">Доля по умолчанию: %1$s</string>
+    <string name="workers_earnings_label">Всего заработано</string>
+    <string name="workers_completed_jobs">Доли с завершённых работ</string>
+    <string name="worker_detail_title">Детали коллеги</string>
+    <string name="worker_not_found_title">Коллега не найден</string>
+    <string name="worker_not_found_message">Возможно, этот коллега был удалён.</string>
+    <string name="workers_name">Имя</string>
+    <string name="workers_contact">Контактная информация</string>
+    <string name="workers_default_share_label">Доля по умолчанию</string>
+    <string name="workers_default_share_input">Доля по умолчанию (%)</string>
+    <string name="workers_default_share_hint">Необязательно. Используется как начальное значение при добавлении коллеги в работу.</string>
+    <string name="worker_form_history_note">Изменение доли по умолчанию не меняет заработок по уже сохранённым работам.</string>
+    <string name="worker_history_note">Заработок по прошлым работам — сохранённые копии. Изменение доли по умолчанию или имени никогда не меняет прошлый заработок.</string>
+    <string name="worker_earnings_summary">Сводка заработка</string>
+    <string name="workers_total_earnings">Всего заработано</string>
+    <string name="worker_monthly_earnings">Заработок по месяцам</string>
+    <string name="worker_jobs_title">Работы</string>
+    <string name="worker_no_jobs">Пока нет завершённых работ с этим коллегой.</string>
+    <string name="workers_delete_title">Удалить коллегу?</string>
+    <string name="workers_delete_message">Удалить «%1$s»? Коллеги с историей заработка сохраняются, их можно архивировать.</string>
+    <string name="workers_has_records_title">У коллеги есть история</string>
+    <string name="workers_has_records_message">У этого коллеги есть история заработка, его нельзя удалить. Архивировать коллегу, чтобы скрыть его в новых работах и сохранить историю?</string>
+    <string name="workers_archived_done">Коллега архивирован.</string>
+    <string name="workers_save">Сохранить коллегу</string>
+    <string name="worker_me">Я</string>
+</resources>

@@ -76,6 +76,7 @@ import com.worklog.app.ui.components.SecondaryButton
 import com.worklog.app.ui.components.SectionCard
 import com.worklog.app.ui.components.SectionHeading
 import com.worklog.app.ui.components.ThinDivider
+import com.worklog.app.ui.components.languageLabel
 import com.worklog.app.ui.theme.LocalWorkLogColors
 import kotlinx.coroutines.launch
 
@@ -341,27 +342,13 @@ fun SettingsScreen(
             }
             item {
                 SectionCard {
-                    Text(stringResource(R.string.settings_language_title), style = MaterialTheme.typography.titleMedium)
-                    Text(
-                        text = stringResource(R.string.settings_language_desc),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = extra.secondaryText,
+                    AppDropdown(
+                        label = stringResource(R.string.settings_language_title),
+                        selectedText = languageLabel(languageTag),
+                        options = AppLanguage.entries.map { it.tag to languageLabel(it.tag) },
+                        onSelected = { vm.setLanguage(it) },
+                        supportingText = stringResource(R.string.settings_language_desc),
                     )
-                    Spacer(Modifier.height(8.dp))
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-                        ChoiceChip(
-                            label = stringResource(R.string.language_english),
-                            selected = languageTag == AppLanguage.ENGLISH.tag,
-                            onClick = { vm.setLanguage(AppLanguage.ENGLISH.tag) },
-                            modifier = Modifier.weight(1f),
-                        )
-                        ChoiceChip(
-                            label = stringResource(R.string.language_lithuanian),
-                            selected = languageTag == AppLanguage.LITHUANIAN.tag,
-                            onClick = { vm.setLanguage(AppLanguage.LITHUANIAN.tag) },
-                            modifier = Modifier.weight(1f),
-                        )
-                    }
                 }
             }
             item {

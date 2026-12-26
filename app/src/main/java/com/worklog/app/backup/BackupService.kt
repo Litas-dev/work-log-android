@@ -273,7 +273,7 @@ class BackupService(
         )
 
         // Preferences
-        requireThat(backup.preferences.languageTag in setOf("en", "lt"), "Unsupported preference language")
+        requireThat(backup.preferences.languageTag in setOf("en", "lt", "ru"), "Unsupported preference language")
         requireThat(backup.preferences.themeKey in setOf("system", "light", "dark"), "Unsupported preference theme")
 
         // Business settings
@@ -412,7 +412,7 @@ class BackupService(
             requireThat(invoiceNumbers.add(invoice.invoiceNumber), "Duplicate invoice number ${invoice.invoiceNumber}")
             requireThat(validDay(invoice.invoiceDate) && validDay(invoice.dueDate), "Invoice $id has an invalid date")
             requireThat(invoice.dueDate >= invoice.invoiceDate, "Invoice $id is due before its invoice date")
-            requireThat(invoice.language in setOf("en", "lt"), "Invoice $id has an unsupported language")
+            requireThat(invoice.language in setOf("en", "lt", "ru"), "Invoice $id has an unsupported language")
             requireThat(invoice.currency in SUPPORTED_CURRENCIES, "Invoice $id has an unsupported currency")
             requireThat(
                 InvoiceBaseStatus.entries.any { it.name == invoice.baseStatus },

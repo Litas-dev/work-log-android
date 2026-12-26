@@ -19,7 +19,8 @@ enum class InvoiceDisplayStatus { DRAFT, READY, SENT, PARTIALLY_PAID, PAID, OVER
 
 enum class AppLanguage(val tag: String) {
     ENGLISH("en"),
-    LITHUANIAN("lt");
+    LITHUANIAN("lt"),
+    RUSSIAN("ru");
 
     companion object {
         fun fromTag(tag: String?): AppLanguage = entries.firstOrNull { it.tag == tag } ?: ENGLISH
