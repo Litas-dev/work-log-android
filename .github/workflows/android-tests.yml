@@ -1,4 +1,5 @@
 name: Android tests
+# Jobs: unit tests, Firestore rules tests (emulator), instrumented tests.
 
 on:
   push:
