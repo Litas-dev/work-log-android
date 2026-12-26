@@ -17,6 +17,7 @@ import com.worklog.app.localisation.formatMoney
 import com.worklog.app.localisation.formatPercent
 import com.worklog.app.localisation.formatNumber
 import com.worklog.app.localisation.localeFor
+import com.worklog.app.localisation.normalizeLanguageTag
 import java.io.ByteArrayOutputStream
 import java.util.Locale
 
@@ -29,7 +30,7 @@ class InvoicePdfGenerator(private val context: Context) {
 
     fun generate(item: InvoiceItem): ByteArray {
         val invoice = item.invoice
-        val languageTag = if (invoice.language == "lt") "lt" else "en"
+        val languageTag = normalizeLanguageTag(invoice.language)
         val locale = localeFor(languageTag)
         val lc = localizedContext(languageTag)
         val document = PdfDocument()

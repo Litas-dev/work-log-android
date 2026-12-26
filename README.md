@@ -5,17 +5,17 @@ Offline-first Android app for self-employed workers, independent contractors, tr
 **Repository:** https://github.com/Litas-dev/work-log-android  
 **Latest release:** https://github.com/Litas-dev/work-log-android/releases/latest
 
-Version 1.2.0 · Android 8.0+ (API 26) · English and Lithuanian
+Version 1.2.1 · Android 8.0+ (API 26) · English, Lithuanian and Russian
 
-> **Release status: pre-release, not acceptance-ready.** v1.2.0 is the current pre-release: repeating jobs, one invoice for several jobs, a week planner, a richer client page, optional VAT, mileage, job photos and an app lock, on top of the more professional look of 1.1.x. The release workflow runs all automated tests before it publishes the signed APK, but real-device acceptance checks are still pending. See [TESTING.md](TESTING.md) and [CHANGELOG.md](CHANGELOG.md).
+> **Release status: pre-release, not acceptance-ready.** v1.2.1 is the current pre-release: full Russian language, a language dropdown in setup, Settings and invoices, and editing an invoice before it is sent, on top of the repeating jobs, one invoice for several jobs, week planner, richer client page, optional VAT, mileage, job photos and app lock of v1.2.0. The release workflow runs all automated tests before it publishes the signed APK, but real-device acceptance checks are still pending. See [TESTING.md](TESTING.md) and [CHANGELOG.md](CHANGELOG.md).
 
 ---
 
 ## Download and install (users)
 
-1. Open [Releases](https://github.com/Litas-dev/work-log-android/releases) on your Android phone. The current v1.2.0 item is a pre-release; do not treat it as the accepted production build.
-2. Download `work-log-1.2.0.apk` (testers/pre-release only).
-3. Optionally verify the file against the `SHA-256` value in the release notes or the `work-log-1.2.0.apk.sha256` asset.
+1. Open [Releases](https://github.com/Litas-dev/work-log-android/releases) on your Android phone. The current v1.2.1 item is a pre-release; do not treat it as the accepted production build.
+2. Download `work-log-1.2.1.apk` (testers/pre-release only).
+3. Optionally verify the file against the `SHA-256` value in the release notes or the `work-log-1.2.1.apk.sha256` asset.
 4. Open the downloaded APK. Android will ask you to allow installing apps from your browser or file manager the first time. Allow it for that app, then confirm the installation.
 5. Open **Work Log**, choose **English** or **Lietuvių**, and start adding clients and jobs.
 
@@ -57,8 +57,8 @@ Earlier v1.0.5 pre-release facts:
 - **Team work (optional)** — create a team or join one with an invite code. Members share jobs and each member adds their own hours and expenses. The job card shows the combined hours and expenses and who added each entry. Shared data is separate from private jobs, payments and invoices. The server keeps each team apart and tokens are revoked when a member is removed. Changes save offline and sync in the background, when the Team screen is open, and on **Sync now**.
 - **Payments** — separate dated transaction per payment; the invoice is picked automatically when the job has one; bank transfer, cash, card or other; reference and notes under "More options"; unpaid, partially paid, fully paid and overpaid states with credit shown; duplicate-payment warning; edit/delete with automatic recalculation.
 - **Earnings overview** — totals for generated value, my share and colleagues' share, broken down by worker, client, month and job; a **Tax** section with VAT collected, distance driven and mileage allowance; private to the app; CSV and PDF report export (both include the tax section).
-- **Invoices** — built from actual completed jobs; **One invoice for unpaid jobs** on a client page puts several finished unpaid jobs (one client, one currency) on one invoice, one line per job; payments for an invoice are shared over its jobs, oldest first; an **Add payment** button on the invoice records money received for the whole invoice, pre-filled with the amount left to pay; new invoices start in the app language, with an English or Lithuanian choice per invoice; the list filters are All, Unpaid and Paid; automatic unique numbers (`INV-001` style) with configurable prefix and next number; full or partial/staged invoices with explicit confirmation; labour and expense line items; when VAT is added, the invoice shows subtotal, VAT and the VAT number; automatic payment history and remaining balance; draft, ready, sent, partially paid, paid and overdue states; snapshot of seller, client and job so later edits never change an issued invoice.
-- **PDF invoices** — native `android.graphics.pdf` A4 documents with selectable text, navy header, green balance highlight and consistent spacing; subtotal, VAT line and VAT number when VAT is added; English or Lithuanian independently of the app language (new invoices start in the app language); save, share, print and reopen. Colleague names and earnings are **never** included.
+- **Invoices** — built from actual completed jobs; **One invoice for unpaid jobs** on a client page puts several finished unpaid jobs (one client, one currency) on one invoice, one line per job; payments for an invoice are shared over its jobs, oldest first; an **Add payment** button on the invoice records money received for the whole invoice, pre-filled with the amount left to pay; new invoices start in the app language, with an English, Lithuanian or Russian choice per invoice; a draft or ready invoice has an **Edit invoice** button: change the dates, the amount of a one-job invoice, the language, notes and payment instructions, and saving updates the line items, VAT, totals, snapshots and linked job billing; sent invoices cannot be edited; the list filters are All, Unpaid and Paid; automatic unique numbers (`INV-001` style) with configurable prefix and next number; full or partial/staged invoices with explicit confirmation; labour and expense line items; when VAT is added, the invoice shows subtotal, VAT and the VAT number; automatic payment history and remaining balance; draft, ready, sent, partially paid, paid and overdue states; snapshot of seller, client and job so later edits never change an issued invoice.
+- **PDF invoices** — native `android.graphics.pdf` A4 documents with selectable text, navy header, green balance highlight and consistent spacing; subtotal, VAT line and VAT number when VAT is added; English, Lithuanian or Russian independently of the app language (new invoices start in the app language); save, share, print and reopen. Colleague names and earnings are **never** included.
 - **Email invoices** — generates the PDF and opens Android's email chooser pre-filled with recipient, subject, body and attachment. The invoice is not marked sent automatically; the user marks it sent manually.
 - **Settings** — business details, bank account, currency (GBP, NOK or EUR), payment terms, default rate, **Tax and mileage** (VAT registered, VAT number, VAT rate, miles or kilometres, rate per mile or km), **App lock** (fingerprint, face or phone screen lock), payment reminders, demo data (load and remove), manage links (clients, colleagues, earnings, backup, updates), language and light/dark/system theme. Invoice prefix and next number, date format, payment method, expense-split default, automatic update checks and test-version toggle sit under "Advanced settings".
 - **App lock** — optional fingerprint, face or phone screen lock when the app opens and again after one minute away. While it is on, the app hides its preview in the recent apps list, and invoice reminders show no client or amount. The app stores no PIN; it uses the phone's own screen lock.
@@ -118,6 +118,7 @@ app/src/main/java/com/worklog/app/
 app/src/main/res/
 ├── values/                      English strings (UI, PDF, backup), theme, colours
 ├── values-lt/                   Complete Lithuanian strings
+├── values-ru/                   Complete Russian strings
 ├── values-night/                Dark theme launch background
 ├── drawable/, mipmap-*          Launcher icon
 └── xml/                         FileProvider paths, locale config
@@ -277,32 +278,33 @@ The release asset must keep the `work-log-*.apk` naming so the app prefers it, a
 
 ## Internationalisation
 
-The app is fully localised in English and Lithuanian using native Android resources. All user-visible text lives in XML, never in Compose code.
+The app is fully localised in English, Lithuanian and Russian using native Android resources. All user-visible text lives in XML, never in Compose code. The language is chosen from a dropdown in onboarding, in Settings and per invoice.
 
 - English: `app/src/main/res/values/strings*.xml`
 - Lithuanian: `app/src/main/res/values-lt/strings*.xml`
+- Russian: `app/src/main/res/values-ru/strings*.xml`
 - Theme/launch resources: `values/themes.xml`, `values-night/themes.xml`
 - Locales declared for Android 13+ per-app language: `res/xml/locales_config.xml`
 - Language preference is stored in DataStore and also applied with `AppCompatDelegate.setApplicationLocales`, so it survives restarts and updates on Android 8+.
 
-Files are split by feature: `strings.xml` (common, navigation, dashboard, errors, statuses, formats), `strings_jobs.xml`, `strings_clients.xml`, `strings_workers.xml`, `strings_payments.xml`, `strings_invoices.xml`, `strings_earnings.xml`, `strings_settings.xml` (settings, backup, updates), `strings_pdf.xml` and `strings_backup.xml` (PDF/backup layer text). Every key must exist in both `values/` and `values-lt/`; `ResourceParityTest` fails the build if a key, text or format placeholder is missing or mismatched.
+Files are split by feature: `strings.xml` (common, navigation, dashboard, errors, statuses, formats), `strings_jobs.xml`, `strings_clients.xml`, `strings_workers.xml`, `strings_payments.xml`, `strings_invoices.xml`, `strings_earnings.xml`, `strings_settings.xml` (settings, backup, updates), `strings_pdf.xml` and `strings_backup.xml` (PDF/backup layer text). Every key must exist in all three of `values/`, `values-lt/` and `values-ru/`; `ResourceParityTest` fails the build if a key, text or format placeholder is missing or mismatched.
 
 ### Changing translations
 
-1. Edit the same key in both `values/` and `values-lt/` files.
-2. Keep format placeholders (`%1$s`, `%2$d`) identical in both languages; in strings that have placeholders, write a literal percent sign as `%%`.
+1. Edit the same key in all three of `values/`, `values-lt/` and `values-ru/` files.
+2. Keep format placeholders (`%1$s`, `%2$d`) identical in all languages; in strings that have placeholders, write a literal percent sign as `%%`.
 3. Escape `&` as `&amp;` and avoid raw ASCII apostrophes (use `’`) or escape them (`\'`).
 4. Run `./gradlew --no-daemon :app:testDebugUnitTest` to validate resource parity and formatting tests.
 
 ### Changing invoice or email text
 
-- Invoice PDF labels and section headings are in `strings_pdf.xml` (both languages); PDF dates/numbers use `formatDateForLanguage` and locale-aware money formatting.
+- Invoice PDF labels and section headings are in `strings_pdf.xml` (all three languages); PDF dates/numbers use `formatDateForLanguage` and locale-aware money formatting.
 - Email subject/body are `email_subject` and `email_body` in `strings.xml`; the body receives the invoice number and the seller signature, and is rendered with the invoice's language, not the app's current language.
-- Invoices store their language (`en` or `lt`) and snapshot all seller/client/job text, so changing a translation or app language never alters an already generated invoice.
+- Invoices store their language (`en`, `lt` or `ru`) and snapshot all seller/client/job text, so changing a translation or app language never alters an already generated invoice.
 
 ### Adding a new language
 
-The resource files and PDF font support are Latin-extended (complete Lithuanian glyphs). To add another language, for example Polish:
+The resource files and PDF font support cover Latin-extended and Cyrillic (complete Lithuanian and Russian glyphs). To add another language, for example Polish:
 
 1. Copy `res/values/` string files to `res/values-pl/` and translate every entry; keep keys and placeholders identical.
 2. Add the locale tag to `app/src/main/res/xml/locales_config.xml`.
@@ -324,8 +326,8 @@ Top-level structure:
 ```json
 {
   "formatVersion": 2,
-  "appVersion": "1.2.0",
-  "appVersionCode": 9,
+  "appVersion": "1.2.1",
+  "appVersionCode": 10,
   "databaseSchemaVersion": 4,
   "createdAt": "2026-12-26T11:45:00Z",
   "counts": { "clients": 1, "workers": 2, "jobs": 1, "jobWorkers": 2, "payments": 1, "invoices": 1, "invoiceItems": 2, "jobSeries": 0 },
@@ -368,7 +370,7 @@ Top-level structure:
 See [TESTING.md](TESTING.md) for the full status matrix (tested / partial / not verified), how to run both test suites, and the manual device checklist that must pass before a release is promoted from pre-release.
 
 ```bash
-# 94 JVM/Robolectric tests
+# 99 JVM/Robolectric tests
 ./gradlew --no-daemon :app:testDebugUnitTest
 
 # 11 instrumented tests on a running API 34 emulator/device

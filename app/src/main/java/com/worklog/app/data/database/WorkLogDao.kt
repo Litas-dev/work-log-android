@@ -190,6 +190,9 @@ interface WorkLogDao {
     @Query("SELECT * FROM invoice_items WHERE invoiceId = :invoiceId ORDER BY sortOrder ASC, id ASC")
     suspend fun getInvoiceItems(invoiceId: Long): List<InvoiceItemEntity>
 
+    @Query("DELETE FROM invoice_items WHERE invoiceId = :invoiceId")
+    suspend fun deleteInvoiceItemsFor(invoiceId: Long)
+
     // ---- Complete snapshots (backup) ----
     @Query("SELECT * FROM clients ORDER BY id ASC")
     suspend fun getAllClients(): List<ClientEntity>

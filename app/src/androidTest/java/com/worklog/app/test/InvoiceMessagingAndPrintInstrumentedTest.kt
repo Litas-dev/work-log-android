@@ -88,7 +88,7 @@ class InvoiceMessagingAndPrintInstrumentedTest {
         database.close()
     }
 
-    private suspend fun createLithuanianInvoice(): com.worklog.app.domain.model.InvoiceItem {
+    private suspend fun createRussianInvoice(): com.worklog.app.domain.model.InvoiceItem {
         val clientId = repo.saveClient(
             ClientInput(
                 name = "Acme Ltd",
@@ -107,7 +107,7 @@ class InvoiceMessagingAndPrintInstrumentedTest {
                 jobDate = day,
                 clientId = clientId,
                 address = "10 Job Street, Leeds",
-                description = "Valymas ir langų plovimas",
+                description = "Уборка и мытьё окон",
                 workedWith = WorkedWith.WITH_COLLEAGUE,
                 hours = BigDecimal("4"),
                 hourlyRateMinor = 3000,
@@ -125,10 +125,10 @@ class InvoiceMessagingAndPrintInstrumentedTest {
                 jobId = jobId,
                 invoiceDate = day,
                 dueDate = day + 14,
-                language = AppLanguage.LITHUANIAN,
+                language = AppLanguage.RUSSIAN,
                 billingAmountMinor = 13_000,
-                notes = "Ačiū",
-                paymentInstructions = "Mokėkite pavedimu",
+                notes = "Спасибо",
+                paymentInstructions = "Оплатите переводом",
             ),
         )
         return repo.getInvoiceForPdf(invoiceId)
@@ -153,13 +153,13 @@ class InvoiceMessagingAndPrintInstrumentedTest {
 
     @Test
     fun invoicePdfIsAttachedAndEmailAndShareIntentsResolveInInvoiceLanguage() = runBlocking {
-        val item = createLithuanianInvoice()
+        val item = createRussianInvoice()
         assertEquals("INV-001", item.invoice.invoiceNumber)
-        assertEquals("lt", item.invoice.language)
+        assertEquals("ru", item.invoice.language)
         val (file, pdfBytes) = writeInvoicePdf(item)
 
-        val lt = localizedContext(context, "lt")
-        val expectedSubject = lt.getString(R.string.email_subject, "INV-001", "Valymas ir langų plovimas")
+        val lt = localizedContext(context, "ru")
+        val expectedSubject = lt.getString(R.string.email_subject, "INV-001", "Уборка и мытьё окон")
         val expectedBody = lt.getString(R.string.email_body, "INV-001", "Jonas Jonaitis\nExample Cleaning Ltd")
         assertEquals(expectedSubject, invoiceEmailSubject(context, item))
         assertEquals(expectedBody, invoiceEmailBody(context, item))
@@ -197,7 +197,7 @@ class InvoiceMessagingAndPrintInstrumentedTest {
 
     @Test
     fun printAdapterWritesTheExactPdfBytes(): Unit = runBlocking {
-        val item = createLithuanianInvoice()
+        val item = createRussianInvoice()
         val (_, pdfBytes) = writeInvoicePdf(item)
         val adapter = InvoicePrintAdapter(context, "INV-001.pdf", pdfBytes)
         val outFile = File(context.cacheDir, "pdf-test-print.pdf").apply { delete() }

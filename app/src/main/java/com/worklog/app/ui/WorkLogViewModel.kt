@@ -23,6 +23,7 @@ import com.worklog.app.data.repository.InvoicePaymentInput
 import com.worklog.app.data.repository.DemoDataLoadResult
 import com.worklog.app.data.repository.DemoDataRemoval
 import com.worklog.app.data.repository.DemoDataService
+import com.worklog.app.data.repository.InvoiceEditInput
 import com.worklog.app.data.repository.InvoiceInput
 import com.worklog.app.data.repository.JobInput
 import com.worklog.app.data.repository.PaymentInput
@@ -557,6 +558,8 @@ class WorkLogViewModel(application: Application) : AndroidViewModel(application)
     suspend fun deletePayment(paymentId: Long): Result<Unit> = result { repo.deletePayment(paymentId) }
 
     suspend fun createInvoice(input: InvoiceInput): Result<Long> = result { repo.createInvoice(input) }
+    suspend fun updateInvoice(invoiceId: Long, input: InvoiceEditInput): Result<Unit> =
+        result { repo.updateInvoice(invoiceId, input) }
     suspend fun updateInvoiceStatus(invoiceId: Long, newStatus: InvoiceBaseStatus): Result<Unit> =
         result { repo.updateInvoiceStatus(invoiceId, newStatus) }
     suspend fun deleteInvoice(invoiceId: Long): Result<Unit> = result { repo.deleteInvoice(invoiceId) }

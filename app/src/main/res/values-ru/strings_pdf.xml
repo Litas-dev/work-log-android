@@ -1,0 +1,61 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Invoice PDF -->
+    <string name="pdf_invoice_title">СЧЁТ</string>
+    <string name="pdf_continued_header">%1$s (продолжение)</string>
+    <string name="pdf_page_number">Страница %1$d</string>
+    <string name="pdf_from">ОТ</string>
+    <string name="pdf_bill_to">ПЛАТЕЛЬЩИК</string>
+    <string name="pdf_invoice_number">Номер счёта</string>
+    <string name="pdf_invoice_date">Дата счёта</string>
+    <string name="pdf_due_date">Срок оплаты</string>
+    <string name="pdf_attn">Внимание: %1$s</string>
+    <string name="pdf_org_number">Номер орг.: %1$s</string>
+    <string name="pdf_work_details">ДЕТАЛИ РАБОТЫ</string>
+    <string name="pdf_work_address">Адрес работы: %1$s</string>
+    <string name="pdf_col_description">ОПИСАНИЕ</string>
+    <string name="pdf_col_qty">КОЛ-ВО / ЧАСЫ</string>
+    <string name="pdf_col_rate">СТАВКА</string>
+    <string name="pdf_col_amount">СУММА</string>
+    <string name="pdf_item_labour">Работа</string>
+    <string name="pdf_item_expenses">Дополнительные расходы</string>
+    <string name="pdf_item_partial">Частичное выставление</string>
+    <string name="pdf_invoice_total">Сумма счёта</string>
+    <string name="pdf_payments_received">Полученные платежи</string>
+    <string name="pdf_credit_balance">Переплата</string>
+    <string name="pdf_balance_due">К ОПЛАТЕ</string>
+    <string name="pdf_payment_history">ИСТОРИЯ ПЛАТЕЖЕЙ</string>
+    <string name="pdf_col_date">ДАТА</string>
+    <string name="pdf_col_method">СПОСОБ</string>
+    <string name="pdf_col_reference">ССЫЛКА</string>
+    <string name="pdf_no_payments">Платежей пока нет.</string>
+    <string name="pdf_method_bank_transfer">Банковский перевод</string>
+    <string name="pdf_method_cash">Наличные</string>
+    <string name="pdf_method_card">Карта</string>
+    <string name="pdf_method_other">Другое</string>
+    <string name="pdf_payment_instructions">ИНСТРУКЦИИ ПО ОПЛАТЕ</string>
+    <string name="pdf_notes">ЗАМЕТКИ</string>
+
+    <!-- Earnings report PDF -->
+    <string name="pdf_report_title">ОТЧЁТ О ЗАРАБОТКЕ</string>
+    <string name="pdf_report_brand">WORK LOG</string>
+    <string name="pdf_report_period">Период: %1$s – %2$s</string>
+    <string name="pdf_report_currency">Валюта: %1$s</string>
+    <string name="pdf_report_jobs">Завершённые работы</string>
+    <string name="pdf_report_total_generated">Всего заработано</string>
+    <string name="pdf_report_my_earnings">Мой заработок</string>
+    <string name="pdf_report_colleague_earnings">Заработок коллег</string>
+    <string name="pdf_report_by_worker">ЗАРАБОТОК ПО СОТРУДНИКАМ</string>
+    <string name="pdf_report_by_client">ЗАРАБОТОК ПО КЛИЕНТАМ</string>
+    <string name="pdf_report_by_month">ЗАРАБОТОК ПО МЕСЯЦАМ</string>
+    <string name="pdf_report_by_job">ЗАРАБОТОК ПО РАБОТАМ</string>
+    <string name="pdf_col_worker">СОТРУДНИК</string>
+    <string name="pdf_col_jobs">РАБОТЫ</string>
+    <string name="pdf_col_client">КЛИЕНТ</string>
+    <string name="pdf_col_month">МЕСЯЦ</string>
+    <string name="pdf_col_total">ИТОГО</string>
+    <string name="pdf_col_my_share">МОЯ ДОЛЯ</string>
+    <string name="pdf_report_empty">Нет завершённых работ за этот период.</string>
+    <string name="pdf_report_footer">Work Log · Отчёт о заработке</string>
+    <string name="pdf_report_unknown_client">Без клиента</string>
+</resources>

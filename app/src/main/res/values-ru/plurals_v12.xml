@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <plurals name="client_pays_days">
+        <item quantity="one">В течение %1$d дня</item>
+        <item quantity="few">В течение %1$d дней</item>
+        <item quantity="many">В течение %1$d дней</item>
+        <item quantity="other">В течение %1$d дней</item>
+    </plurals>
+</resources>

@@ -1,8 +1,15 @@
 # Testing and release status
 
-## Current status: v1.2.0 is a pre-release and NOT acceptance-ready
+## Current status: v1.2.1 is a pre-release and NOT acceptance-ready
 
-v1.2.0 (versionCode 9) adds repeating jobs, one invoice for several unpaid jobs, a Monday-to-Sunday week planner, a richer client page, optional VAT, mileage, before/after job photos and an app lock. The database upgrades itself from version 3 to 4 (and from older versions); backups use format version 2 and format version 1 backups still restore. The automated tests pass, but real-device acceptance checks are still pending, so v1.2.0 is a pre-release and not the accepted production build.
+v1.2.1 (versionCode 10) adds the Russian language, a language dropdown during setup, in Settings and in invoices, and invoice editing before sending. It includes all v1.2.0 changes: repeating jobs, one invoice for several unpaid jobs, a Monday-to-Sunday week planner, a richer client page, optional VAT, mileage, before/after job photos and an app lock. There is no database schema change (Room schema v4); backups use format version 2 and format version 1 backups still restore. The automated tests pass, but real-device acceptance checks are still pending, so v1.2.1 is a pre-release and not the accepted production build.
+
+### v1.2.1 source checks
+
+- **99 JVM/Robolectric unit tests: pass** (`:app:testDebugUnitTest`), including 3 new `RepositoryWorkflowTest` invoice edit tests (single-job edit rebuilds line items, VAT, snapshots and job billing; VAT recalculation; combined invoice edit, sent-invoice block and validation), three-language resource parity (keys, placeholders, Lithuanian diacritics, Cyrillic text) and Russian backup, CSV and PDF tests.
+- **2 Node.js server tests: pass** (`node --test server/test/server.test.mjs`).
+- **Instrumented tests compile clean** (`:app:compileDebugAndroidTestKotlin`, 11 tests). They run on an Android emulator in the tag-driven release workflow.
+- **Not verified for v1.2.1:** a physical phone, the Russian layout on a small screen, the invoice edit flow on a real device, a real HTTPS team server, two phones in one team, real camera and gallery apps, the real fingerprint/PIN prompt and release-build team sync.
 
 ### v1.2.0 source checks
 
@@ -47,7 +54,7 @@ What has **not** been verified, and therefore blocks declaring 1.0.5 ready:
 
 ## Automated tests
 
-### JVM and Robolectric (94 tests)
+### JVM and Robolectric (99 tests)
 
 ```bash
 export JAVA_HOME=/path/to/jdk17
@@ -60,11 +67,11 @@ Reports: `app/build/reports/tests/testDebugUnitTest/index.html`.
 | Test class | Covers |
 | --- | --- |
 | `FinancialCalculatorTest` | Job totals, 100% validation, largest-remainder earnings allocation, payment and invoice status rules including overpayment, overdue and draft behaviour. |
-| `RepositoryWorkflowTest` | End-to-end Room workflows with an in-memory database: job create/edit/duplicate/delete, invalid inputs rejected atomically, multi-worker splits, payment partial/full/overpayment/duplicate/edit/delete, invoice numbering, items, staged invoices, snapshots, privacy, status transitions, currency lock and settings validation. |
-| `ResourceParityTest` | Every `R.string` key exists in English and Lithuanian with matching placeholders, key screens differ between languages, Lithuanian diacritics survive, and money/number/date formatting is locale-aware. |
+| `RepositoryWorkflowTest` | End-to-end Room workflows with an in-memory database: job create/edit/duplicate/delete, invalid inputs rejected atomically, multi-worker splits, payment partial/full/overpayment/duplicate/edit/delete, invoice numbering, items, staged invoices, snapshots, privacy, status transitions, currency lock, settings validation and invoice editing before sending (single-job and combined, VAT recalculation, snapshots, job billing, sent-invoice block, validation). |
+| `ResourceParityTest` | Every `R.string` key exists in English, Lithuanian and Russian with matching placeholders, key screens differ between languages, Lithuanian diacritics and Russian Cyrillic text survive, language tags normalise to en/lt/ru, and money/number/date formatting is locale-aware. |
 | `BackupServiceTest` | Backup/restore round trip across all tables and preferences, replacement of existing data, rejection of malformed files, unsupported format versions, invalid percentages, wrong earnings, broken foreign keys and inconsistent invoices. |
 | `CsvExporterTest` | CSV escaping and report content. |
-| `PdfTextLayoutTest` | PDF text wrapping, line breaking and layout helpers for both languages. |
+| `PdfTextLayoutTest` | PDF text wrapping, line breaking and layout helpers for English, Lithuanian and Russian. |
 | `ReleaseSelectorTest` | Semantic version ordering, prerelease and draft filtering, newer-only selection, APK asset preference, checksum parsing and constant-time comparison. |
 | `DemoDataServiceTest` | Demo data load fills blank business fields and creates demo clients, colleagues, jobs, payments and invoices; removal deletes only tracked demo rows, keeps real records, keeps a demo client still used by a real job, and clears demo-filled business fields only when unchanged. |
 | `NewFeaturesRepositoryTest` | Repeating jobs (copies two weeks ahead, missed dates skipped, month-end dates, stop repeating keeps finished and paid visits), VAT (added on top, never split, not added when not registered, mixed rates), mileage and unit conversion on saved jobs, one invoice for several jobs (lines, earlier payments, payment sharing, rejection rules), client insights, earnings tax section and backup round trip of v2 data. |
@@ -91,12 +98,12 @@ A successful run ends with `OK (11 tests)`.
 | Test file | Tests | Covers |
 | --- | --- | --- |
 | `DemoDataAndNavigationInstrumentedTest` | 1 | Real `MainActivity`: bottom tabs always open the selected screen (Dashboard never reopens Settings after switching tabs), Settings → Demo data loads demo records that appear on Dashboard and Jobs, and Remove demo data (with confirmation) deletes them so Dashboard and Jobs are empty again. |
-| `WorkLogUiEndToEndInstrumentedTest` | 1 | Real `MainActivity` + ViewModel + Room + DataStore journey entered entirely through the UI: onboarding → business settings → client → colleague (50%) → job (4h × GBP 30 + GBP 10 = GBP 130, split 50/50 = GBP 65 each) → mark completed → partial payment GBP 30 → invoice in Lithuanian while the app is English → mark sent → dashboard totals (GBP 130 / 65 / 65 / 30 / 100 outstanding, 1 unpaid invoice) → switch app language to Lithuanian → close and restart activity → data and language persist. |
-| `NativePdfInstrumentedTest` | 2 | Native PDF invoice in English and Lithuanian: `%PDF-` header, A4 page size, PDFBox text extraction, Lithuanian diacritics, multi-page Lithuanian invoice, `PdfRenderer` page smoke rendering/header coverage, selectable text, and **no colleague names, earnings or 50% split** in either language. Earnings report PDF in both languages includes worker sections. |
+| `WorkLogUiEndToEndInstrumentedTest` | 1 | Real `MainActivity` + ViewModel + Room + DataStore journey entered entirely through the UI: onboarding → business settings → client → colleague (50%) → job (4h × GBP 30 + GBP 10 = GBP 130, split 50/50 = GBP 65 each) → mark completed → partial payment GBP 30 → invoice in Lithuanian while the app is English → mark sent → dashboard totals (GBP 130 / 65 / 65 / 30 / 100 outstanding, 1 unpaid invoice) → tap Continue on onboarding in English → switch the app language to Russian and then to Lithuanian via the Settings dropdown → close and restart activity → data and language persist. |
+| `NativePdfInstrumentedTest` | 2 | Native PDF invoice in English, Lithuanian and Russian: `%PDF-` header, A4 page size, PDFBox text extraction, Lithuanian diacritics, Cyrillic text, multi-page Lithuanian invoice, `PdfRenderer` page smoke rendering/header coverage, selectable text, and **no colleague names, earnings or 50% split** in any language. Earnings report PDF in all three languages includes worker sections. |
 | `DatabaseBackupAndMigrationInstrumentedTest` | 3 | Real SQLite database close/reopen persistence; format v2 backup JSON round trip through the real app, tamper rejection and unsupported format version rejection; manual v1→v4 Room migration with existing rows preserved and defaults applied (old jobs get no series, zero VAT and zero distance). |
 | `TeamScreenInstrumentedTest` | 1 | Real Team screen on the emulator against a local Node server: create a team, add a shared job and work entry, a second member joins and sees the data, **Sync now**, then the WorkManager worker pulls new work while the Team screen is closed; periodic sync `team_sync` is scheduled. |
 | `UpdateManagerLiveInstrumentedTest` | 1 | Live GitHub check against the latest published release: default stable check never returns a pre-release; opt-in pre-release check finds the latest release and its APK; downloads the real APK, compares its SHA-256 with the release checksum; accepts real package/version/signer and rejects wrong package, same/older version, wrong signer and invalid APK; installer intent resolves and the FileProvider URI can be read. |
-| `InvoiceMessagingAndPrintInstrumentedTest` | 2 | Email and share intents resolve (test-only `FakeEmailActivity`), attachment URI is readable and byte-equal to the PDF, Lithuanian email subject/body are independent of app language; `InvoicePrintAdapter` writes the exact PDF bytes and the expected document info. |
+| `InvoiceMessagingAndPrintInstrumentedTest` | 2 | Email and share intents resolve (test-only `FakeEmailActivity`), attachment URI is readable and byte-equal to the PDF, Lithuanian and Russian email subject/body are independent of app language; `InvoicePrintAdapter` writes the exact PDF bytes and the expected document info. |
 | `UpdateManagerLiveInstrumentedTest` | 1 | Live GitHub check against the latest published release: default stable check never returns a pre-release; opt-in pre-release check finds the latest release and its APK; downloads the real APK, compares its SHA-256 with the release checksum; accepts real package/version/signer and rejects wrong package, same/older version, wrong signer and invalid APK; `downloadAndVerify` rejects the debug package and cleans up; installer intent resolves and the FileProvider URI can be read. |
 
 Notes:
@@ -163,10 +170,10 @@ These items still need a real Android phone (ideally API 26/29/34+) and are the 
 
 ### Language and layout
 
-1. Complete onboarding in English, switch to Lietuvių in Settings; confirm every tab, dialog, validation message, empty state and button updates without clipped text.
-2. Check long Lithuanian labels on a small phone, in landscape and with large font sizes.
+1. Complete onboarding in English, switch to Lietuvių and then to Русский from the Settings language dropdown; confirm every tab, dialog, validation message, empty state and button updates without clipped text.
+2. Check long Lithuanian and Russian labels on a small phone, in landscape and with large font sizes.
 3. With the app in Lithuanian, start a new invoice and confirm the invoice language defaults to English. Create an invoice in English while the app is Lithuanian, and one in Lithuanian while the app is English; confirm PDF text and email subject/body follow the invoice language.
-4. Confirm Lithuanian characters (ą, č, ę, ė, į, š, ų, ū, ž) render in UI, PDF and email. (PDF and email strings are already verified on the emulator.)
+4. Confirm Lithuanian characters (ą, č, ę, ė, į, š, ų, ū, ž) and Russian Cyrillic (а–я, ё, й) render in UI, PDF and email. (PDF and email strings are already verified on the emulator.)
 
 ### Jobs, clients, colleagues, payments
 
@@ -214,3 +221,10 @@ These items still need a real Android phone (ideally API 26/29/34+) and are the 
 7. **Photos:** on a job, take a before photo with the real camera app and pick an after photo from the gallery; open and delete a photo; delete the job and confirm the photos disappear. Confirm photos are not in the backup file.
 8. **App lock:** set a phone screen lock first, turn the app lock on and restart the app; confirm the fingerprint/PIN prompt appears, Back returns to the home screen, the app preview is hidden in recent apps, and returning after more than a minute asks again. Confirm reminders show only neutral text while the lock is on, and that turning the lock on does not lock the current session.
 9. **Upgrade:** install 1.1.1, add data, then install 1.2.0 over it; confirm all data stays and the database upgrades automatically.
+
+### v1.2.1 additions
+
+1. **Russian language:** open Settings → Language, pick Русский from the dropdown; confirm all screens, dialogs, errors and empty states are Russian, and that an invoice PDF, earnings report PDF, CSV export and email text in Russian show Cyrillic text. Switch back to English and Lietuvių and confirm the change applies at once.
+2. **Onboarding language dropdown:** fresh install shows a language dropdown and a Continue button; pick each language and confirm the onboarding text follows, then continue.
+3. **Edit invoice:** create an invoice for a completed job (draft or ready), tap Edit invoice and change the date, due date, amount, language, notes and payment instructions; save and confirm the invoice detail, preview, PDF and the job's billed amount show the new values. Edit a combined invoice and confirm the amount is read-only while dates, language, notes and instructions can change. Record a payment, edit again and confirm payments and the balance stay. Mark the invoice sent and confirm the Edit button is gone and a note explains that sent invoices cannot be edited.
+4. **Upgrade:** install 1.2.0, add data, then install 1.2.1 over it; confirm all data stays.

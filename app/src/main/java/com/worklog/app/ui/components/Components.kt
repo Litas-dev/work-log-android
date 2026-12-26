@@ -71,6 +71,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.worklog.app.R
+import com.worklog.app.domain.model.AppLanguage
 import com.worklog.app.domain.model.DateFormatOption
 import com.worklog.app.domain.model.InvoiceDisplayStatus
 import com.worklog.app.domain.model.JobStatus
@@ -276,6 +277,16 @@ fun AppTextField(
         ),
     )
 }
+
+/** Native name of an application or invoice language, shown in dropdown menus. */
+@Composable
+fun languageLabel(tag: String): String = stringResource(
+    when (AppLanguage.fromTag(tag)) {
+        AppLanguage.ENGLISH -> R.string.language_english
+        AppLanguage.LITHUANIAN -> R.string.language_lithuanian
+        AppLanguage.RUSSIAN -> R.string.language_russian
+    },
+)
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable

@@ -210,12 +210,12 @@ class NativePdfInstrumentedTest {
     }
 
     @Test
-    fun invoicePdfEnglishAndLithuanian_isA4SelectableTextAndNeverShowsWorkerShares() = runBlocking {
+    fun invoicePdfEnglishAndRussian_isA4SelectableTextAndNeverShowsWorkerShares() = runBlocking {
         val (clientId, ownerId) = seedClientAndColleague()
         val generator = InvoicePdfGenerator(context)
         val enLocale = localeFor("en")
         val enContext = localizedContext(context, "en")
-        val ltContext = localizedContext(context, "lt")
+        val ltContext = localizedContext(context, "ru")
 
         // English invoice: full job value, one pre-invoice partial payment, payment history and balance.
         val enJob = saveCompletedJob(clientId, ownerId, "Deep clean, kitchen and stairs")
@@ -271,11 +271,11 @@ class NativePdfInstrumentedTest {
         assertFalse("Worker share wording must never appear", enFlat.contains("earnings", ignoreCase = true))
         assertFalse("Raw percentage must never appear", enFlat.contains("50%"))
 
-        // Lithuanian invoice with long notes: invoice language is independent from the English device/app locale.
-        val ltJob = saveCompletedJob(clientId, ownerId, "Valymas ir langų plovimas")
+        // Russian invoice with long notes: invoice language is independent from the English device/app locale.
+        val ltJob = saveCompletedJob(clientId, ownerId, "Уборка и мытьё окон")
         val longLtNotes = buildString {
             repeat(180) {
-                append("Ačiū už bendradarbiavimą. ĄČĘĖĮŠŲŪŽ ąčęėįšųūž. ")
+                append("Спасибо за сотрудничество. АБВГДЕЁЖЗИЙКЛМНОПРСТУФХЦЧШЩЪЫЬЭЮЯ абвгдеёжзийклмнопрстуфхцчшщъыьэюя. ")
             }
         }
         val ltInvoiceId = repo.createInvoice(
@@ -283,33 +283,33 @@ class NativePdfInstrumentedTest {
                 jobId = ltJob,
                 invoiceDate = day,
                 dueDate = due,
-                language = AppLanguage.LITHUANIAN,
+                language = AppLanguage.RUSSIAN,
                 billingAmountMinor = 13_000,
                 notes = longLtNotes,
-                paymentInstructions = "Mokėkite banko pavedimu į GB12 TEST 1234 5678.",
+                paymentInstructions = "Оплатите банковским переводом на GB12 TEST 1234 5678.",
             ),
         )
         val ltItem = repo.getInvoiceForPdf(ltInvoiceId)
-        assertEquals("lt", ltItem.invoice.language)
+        assertEquals("ru", ltItem.invoice.language)
         val ltBytes = generator.generate(ltItem)
-        val ltFile = writePdf("invoice-lt.pdf", ltBytes)
+        val ltFile = writePdf("invoice-ru.pdf", ltBytes)
         val (ltPages, ltText) = extractText(ltFile)
         renderAndInspect(ltFile, ltPages)
-        assertTrue("Long Lithuanian invoice should flow onto multiple pages", ltPages >= 2)
+        assertTrue("Long Russian invoice should flow onto multiple pages", ltPages >= 2)
         val ltFlat = normalize(ltText)
 
         val ltTitle = ltContext.getString(R.string.pdf_invoice_title)
         assertNotEquals("Invoice title must be translated", enContext.getString(R.string.pdf_invoice_title), ltTitle)
-        assertTrue("Lithuanian invoice title", ltFlat.contains(ltTitle))
-        assertFalse("English invoice title must not appear in the Lithuanian PDF", ltFlat.contains("INVOICE"))
-        assertTrue("Lithuanian invoice number", ltFlat.contains("INV-002"))
-        assertTrue("Lithuanian balance label", ltFlat.contains(ltContext.getString(R.string.pdf_balance_due)))
-        assertTrue("Lithuanian diacritics in notes", ltFlat.contains("Ačiū už bendradarbiavimą"))
-        assertTrue("Lithuanian payment instructions", ltFlat.contains("Mokėkite banko pavedimu"))
-        assertTrue("Lithuanian total money", ltFlat.contains(normalize(formatMoney(13_000, "GBP", ltContext.resources.configuration.locales[0]))))
+        assertTrue("Russian invoice title", ltFlat.contains(ltTitle))
+        assertFalse("English invoice title must not appear in the Russian PDF", ltFlat.contains("INVOICE"))
+        assertTrue("Russian invoice number", ltFlat.contains("INV-002"))
+        assertTrue("Russian balance label", ltFlat.contains(ltContext.getString(R.string.pdf_balance_due)))
+        assertTrue("Cyrillic text in notes", ltFlat.contains("Спасибо за сотрудничество"))
+        assertTrue("Russian payment instructions", ltFlat.contains("Оплатите банковским переводом"))
+        assertTrue("Russian total money", ltFlat.contains(normalize(formatMoney(13_000, "GBP", ltContext.resources.configuration.locales[0]))))
         assertTrue("Continued header on later pages", ltFlat.contains(ltTitle))
-        assertFalse("Worker name must never appear in the Lithuanian invoice either", ltFlat.contains("Ruth Secret", ignoreCase = true))
-        assertFalse("Worker share wording must never appear in Lithuanian invoice", ltFlat.contains("50%"))
+        assertFalse("Worker name must never appear in the Russian invoice either", ltFlat.contains("Ruth Secret", ignoreCase = true))
+        assertFalse("Worker share wording must never appear in Russian invoice", ltFlat.contains("50%"))
     }
 
     @Test
@@ -333,7 +333,7 @@ class NativePdfInstrumentedTest {
         assertEquals(6500L, report.colleagueEarningsMinor)
 
         val generator = EarningsReportPdfGenerator(context)
-        for (tag in listOf("en", "lt")) {
+        for (tag in listOf("en", "lt", "ru")) {
             val bytes = generator.generate(report, tag)
             assertEquals("%PDF-", String(bytes, 0, 5, Charsets.US_ASCII))
             val file = writePdf("report-$tag.pdf", bytes)

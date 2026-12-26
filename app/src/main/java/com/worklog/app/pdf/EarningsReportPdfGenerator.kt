@@ -14,6 +14,7 @@ import com.worklog.app.localisation.formatMoney
 import com.worklog.app.localisation.formatNumber
 import com.worklog.app.localisation.formatShortMonth
 import com.worklog.app.localisation.localeFor
+import com.worklog.app.localisation.normalizeLanguageTag
 import java.io.ByteArrayOutputStream
 import java.util.Locale
 
@@ -24,7 +25,7 @@ import java.util.Locale
 class EarningsReportPdfGenerator(private val context: Context) {
 
     fun generate(report: EarningsReport, languageTag: String): ByteArray {
-        val tag = if (languageTag == "lt") "lt" else "en"
+        val tag = normalizeLanguageTag(languageTag)
         val locale = localeFor(tag)
         val lc = localizedContext(tag)
         val document = PdfDocument()

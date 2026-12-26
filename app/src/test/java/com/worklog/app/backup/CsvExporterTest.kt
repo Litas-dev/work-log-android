@@ -125,6 +125,28 @@ class CsvExporterTest {
     }
 
     @Test
+    fun russianCsv_usesRussianHeadersAndCharactersRegardlessOfAppLocale() {
+        val csv = CsvExporter.earningsCsv(context, sampleReport(), "ru")
+        val body = csv.removePrefix("\uFEFF")
+
+        assertTrue(csv.startsWith("\uFEFF"))
+        assertTrue(body.startsWith("Сводка,Показатель,Значение,Валюта\r\n"))
+        assertTrue(body.contains("Сводка,Завершённые работы,2,"))
+        assertTrue(body.contains("Сводка,Всего заработано,135.00,GBP"))
+        assertTrue(body.contains("Сводка,Мой заработок,62.50,GBP"))
+        assertTrue(body.contains("Сводка,Заработок коллег,67.50,GBP"))
+        assertTrue(body.contains("Заработок по сотрудникам,Сотрудник,Итого,Работы,Валюта"))
+        assertTrue(body.contains("Заработок по клиентам,Клиент,Итого,Валюта"))
+        assertTrue(body.contains("Заработок по месяцам,Месяц,Итого,Валюта"))
+        assertTrue(body.contains("Заработок по работам,ID работы,Дата,Клиент,Описание,Итого,Мой заработок,Валюта"))
+        assertTrue(body.contains("2026-12,135.00,GBP"))
+        assertTrue(body.contains("Сводка,Период с,2026-12-01,"))
+
+        assertFalse(body.contains("Summary"))
+        assertFalse(body.contains("Earnings per worker"))
+    }
+
+    @Test
     fun csv_quotesWhitespaceAndHandlesEmptySections() {
         val report = EarningsReport(
             range = DateRange(10, 20),

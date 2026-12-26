@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Earnings report CSV headers. These are exported file contents, not on-screen labels. -->
+    <string name="csv_section_summary">Сводка</string>
+    <string name="csv_col_section">Раздел</string>
+    <string name="csv_col_metric">Показатель</string>
+    <string name="csv_col_value">Значение</string>
+    <string name="csv_col_currency">Валюта</string>
+    <string name="csv_metric_jobs_count">Завершённые работы</string>
+    <string name="csv_metric_total_generated">Всего заработано</string>
+    <string name="csv_metric_my_earnings">Мой заработок</string>
+    <string name="csv_metric_colleague_earnings">Заработок коллег</string>
+    <string name="csv_metric_currency">Валюта отчёта</string>
+    <string name="csv_metric_period_from">Период с</string>
+    <string name="csv_metric_period_to">Период по</string>
+
+    <string name="csv_section_workers">Заработок по сотрудникам</string>
+    <string name="csv_col_worker">Сотрудник</string>
+    <string name="csv_col_total">Итого</string>
+    <string name="csv_col_jobs">Работы</string>
+
+    <string name="csv_section_clients">Заработок по клиентам</string>
+    <string name="csv_col_client">Клиент</string>
+
+    <string name="csv_section_months">Заработок по месяцам</string>
+    <string name="csv_col_month">Месяц</string>
+
+    <string name="csv_section_jobs">Заработок по работам</string>
+    <string name="csv_col_job_id">ID работы</string>
+    <string name="csv_col_date">Дата</string>
+    <string name="csv_col_description">Описание</string>
+    <string name="csv_col_my_earnings">Мой заработок</string>
+</resources>

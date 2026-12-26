@@ -83,6 +83,7 @@ fun InvoiceDetailScreen(
     vm: WorkLogViewModel,
     invoiceId: Long,
     onBack: () -> Unit,
+    onEdit: (Long) -> Unit,
 ) {
     val invoices by vm.invoices.collectAsStateWithLifecycle()
     val item = invoices.firstOrNull { it.invoice.id == invoiceId }
@@ -239,6 +240,13 @@ fun InvoiceDetailScreen(
                         InfoBanner(text = stringResource(R.string.invoice_draft_note), tone = BannerTone.INFO)
                         Spacer(Modifier.height(8.dp))
                         PrimaryButton(
+                            text = stringResource(R.string.invoice_edit_title),
+                            onClick = { onEdit(invoice.id) },
+                            enabled = !busy,
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                        Spacer(Modifier.height(8.dp))
+                        PrimaryButton(
                             text = stringResource(R.string.invoice_mark_ready),
                             onClick = { changeStatus(InvoiceBaseStatus.READY) },
                             enabled = !busy,
@@ -247,6 +255,13 @@ fun InvoiceDetailScreen(
                     }
                     InvoiceBaseStatus.READY -> {
                         InfoBanner(text = stringResource(R.string.invoice_ready_note), tone = BannerTone.INFO)
+                        Spacer(Modifier.height(8.dp))
+                        PrimaryButton(
+                            text = stringResource(R.string.invoice_edit_title),
+                            onClick = { onEdit(invoice.id) },
+                            enabled = !busy,
+                            modifier = Modifier.fillMaxWidth(),
+                        )
                         Spacer(Modifier.height(8.dp))
                         PrimaryButton(
                             text = stringResource(R.string.action_email_invoice),
@@ -264,6 +279,12 @@ fun InvoiceDetailScreen(
                     }
                     InvoiceBaseStatus.SENT -> {
                         InfoBanner(text = stringResource(R.string.invoice_sent_note), tone = BannerTone.SUCCESS)
+                        Spacer(Modifier.height(6.dp))
+                        Text(
+                            text = stringResource(R.string.invoice_sent_no_edit),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = extra.secondaryText,
+                        )
                         Spacer(Modifier.height(8.dp))
                         SecondaryButton(
                             text = stringResource(R.string.action_email_invoice),

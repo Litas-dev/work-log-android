@@ -2,6 +2,27 @@
 
 All notable changes to Work Log are recorded here. Versions follow semantic versioning and GitHub release tags use the `vX.Y.Z` format.
 
+## v1.2.1 - 2026-12-26 (pre-release)
+
+Version code 10. No database schema change (Room schema v4). Backup format v2 is unchanged; backups with the `lt` language tag still restore.
+
+### Added
+
+- Russian language: the full interface, PDF invoices, earnings reports, CSV, email text and backup screens are now available in English, Lithuanian and Russian. Dates, numbers and money follow the selected language.
+- Edit invoice before sending: a prominent "Edit invoice" button on a draft or ready invoice opens an edit form for the invoice date and due date and, for a one-job invoice, the amount. More options let you change the invoice language, notes and payment instructions. Saving rebuilds the invoice line items, VAT, totals and seller/client/job snapshots, and recalculates the linked job billing. Payments and the balance of a paid invoice are kept. Sent invoices cannot be edited.
+- Language choice is now a dropdown menu: during setup, in Settings → Language and in the invoice builder. An invoice starts in the app language and can use English, Lithuanian or Russian per invoice.
+- Onboarding has a Continue button below the language dropdown.
+
+### Changed
+
+- New edit-invoice and sent-invoice strings in all three languages.
+- The Download and release notes structure now lists the three languages and invoice editing.
+
+### Tests
+
+- 99 JVM/Robolectric unit tests: three-language resource parity (keys, placeholders, Lithuanian diacritics, Cyrillic text), three new `RepositoryWorkflowTest` invoice edit tests (single-job edit with items, VAT, snapshots and job billing; VAT recalculation; combined invoice edit, sent-invoice block and validation), plus Russian backup, CSV and PDF tests.
+- Instrumented tests updated for the Russian language, the onboarding Continue button and the Settings language dropdown.
+
 ## v1.2.0 - 2026-12-26 (pre-release)
 
 Version code 9. Room schema v4 (automatic upgrade from v3). Backup format v2; older format v1 backups still restore.

@@ -60,6 +60,7 @@ fun appErrorRes(error: AppError): Int = when (error) {
     AppError.INVOICE_FULLY_BILLED -> R.string.error_invoice_fully_billed
     AppError.INVOICE_NOT_FOUND -> R.string.error_invoice_not_found
     AppError.INVOICE_NOT_DELETABLE -> R.string.error_invoice_not_deletable
+    AppError.INVOICE_NOT_EDITABLE -> R.string.error_invoice_not_editable
     AppError.SELLER_NAME_REQUIRED -> R.string.error_seller_name_required
     AppError.CLIENT_NAME_REQUIRED -> R.string.error_client_name_required
     AppError.INVALID_INVOICE_STATUS_CHANGE -> R.string.error_invalid_invoice_status_change

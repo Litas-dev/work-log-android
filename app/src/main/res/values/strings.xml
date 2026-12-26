@@ -41,12 +41,15 @@
 
     <!-- Onboarding -->
     <string name="onboarding_title">Choose your language</string>
-    <string name="onboarding_subtitle">Work Log works in English and Lithuanian. All your data stays on this device.</string>
+    <string name="onboarding_subtitle">Work Log works in English, Lithuanian and Russian. All your data stays on this device.</string>
     <string name="onboarding_choose">Application language</string>
     <string name="language_english">English</string>
     <string name="language_lithuanian">Lietuvių</string>
+    <string name="language_russian">Русский</string>
     <string name="onboarding_english_desc">Continue in English. You can change this later in Settings.</string>
     <string name="onboarding_lithuanian_desc">Continue in Lithuanian. You can change this later in Settings.</string>
+    <string name="onboarding_russian_desc">Continue in Russian. You can change this later in Settings.</string>
+    <string name="onboarding_continue">Continue</string>
     <string name="onboarding_footer">You can change the language at any time in Settings. Existing jobs, payments and invoices are never changed.</string>
 
     <!-- Theme and formats -->
@@ -154,6 +157,7 @@
     <string name="error_invoice_fully_billed">This job is already fully invoiced.</string>
     <string name="error_invoice_not_found">Invoice not found.</string>
     <string name="error_invoice_not_deletable">Only draft invoices can be deleted.</string>
+    <string name="error_invoice_not_editable">Only draft or ready invoices can be edited. Sent invoices stay as sent.</string>
     <string name="error_seller_name_required">Add your business name in Settings before creating an invoice.</string>
     <string name="error_client_name_required">The client name is missing.</string>
     <string name="error_invalid_invoice_status_change">This invoice status change is not allowed.</string>

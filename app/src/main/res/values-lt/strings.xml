@@ -41,12 +41,15 @@
 
     <!-- Onboarding -->
     <string name="onboarding_title">Pasirinkite kalbą</string>
-    <string name="onboarding_subtitle">„Work Log“ veikia anglų ir lietuvių kalbomis. Visi duomenys lieka šiame įrenginyje.</string>
+    <string name="onboarding_subtitle">„Work Log“ veikia anglų, lietuvių ir rusų kalbomis. Visi duomenys lieka šiame įrenginyje.</string>
     <string name="onboarding_choose">Programėlės kalba</string>
     <string name="language_english">Anglų</string>
     <string name="language_lithuanian">Lietuvių</string>
+    <string name="language_russian">Русский</string>
     <string name="onboarding_english_desc">Tęsti anglų kalba. Vėliau galėsite pakeisti nustatymuose.</string>
     <string name="onboarding_lithuanian_desc">Tęsti lietuvių kalba. Vėliau galėsite pakeisti nustatymuose.</string>
+    <string name="onboarding_russian_desc">Tęsti rusų kalba. Vėliau galėsite pakeisti nustatymuose.</string>
+    <string name="onboarding_continue">Tęsti</string>
     <string name="onboarding_footer">Kalbą galite pakeisti bet kada nustatymuose. Esami darbai, mokėjimai ir sąskaitos nebus keičiami.</string>
 
     <!-- Theme and formats -->
@@ -154,6 +157,7 @@
     <string name="error_invoice_fully_billed">Šis darbas jau pilnai apmokestintas.</string>
     <string name="error_invoice_not_found">Sąskaita nerasta.</string>
     <string name="error_invoice_not_deletable">Ištrinti galima tik juodraštines sąskaitas.</string>
+    <string name="error_invoice_not_editable">Redaguoti galima tik juodraštines arba paruoštas sąskaitas. Išsiųstos sąskaitos nesikeičia.</string>
     <string name="error_seller_name_required">Prieš kurdami sąskaitą, nustatymuose įveskite įmonės pavadinimą.</string>
     <string name="error_client_name_required">Trūksta kliento pavadinimo.</string>
     <string name="error_invalid_invoice_status_change">Toks sąskaitos būsenos pakeitimas neleidžiamas.</string>

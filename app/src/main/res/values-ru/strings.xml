@@ -1,0 +1,204 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Work Log</string>
+
+    <!-- Common actions -->
+    <string name="action_archive">Архивировать</string>
+    <string name="action_back">Назад</string>
+    <string name="action_cancel">Отмена</string>
+    <string name="action_close">Закрыть</string>
+    <string name="action_delete">Удалить</string>
+    <string name="action_edit">Изменить</string>
+    <string name="action_email_invoice">Отправить счёт по почте</string>
+    <string name="action_ok">ОК</string>
+    <string name="action_print_invoice">Печать счёта</string>
+    <string name="action_remove">Убрать</string>
+    <string name="action_restore">Восстановить</string>
+    <string name="action_save_pdf">Сохранить PDF</string>
+    <string name="action_share_pdf">Поделиться PDF</string>
+    <string name="action_view_all">Показать все</string>
+
+    <!-- Common words -->
+    <string name="common_all">Все</string>
+    <string name="common_from">С</string>
+    <string name="common_to">По</string>
+    <string name="common_loading">Загрузка…</string>
+    <string name="common_no">Нет</string>
+    <string name="common_yes">Да</string>
+    <string name="common_no_client">Без клиента</string>
+    <string name="common_no_job">Без работы</string>
+    <string name="common_notes">Заметки</string>
+    <string name="common_total">Итого</string>
+    <string name="common_more_options">Больше параметров</string>
+    <string name="common_fewer_options">Меньше параметров</string>
+
+    <!-- Navigation -->
+    <string name="nav_dashboard">Главная</string>
+    <string name="nav_jobs">Работы</string>
+    <string name="nav_payments">Платежи</string>
+    <string name="nav_invoices">Счета</string>
+    <string name="nav_settings">Настройки</string>
+
+    <!-- Onboarding -->
+    <string name="onboarding_title">Выберите язык</string>
+    <string name="onboarding_subtitle">Work Log работает на английском, литовском и русском языках. Все ваши данные остаются на этом устройстве.</string>
+    <string name="onboarding_choose">Язык приложения</string>
+    <string name="language_english">English</string>
+    <string name="language_lithuanian">Lietuvių</string>
+    <string name="language_russian">Русский</string>
+    <string name="onboarding_english_desc">Продолжить на английском. Язык можно изменить позже в настройках.</string>
+    <string name="onboarding_lithuanian_desc">Продолжить на литовском. Язык можно изменить позже в настройках.</string>
+    <string name="onboarding_russian_desc">Продолжить на русском. Язык можно изменить позже в настройках.</string>
+    <string name="onboarding_continue">Продолжить</string>
+    <string name="onboarding_footer">Язык можно изменить в любое время в настройках. Существующие работы, платежи и счета не изменяются.</string>
+
+    <!-- Theme and formats -->
+    <string name="theme_system">Системная</string>
+    <string name="theme_light">Светлая</string>
+    <string name="theme_dark">Тёмная</string>
+    <string name="date_format_system">Системный</string>
+    <string name="date_format_dmy">DD/MM/YYYY</string>
+    <string name="date_format_ymd">YYYY-MM-DD</string>
+    <string name="date_format_dot">DD.MM.YYYY</string>
+
+    <!-- Worked with -->
+    <string name="worked_alone">Один</string>
+    <string name="worked_with_colleague">С коллегой</string>
+    <string name="worked_with_multiple">Несколько коллег</string>
+
+    <!-- Statuses -->
+    <string name="status_job_scheduled">Запланирована</string>
+    <string name="status_job_in_progress">В работе</string>
+    <string name="status_job_completed">Завершена</string>
+    <string name="status_job_cancelled">Отменена</string>
+    <string name="status_payment_unpaid">Не оплачено</string>
+    <string name="status_payment_partially_paid">Частично оплачено</string>
+    <string name="status_payment_fully_paid">Полностью оплачено</string>
+    <string name="status_payment_overpaid">Переплата</string>
+    <string name="status_invoice_draft">Черновик</string>
+    <string name="status_invoice_ready">Готов к отправке</string>
+    <string name="status_invoice_sent">Отправлен</string>
+    <string name="status_invoice_partially_paid">Частично оплачен</string>
+    <string name="status_invoice_paid">Оплачен</string>
+    <string name="status_invoice_overdue">Просрочен</string>
+
+    <!-- Payment methods -->
+    <string name="payment_method_bank_transfer">Банковский перевод</string>
+    <string name="payment_method_cash">Наличные</string>
+    <string name="payment_method_card">Карта</string>
+    <string name="payment_method_other">Другое</string>
+
+    <!-- Periods -->
+    <string name="period_today">Сегодня</string>
+    <string name="period_this_week">Эта неделя</string>
+    <string name="period_this_month">Этот месяц</string>
+    <string name="period_this_year">Этот год</string>
+    <string name="period_all_time">Всё время</string>
+    <string name="period_custom">Свой период</string>
+    <string name="period_range_label">%1$s – %2$s</string>
+
+    <!-- Email template -->
+    <string name="email_subject">Счёт %1$s - %2$s</string>
+    <string name="email_body">Здравствуйте!\n\nВо вложении счёт %1$s за выполненную работу.\n\nСпасибо за сотрудничество.\n\nС уважением,\n%2$s</string>
+
+    <!-- Dashboard -->
+    <string name="dashboard_title">Главная</string>
+    <string name="dashboard_get_started">Запишите одну выполненную работу. Приложение посчитает сумму, учтёт оплату и создаст счёт.</string>
+    <string name="dashboard_add_first_job">Добавить первую работу</string>
+    <string name="dashboard_clients">Клиенты</string>
+    <string name="dashboard_colleagues">Коллеги</string>
+    <string name="dashboard_earnings">Заработок</string>
+    <string name="dashboard_total_jobs">Выполненные работы</string>
+    <string name="dashboard_total_value">Стоимость работ</string>
+    <string name="dashboard_my_earnings">Мой заработок</string>
+    <string name="dashboard_colleagues_earnings">Заработок коллег</string>
+    <string name="dashboard_payments_received">Полученные платежи</string>
+    <string name="dashboard_outstanding">Клиенты ещё должны</string>
+    <string name="dashboard_unpaid_invoices">Неоплаченные счета</string>
+    <string name="dashboard_unpaid_invoices_hint">Счета за этот период, оплаченные не полностью</string>
+    <string name="dashboard_show_more">Показать больше цифр</string>
+    <string name="dashboard_show_less">Показать меньше цифр</string>
+    <string name="dashboard_recent_jobs">Последние работы</string>
+    <string name="dashboard_recent_payments">Последние платежи</string>
+
+    <!-- Errors -->
+    <string name="error_name_required">Введите имя.</string>
+    <string name="error_description_required">Введите описание работы.</string>
+    <string name="error_invalid_date">Введите правильную дату.</string>
+    <string name="error_client_required">Выберите клиента.</string>
+    <string name="error_client_not_found">Клиент не найден.</string>
+    <string name="error_client_has_records">У этого клиента есть работы или счета. Архивируйте клиента вместо удаления.</string>
+    <string name="error_invalid_email">Введите правильный адрес эл. почты.</string>
+    <string name="error_invalid_hours">Часы должны быть больше нуля.</string>
+    <string name="error_invalid_rate">Введите правильную ставку (не меньше нуля).</string>
+    <string name="error_invalid_expenses">Введите правильные расходы (не меньше нуля).</string>
+    <string name="error_invalid_percentage">Каждый процент должен быть от 0 до 100.</string>
+    <string name="error_percentages_not_100">Сумма долей сотрудников должна быть ровно 100%.</string>
+    <string name="error_no_workers">Добавьте хотя бы одного сотрудника.</string>
+    <string name="error_worker_not_found">Сотрудник не найден.</string>
+    <string name="error_worker_not_selected">Выберите сотрудника для каждой строки доли.</string>
+    <string name="error_duplicate_worker">Одного сотрудника нельзя добавить дважды.</string>
+    <string name="error_invalid_worker_default_percentage">Доля по умолчанию должна быть от 0 до 100.</string>
+    <string name="error_worker_has_records">У этого сотрудника есть история заработка. Архивируйте коллегу вместо удаления.</string>
+    <string name="error_invalid_job_status">Выберите правильный статус работы.</string>
+    <string name="error_job_not_found">Работа не найдена.</string>
+    <string name="error_job_has_financial_records">У этой работы есть платежи или счета. Меняйте статус только после того, как разберётесь с этими записями.</string>
+    <string name="error_job_not_completed">Платежи и счета можно добавлять только к завершённым работам.</string>
+    <string name="error_job_total_zero">Сумма работы должна быть больше нуля.</string>
+    <string name="error_invalid_payment_amount">Введите сумму платежа больше нуля.</string>
+    <string name="error_payment_not_found">Платёж не найден.</string>
+    <string name="error_duplicate_payment">Платёж с той же работой, датой, суммой, способом и ссылкой уже существует.</string>
+    <string name="error_invalid_payment_invoice">Выберите счёт, который относится к этой работе.</string>
+    <string name="error_payment_invoice_mismatch">Платёж и счёт не относятся к одной работе.</string>
+    <string name="error_invalid_invoice_dates">Срок оплаты не может быть раньше даты счёта.</string>
+    <string name="error_invalid_invoice_amount">Введите сумму счёта больше нуля.</string>
+    <string name="error_amount_exceeds_unbilled">Сумма больше, чем ещё не выставленная часть этой работы.</string>
+    <string name="error_invoice_already_exists">У этой работы уже есть счёт. Подтвердите, что хотите выставить дополнительный счёт.</string>
+    <string name="error_invoice_fully_billed">Эта работа уже полностью выставлена в счёт.</string>
+    <string name="error_invoice_not_found">Счёт не найден.</string>
+    <string name="error_invoice_not_deletable">Удалять можно только черновики счетов.</string>
+    <string name="error_invoice_not_editable">Редактировать можно только черновики и счета, готовые к отправке. Отправленные счета не меняются.</string>
+    <string name="error_seller_name_required">Добавьте название бизнеса в настройках перед созданием счёта.</string>
+    <string name="error_client_name_required">Не указано имя клиента.</string>
+    <string name="error_invalid_invoice_status_change">Это изменение статуса счёта не разрешено.</string>
+    <string name="error_invalid_settings">Проверьте значения настроек.</string>
+    <string name="error_currency_locked">Валюту нельзя изменить после сохранения первой работы, счёта или платежа. Существующие записи сохраняют исходную валюту.</string>
+    <string name="error_unsupported_currency">Выберите GBP, NOK или EUR.</string>
+    <string name="error_invalid_terms">Срок оплаты должен быть от 0 до 365 дней.</string>
+    <string name="error_invalid_invoice_prefix">Префикс счёта может содержать до 12 букв, цифр, дефисов или подчёркиваний.</string>
+    <string name="error_invalid_sequence">Следующий номер счёта должен быть от 1 до 999999999.</string>
+    <string name="error_backup_invalid">Этот файл не является действительной резервной копией Work Log.</string>
+    <string name="error_backup_version_unsupported">Эта версия резервной копии не поддерживается этой версией приложения.</string>
+    <string name="error_backup_validation_failed">Резервная копия повреждена или содержит противоречивые записи. Ничего не изменено.</string>
+    <string name="error_io">Не удалось прочитать или записать файл.</string>
+    <string name="error_pdf_failed">Не удалось создать PDF.</string>
+    <string name="error_email_no_app">Нет приложения для отправки или передачи PDF.</string>
+    <string name="error_update_check_failed">Не удалось проверить обновления на GitHub. Проверьте подключение к интернету и повторите попытку.</string>
+    <string name="error_update_download_failed">Не удалось скачать обновление. Проверьте подключение и повторите попытку.</string>
+    <string name="error_checksum_mismatch">Контрольная сумма обновления не совпадает. Файл не установлен.</string>
+    <string name="error_apk_invalid">Скачанный файл обновления не является действительным приложением Android.</string>
+    <string name="error_apk_package_mismatch">Обновление относится к другому пакету приложения. Оно не установлено.</string>
+    <string name="error_apk_version_not_newer">Обновление не новее установленной версии. Оно не установлено.</string>
+    <string name="error_apk_signature_mismatch">Обновление подписано другим ключом. Оно не установлено.</string>
+    <string name="error_install_permission_required">Android нужно разрешение на установку приложений из Work Log. Разрешите его на следующем экране и вернитесь сюда.</string>
+    <string name="error_installer_unavailable">Не удалось открыть установщик пакетов Android.</string>
+    <string name="error_unknown">Что-то пошло не так. Повторите попытку.</string>
+
+    <string name="dashboard_nothing_owed">Все оплатили. Отлично!</string>
+    <string name="dashboard_unpaid_jobs">Работы, оплаченные не полностью: %1$d</string>
+    <string name="dashboard_todo">Что сделать дальше</string>
+    <string name="dashboard_todo_show_all">Показать все (%1$d)</string>
+    <string name="dashboard_figures">Ваши цифры</string>
+    <string name="dashboard_add_business">Добавить данные бизнеса</string>
+    <string name="step_overdue">%1$s задерживает оплату</string>
+    <string name="step_overdue_detail">%1$s · %2$s · срок был %3$s</string>
+    <string name="step_send">Отправить счёт: %1$s</string>
+    <string name="step_send_detail">%1$s · %2$s</string>
+    <string name="step_unpaid">%1$s должен вам %2$s</string>
+    <string name="step_unpaid_detail">%1$s · добавьте платёж или создайте счёт</string>
+    <string name="step_finish">Эта работа завершена?</string>
+    <string name="step_finish_detail">%1$s · %2$s</string>
+    <string name="step_business">Добавьте название бизнеса</string>
+    <string name="step_business_detail">Оно нужно для создания счетов</string>
+    <string name="period_yesterday">Вчера</string>
+</resources>

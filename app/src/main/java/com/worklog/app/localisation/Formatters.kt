@@ -15,7 +15,14 @@ import java.util.Currency
 import java.util.Date
 import java.util.Locale
 
-fun localeFor(languageTag: String): Locale = Locale.forLanguageTag(languageTag)
+/** Supported app and invoice languages: English, Lithuanian and Russian. Anything else falls back to English. */
+fun normalizeLanguageTag(languageTag: String?): String = when (languageTag?.lowercase()) {
+    "lt" -> "lt"
+    "ru" -> "ru"
+    else -> "en"
+}
+
+fun localeFor(languageTag: String): Locale = Locale.forLanguageTag(normalizeLanguageTag(languageTag))
 
 fun formatMoney(minorUnits: Long, currencyCode: String, locale: Locale): String {
     val format = NumberFormat.getCurrencyInstance(locale)

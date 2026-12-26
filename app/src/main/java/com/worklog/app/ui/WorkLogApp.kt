@@ -29,6 +29,9 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.painter.Painter
@@ -57,9 +60,11 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.activity.compose.BackHandler
+import com.worklog.app.domain.model.AppLanguage
+import com.worklog.app.ui.components.AppDropdown
 import com.worklog.app.ui.components.LoadingScreen
+import com.worklog.app.ui.components.languageLabel
 import com.worklog.app.ui.components.PrimaryButton
-import com.worklog.app.ui.components.SectionCard
 import com.worklog.app.ui.components.SectionHeading
 import com.worklog.app.ui.theme.LocalWorkLogColors
 import com.worklog.app.ui.theme.WorkLogTheme
@@ -84,6 +89,7 @@ object Routes {
     const val WORKER_FORM_ROUTE = "workerForm?workerId={workerId}"
     const val INVOICE_BUILDER_ROUTE = "invoiceBuilder/{jobId}"
     const val INVOICE_DETAIL_ROUTE = "invoice/{invoiceId}"
+    const val INVOICE_EDIT_ROUTE = "invoiceEdit/{invoiceId}"
     const val CLIENT_INVOICE_ROUTE = "clientInvoice/{clientId}"
 
     fun jobs(status: String? = null, clientId: Long? = null, from: Long? = null, to: Long? = null): String =
@@ -108,6 +114,7 @@ object Routes {
     fun workerForm(workerId: Long? = null): String = "workerForm?workerId=${workerId ?: -1L}"
     fun invoiceBuilder(jobId: Long): String = "invoiceBuilder/$jobId"
     fun invoiceDetail(id: Long): String = "invoice/$id"
+    fun invoiceEdit(id: Long): String = "invoiceEdit/$id"
     fun clientInvoice(clientId: Long): String = "clientInvoice/$clientId"
 }
 
@@ -206,6 +213,7 @@ private fun LockScreen(onUnlock: () -> Unit) {
 @Composable
 private fun OnboardingScreen(onSelect: (String) -> Unit) {
     val extra = LocalWorkLogColors.current
+    var selectedTag by rememberSaveable { mutableStateOf(AppLanguage.ENGLISH.tag) }
     Box(
         modifier = Modifier.fillMaxSize().background(extra.background),
         contentAlignment = Alignment.Center,
@@ -253,16 +261,17 @@ private fun OnboardingScreen(onSelect: (String) -> Unit) {
                 color = MaterialTheme.colorScheme.onBackground,
             )
             Spacer(Modifier.height(8.dp))
-            LanguageChoiceCard(
-                title = stringResource(R.string.language_english),
-                subtitle = stringResource(R.string.onboarding_english_desc),
-                onClick = { onSelect("en") },
+            AppDropdown(
+                label = stringResource(R.string.onboarding_choose),
+                selectedText = languageLabel(selectedTag),
+                options = AppLanguage.entries.map { it.tag to languageLabel(it.tag) },
+                onSelected = { selectedTag = it },
             )
-            Spacer(Modifier.height(10.dp))
-            LanguageChoiceCard(
-                title = stringResource(R.string.language_lithuanian),
-                subtitle = stringResource(R.string.onboarding_lithuanian_desc),
-                onClick = { onSelect("lt") },
+            Spacer(Modifier.height(16.dp))
+            PrimaryButton(
+                text = stringResource(R.string.onboarding_continue),
+                onClick = { onSelect(selectedTag) },
+                modifier = Modifier.fillMaxWidth(),
             )
             Spacer(Modifier.height(18.dp))
             Text(
@@ -271,20 +280,6 @@ private fun OnboardingScreen(onSelect: (String) -> Unit) {
                 textAlign = TextAlign.Center,
                 color = extra.secondaryText,
             )
-        }
-    }
-}
-
-@Composable
-private fun LanguageChoiceCard(title: String, subtitle: String, onClick: () -> Unit) {
-    val extra = LocalWorkLogColors.current
-    SectionCard(onClick = onClick, contentPadding = androidx.compose.foundation.layout.PaddingValues(18.dp)) {
-        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
-            Column(Modifier.weight(1f)) {
-                Text(title, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
-                Spacer(Modifier.height(2.dp))
-                Text(subtitle, style = MaterialTheme.typography.bodyMedium, color = extra.secondaryText)
-            }
         }
     }
 }
@@ -619,6 +614,20 @@ private fun MainScaffold(vm: WorkLogViewModel) {
                     vm = vm,
                     invoiceId = invoiceId,
                     onBack = { navController.popBackStack() },
+                    onEdit = { navController.navigate(Routes.invoiceEdit(it)) },
+                )
+            }
+
+            composable(
+                route = Routes.INVOICE_EDIT_ROUTE,
+                arguments = listOf(navArgument("invoiceId") { type = NavType.LongType }),
+            ) { entry ->
+                val invoiceId = entry.arguments?.getLong("invoiceId") ?: 0L
+                InvoiceEditScreen(
+                    vm = vm,
+                    invoiceId = invoiceId,
+                    onBack = { navController.popBackStack() },
+                    onSaved = { navController.popBackStack() },
                 )
             }
 

@@ -1,0 +1,37 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="payments_title">Платежи</string>
+    <string name="payments_add">Добавить платёж</string>
+    <string name="payments_add_title">Записать платёж</string>
+    <string name="payments_edit_title">Изменить платёж</string>
+    <string name="payments_empty_title">Платежей пока нет</string>
+    <string name="payments_empty_message">Записывайте полные или частичные платежи за завершённые работы. Каждый платёж сохраняет свою дату и данные.</string>
+    <string name="payments_no_matches_message">Нет платежей по этому фильтру.</string>
+    <string name="payments_summary_title">Сводка платежей</string>
+    <string name="payments_shown_total">Показанные платежи</string>
+    <string name="payments_total_outstanding">Всего к оплате</string>
+    <string name="payments_job_outstanding">Долг по этой работе</string>
+    <string name="payments_filtered_by_job">Работа: %1$s</string>
+    <string name="payments_job">Работа</string>
+    <string name="payments_select_job">Выберите завершённую работу</string>
+    <string name="payments_no_completed_jobs">Завершённых работ пока нет. Завершите работу перед записью платежа.</string>
+    <string name="payments_date">Дата платежа</string>
+    <string name="payments_amount_currency">Сумма платежа (%1$s)</string>
+    <string name="payments_method">Способ оплаты</string>
+    <string name="payments_invoice">Привязать к счёту</string>
+    <string name="payments_invoice_none">Платёж по работе (без счёта)</string>
+    <string name="payments_reference">Ссылка платежа</string>
+    <string name="payments_job_value">Сумма работы</string>
+    <string name="payments_already_received">Уже получено</string>
+    <string name="payments_outstanding">К оплате</string>
+    <string name="payments_received">Получено</string>
+    <string name="payments_credit">Переплата</string>
+    <string name="payments_save_new">Записать платёж</string>
+    <string name="payments_save_edit">Сохранить изменения</string>
+    <string name="payments_delete">Удалить платёж</string>
+    <string name="payments_duplicate_title">Возможный повтор платежа</string>
+    <string name="payments_duplicate_message">Платёж с той же работой, датой, суммой, способом и ссылкой уже существует. Всё равно записать?</string>
+    <string name="payments_record_anyway">Всё равно записать</string>
+    <string name="payments_delete_title">Удалить платёж?</string>
+    <string name="payments_delete_message">Удалить этот платёж? Остаток по работе и статус счёта будут пересчитаны.</string>
+</resources>

@@ -142,10 +142,10 @@ class DatabaseBackupAndMigrationInstrumentedTest {
                 jobId = jobId,
                 invoiceDate = day,
                 dueDate = day + 14,
-                language = AppLanguage.LITHUANIAN,
+                language = AppLanguage.RUSSIAN,
                 billingAmountMinor = 13_000,
-                notes = "Ačiū",
-                paymentInstructions = "Mokėti pavedimu",
+                notes = "Спасибо",
+                paymentInstructions = "Оплатить переводом",
             ),
         )
         return jobId
@@ -204,7 +204,7 @@ class DatabaseBackupAndMigrationInstrumentedTest {
         val repo = WorkLogRepository(db)
         val jobId = seedSample(repo)
         val prefs = PreferencesRepository(context)
-        prefs.replace(AppPreferences(languageTag = "lt", themeKey = "dark", onboardingComplete = true))
+        prefs.replace(AppPreferences(languageTag = "ru", themeKey = "dark", onboardingComplete = true))
         val backup = BackupService(db, prefs)
 
         val json = backup.exportBackupJson("1.0.0", 1)
@@ -250,7 +250,7 @@ class DatabaseBackupAndMigrationInstrumentedTest {
         assertEquals("Example Cleaning Ltd", repo.getSettingsOrDefault().businessName)
         assertEquals(repo.dao.getInvoicesForJob(jobId).single().invoiceNumber, "INV-001")
         val restoredPrefs = prefs.snapshot()
-        assertEquals("lt", restoredPrefs.languageTag)
+        assertEquals("ru", restoredPrefs.languageTag)
         assertEquals("dark", restoredPrefs.themeKey)
         assertTrue(restoredPrefs.onboardingComplete)
 
