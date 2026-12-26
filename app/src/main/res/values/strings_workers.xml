@@ -1,15 +1,13 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="workers_title">Colleagues</string>
-    <string name="workers_add">Add colleague</string>
-    <string name="workers_add_title">Add colleague</string>
     <string name="workers_edit_title">Edit colleague</string>
     <string name="workers_search">Search colleagues</string>
     <string name="workers_search_hint">Name or contact</string>
     <string name="workers_show_archived">Show archived</string>
     <string name="workers_hide_archived">Hide archived</string>
     <string name="workers_empty_title">No colleagues yet</string>
-    <string name="workers_empty_message">Add colleagues who share jobs with you. You can then split earnings on each job.</string>
+    <string name="workers_empty_message">Invite people to your team. When they join, they show here and in the job form.</string>
     <string name="workers_no_matches_title">No colleagues found</string>
     <string name="workers_no_matches_message">Try a different search or show archived colleagues.</string>
     <string name="worker_archived_suffix">(archived)</string>

@@ -1,8 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="nav_today">Сегодня</string>
-    <string name="nav_calendar">Календарь</string>
-    <string name="nav_my_payments">Мои выплаты</string>
     <string name="nav_team">Команда</string>
 
     <string name="team_calendar_title">Календарь команды</string>
@@ -41,8 +38,6 @@
     <string name="team_call">Позвонить</string>
     <string name="team_my_hours_title">Мои часы на этой работе</string>
     <string name="team_my_hours_line">%1$s ч · %2$s</string>
-    <string name="team_my_payments_title">Мои выплаты</string>
-    <string name="team_my_payments_empty">Работа ещё не записана</string>
     <string name="team_my_payments_job_line">%1$s ч · расходы %2$s</string>
     <string name="team_my_work_title">Моя работа</string>
     <string name="team_reminder_section">Напоминание перед работой</string>

@@ -4,6 +4,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.layout.Spacer
@@ -82,6 +83,7 @@ import com.worklog.app.localisation.parseHours
 import com.worklog.app.localisation.parseMoneyToMinor
 import com.worklog.app.localisation.parsePercentage
 import com.worklog.app.localisation.todayEpochDay
+import com.worklog.app.team.TeamJobDetails
 import com.worklog.app.ui.components.AppDateField
 import com.worklog.app.ui.components.AppDropdown
 import com.worklog.app.ui.components.AppTextField
@@ -122,6 +124,7 @@ fun JobFormScreen(
     onBack: () -> Unit,
     onSaved: (Long) -> Unit,
     presetDate: Long? = null,
+    onOpenTeam: () -> Unit = {},
 ) {
     val jobs by vm.jobs.collectAsStateWithLifecycle()
     val extra = LocalWorkLogColors.current
@@ -143,7 +146,7 @@ fun JobFormScreen(
             }
         }
     } else {
-        JobFormContent(vm, existing, presetClientId, presetDate, onBack, onSaved)
+        JobFormContent(vm, existing, presetClientId, presetDate, onBack, onSaved, onOpenTeam)
     }
 }
 
@@ -187,6 +190,7 @@ private fun JobFormContent(
     presetDate: Long?,
     onBack: () -> Unit,
     onSaved: (Long) -> Unit,
+    onOpenTeam: () -> Unit,
 ) {
     val clients by vm.clients.collectAsStateWithLifecycle()
     val workers by vm.workers.collectAsStateWithLifecycle()
@@ -247,8 +251,17 @@ private fun JobFormContent(
     var addVat by rememberSaveable { mutableStateOf(existing?.let { it.job.vatMinor > 0L } ?: settings.vatRegistered) }
     val vatRate = existing?.job?.vatRatePercent?.takeIf { it > 0.0 } ?: settings.vatRatePercent
     var saving by remember { mutableStateOf(false) }
-    val hasColleagues = workers.any { !it.isOwner }
-    val showSplitSection = hasColleagues || rows.size > 1
+    // Team: the people with an account in the app. The worker gets the job on the phone.
+    val session by vm.teamSession.collectAsStateWithLifecycle()
+    val teamJobs by vm.teamJobs.collectAsStateWithLifecycle()
+    val hasTeam = session?.isOwner == true
+    val sharedJob = existing?.job?.teamJobId?.let { id -> teamJobs.firstOrNull { it.job.id == id }?.job }
+    var startText by rememberSaveable { mutableStateOf(sharedJob?.startMinute?.takeIf { it >= 0 }?.let { formatClock(it) }.orEmpty()) }
+    var endText by rememberSaveable { mutableStateOf(sharedJob?.endMinute?.takeIf { it >= 0 }?.let { formatClock(it) }.orEmpty()) }
+    var workerCollects by rememberSaveable { mutableStateOf((sharedJob?.amountToCollectMinor ?: 0L) > 0L) }
+    var statusTyped by rememberSaveable { mutableStateOf(existing != null) }
+    var splitOpen by rememberSaveable { mutableStateOf(false) }
+    LaunchedEffect(Unit) { vm.syncTeam(silent = true) }
 
     LaunchedEffect(workers) {
         if (!rowsSeeded && workers.isNotEmpty()) {
@@ -317,26 +330,39 @@ private fun JobFormContent(
     }
     val percentageSum: BigDecimal = percentages.filterNotNull().fold(BigDecimal.ZERO, BigDecimal::add)
 
-    fun addWorkerRow() {
-        val used = rows.mapNotNull { it.workerId }.toSet()
-        val candidate = workers.filter { !it.isOwner }.firstOrNull { it.id !in used }
-        if (candidate == null) {
-            scope.launch { snackbar.showSnackbar(context.getString(R.string.jobs_no_more_workers)) }
+    val teamWorkers = workers.filter { !it.isOwner && it.teamUid.isNotEmpty() && !it.archived }
+    // Old jobs can have colleagues without an account. They stay until the user removes them.
+    val people = teamWorkers + workers.filter { worker ->
+        !worker.isOwner && worker !in teamWorkers && rows.any { it.workerId == worker.id }
+    }
+    val sendsToTeam = hasTeam && teamWorkers.any { worker -> rows.any { it.workerId == worker.id } }
+    val sharesMoney = rows.any { it.workerId != owner?.id && parsePercentage(it.percentageText)?.signum() != 0 }
+
+    /** Adds [delta] percent to the owner's share, so the shares still add up to 100. */
+    fun giveToOwner(list: List<WorkerRow>, delta: BigDecimal): List<WorkerRow> {
+        val ownerId = owner?.id ?: return list
+        val current = list.firstOrNull { it.workerId == ownerId }
+            ?: return if (delta.signum() > 0) listOf(WorkerRow(ownerId, decimalToInput(delta))) + list else list
+        val next = (parsePercentage(current.percentageText) ?: BigDecimal.ZERO).add(delta).max(BigDecimal.ZERO)
+        return list.map { if (it.workerId == ownerId) it.copy(percentageText = decimalToInput(next)) else it }
+    }
+
+    fun removeRow(index: Int) {
+        val share = parsePercentage(rows[index].percentageText) ?: BigDecimal.ZERO
+        rows = giveToOwner(rows.filterIndexed { i, _ -> i != index }, share)
+    }
+
+    fun togglePerson(worker: WorkerEntity) {
+        val index = rows.indexOfFirst { it.workerId == worker.id }
+        if (index >= 0) {
+            removeRow(index)
             return
         }
-        val newPct = candidate.defaultPercentage?.let { decimalToInput(it) } ?: "0"
-        val updated = rows.toMutableList()
-        if (updated.size == 1) {
-            val firstPct = parsePercentage(updated[0].percentageText)
-            if (firstPct != null && firstPct.compareTo(BigDecimal("100")) == 0) {
-                updated[0] = updated[0].copy(percentageText = "50")
-                updated += WorkerRow(candidate.id, "50")
-                rows = updated
-                return
-            }
-        }
-        updated += WorkerRow(candidate.id, newPct)
-        rows = updated
+        // Without a default share the worker only does the job; the money stays with the owner.
+        val share = worker.defaultPercentage?.let { BigDecimal.valueOf(it) } ?: BigDecimal.ZERO
+        rows = giveToOwner(rows, share.negate()) + WorkerRow(worker.id, decimalToInput(share))
+        // A job for somebody else is work to do, not work that is done.
+        if (hasTeam && worker.teamUid.isNotEmpty() && !statusTyped && jobDate >= todayEpochDay()) status = JobStatus.SCHEDULED.name
     }
 
     fun validateAndSave() {
@@ -355,6 +381,19 @@ private fun JobFormContent(
             percentageError == PercentageError.NOT_100 -> AppError.PERCENTAGES_NOT_100
             percentageError != PercentageError.NONE -> AppError.INVALID_PERCENTAGE
             else -> null
+        }
+        val startMinute = parseClock(startText)
+        val endMinute = parseClock(endText)
+        if (error == null && sendsToTeam) {
+            val timeError = when {
+                startMinute == null || endMinute == null -> R.string.team_job_invalid_time
+                startMinute >= 0 && endMinute >= 0 && endMinute <= startMinute -> R.string.team_job_invalid_range
+                else -> null
+            }
+            if (timeError != null) {
+                scope.launch { snackbar.showSnackbar(context.getString(timeError)) }
+                return
+            }
         }
         if (error != null) {
             scope.launch { snackbar.showSnackbar(context.getString(appErrorRes(error))) }
@@ -379,7 +418,16 @@ private fun JobFormContent(
         )
         saving = true
         scope.launch {
-            vm.saveJob(input, existing?.job?.id)
+            val details = if (sendsToTeam) {
+                TeamJobDetails(
+                    startMinute = startMinute ?: -1,
+                    endMinute = endMinute ?: -1,
+                    amountToCollectMinor = if (workerCollects) (totalPreview ?: 0L) + vatPreview else 0L,
+                )
+            } else {
+                null
+            }
+            vm.saveJob(input, existing?.job?.id, details)
                 .onSuccess { id ->
                     onMain {
                         saving = false
@@ -522,6 +570,82 @@ private fun JobFormContent(
             }
 
             SectionCard {
+                Text(stringResource(R.string.job_who_title), style = MaterialTheme.typography.titleMedium)
+                Spacer(Modifier.height(4.dp))
+                Text(
+                    text = stringResource(
+                        when {
+                            !hasTeam && teamWorkers.isEmpty() -> R.string.job_who_no_team
+                            teamWorkers.isEmpty() -> R.string.job_who_no_members
+                            else -> R.string.job_who_hint
+                        },
+                    ),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = extra.secondaryText,
+                )
+                if (people.isNotEmpty()) {
+                    Spacer(Modifier.height(6.dp))
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                        people.forEach { worker ->
+                            ChoiceChip(
+                                label = workerLabel(worker),
+                                selected = rows.any { it.workerId == worker.id },
+                                onClick = { togglePerson(worker) },
+                            )
+                        }
+                    }
+                }
+                if (teamWorkers.isEmpty()) {
+                    Spacer(Modifier.height(8.dp))
+                    SecondaryButton(
+                        text = stringResource(if (hasTeam) R.string.team_invite_title else R.string.job_who_open_team),
+                        onClick = onOpenTeam,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                }
+                if (sendsToTeam) {
+                    Spacer(Modifier.height(10.dp))
+                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
+                        AppTextField(
+                            value = startText,
+                            onValueChange = { startText = it },
+                            label = stringResource(R.string.team_job_start_time),
+                            placeholder = "09:00",
+                            isError = parseClock(startText) == null,
+                            modifier = Modifier.weight(1f),
+                        )
+                        AppTextField(
+                            value = endText,
+                            onValueChange = { endText = it },
+                            label = stringResource(R.string.team_job_end_time),
+                            placeholder = "11:00",
+                            isError = parseClock(endText) == null,
+                            modifier = Modifier.weight(1f),
+                        )
+                    }
+                    Spacer(Modifier.height(6.dp))
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier.fillMaxWidth().toggleable(value = workerCollects, role = Role.Switch, onValueChange = { workerCollects = it }),
+                    ) {
+                        Text(
+                            text = if (totalPreview != null) {
+                                stringResource(R.string.job_worker_collects_amount, formatMoney(totalPreview + vatPreview, currency, locale))
+                            } else {
+                                stringResource(R.string.job_worker_collects)
+                            },
+                            style = MaterialTheme.typography.bodyLarge,
+                            modifier = Modifier.weight(1f),
+                        )
+                        Switch(checked = workerCollects, onCheckedChange = null)
+                    }
+                }
+                if (rows.size > 1 && !sharesMoney && !splitOpen) {
+                    TextButton(onClick = { splitOpen = true }) { Text(stringResource(R.string.job_split_open)) }
+                }
+            }
+
+            SectionCard {
                 Text(stringResource(R.string.job_section_financials), style = MaterialTheme.typography.titleMedium)
                 Spacer(Modifier.height(10.dp))
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
@@ -583,7 +707,7 @@ private fun JobFormContent(
                 }
             }
 
-            if (showSplitSection) {
+            if (sharesMoney || (splitOpen && rows.size > 1) || rows.any { it.workerId == null }) {
             SectionCard {
                 Text(stringResource(R.string.job_section_split), style = MaterialTheme.typography.titleMedium)
                 Spacer(Modifier.height(6.dp))
@@ -605,10 +729,6 @@ private fun JobFormContent(
                 rows.forEachIndexed { index, row ->
                     key(index) {
                         val selectedWorker = workers.firstOrNull { it.id == row.workerId }
-                        val usedElsewhere = rows.mapIndexedNotNull { otherIndex, other -> if (otherIndex != index) other.workerId else null }.toSet()
-                        val rowOptions = workers
-                            .filter { it.id !in usedElsewhere && (!it.archived || it.id == row.workerId) }
-                            .map { it.id to workerLabel(it) }
                         val parsedPct = parsePercentage(row.percentageText)
                         val shareMinor = previewShares?.getOrNull(index)
                             ?: if (parsedPct != null && splitBasePreview != null) FinancialCalculator.singleShareMinor(splitBasePreview, parsedPct) else null
@@ -620,29 +740,13 @@ private fun JobFormContent(
                                 .padding(10.dp),
                         ) {
                             Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
-                                AppDropdown(
-                                    label = stringResource(R.string.jobs_worker),
-                                    selectedText = selectedWorker?.let { workerLabel(it) } ?: stringResource(R.string.jobs_select_worker),
-                                    options = rowOptions,
-                                    onSelected = { workerId ->
-                                        val chosen = workers.firstOrNull { it.id == workerId }
-                                        val updated = rows.toMutableList()
-                                        var pctText = updated[index].percentageText
-                                        val currentPct = parsePercentage(pctText)
-                                        if (rows.size == 1) {
-                                            pctText = "100"
-                                        } else if (chosen?.defaultPercentage != null && (currentPct == null || currentPct.compareTo(BigDecimal.ZERO) == 0)) {
-                                            pctText = decimalToInput(chosen.defaultPercentage)
-                                        }
-                                        updated[index] = updated[index].copy(workerId = workerId, percentageText = pctText)
-                                        rows = updated
-                                    },
+                                Text(
+                                    text = selectedWorker?.let { workerLabel(it) } ?: stringResource(R.string.jobs_select_worker),
+                                    style = MaterialTheme.typography.titleSmall,
                                     modifier = Modifier.weight(1f),
                                 )
                                 IconButton(
-                                    onClick = {
-                                        rows = rows.filterIndexed { i, _ -> i != index }
-                                    },
+                                    onClick = { removeRow(index) },
                                     enabled = rows.size > 1,
                                 ) {
                                     Icon(
@@ -706,13 +810,6 @@ private fun JobFormContent(
                         tone = BannerTone.ERROR,
                     )
                 }
-                Spacer(Modifier.height(8.dp))
-                SecondaryButton(
-                    text = stringResource(R.string.jobs_add_worker),
-                    onClick = { addWorkerRow() },
-                    enabled = workers.any { !it.isOwner && it.id !in rows.mapNotNull { row -> row.workerId } },
-                    modifier = Modifier.fillMaxWidth(),
-                )
             }
             }
 
@@ -745,7 +842,10 @@ private fun JobFormContent(
                         label = stringResource(R.string.jobs_status_label),
                         selectedText = stringResource(jobStatusRes(status)),
                         options = JobStatus.entries.map { it to stringResource(jobStatusRes(it)) },
-                        onSelected = { status = it.name },
+                        onSelected = {
+                            status = it.name
+                            statusTyped = true
+                        },
                     )
                     Spacer(Modifier.height(10.dp))
                     AppTextField(

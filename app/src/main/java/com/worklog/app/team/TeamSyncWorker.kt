@@ -24,6 +24,7 @@ class TeamSyncWorker(
             val session = repository.session.first()
             if (session != null) {
                 val result = repository.sync()
+                if (app.container.teamJobBridge.afterSync(result.members)) repository.sync()
                 val prefs = app.container.preferences.snapshot()
                 TeamJobAlerts.afterSync(
                     context = applicationContext,

@@ -427,6 +427,30 @@ class TeamRepository(
         )
     }
 
+    /**
+     * A worker finishes a job and saves the hours and the collected money in one step: all of it
+     * is stored, or nothing. When the job is already done (a colleague was faster), only the hours
+     * and the money are added.
+     */
+    suspend fun completeJob(
+        jobId: String,
+        workDate: Long,
+        minutes: Int,
+        paymentMinor: Long = 0,
+        method: String = TeamPaymentMethod.CASH,
+    ) {
+        val current = requireSession()
+        if (current.isOwner) throw TeamException(TeamError.FORBIDDEN)
+        if (minutes < 0 || paymentMinor < 0) throw TeamException(TeamError.INVALID_INPUT)
+        database.withTransaction {
+            val job = dao.getTeamJob(jobId, current.teamId) ?: throw TeamException(TeamError.NOT_FOUND)
+            if (current.memberId !in job.assignedList()) throw TeamException(TeamError.FORBIDDEN)
+            if (minutes > 0) saveEntry(null, jobId, workDate, minutes, 0, "")
+            if (paymentMinor > 0) recordPayment(jobId, paymentMinor, method)
+            if (job.status != TeamJobStatus.DONE) setWorkerJobStatus(jobId, TeamJobStatus.DONE)
+        }
+    }
+
     suspend fun deleteJob(jobId: String) {
         val current = requireSession()
         if (!current.isOwner) throw TeamException(TeamError.FORBIDDEN)

@@ -123,12 +123,11 @@
     <string name="team_title">Team work</string>
     <string name="settings_team_desc">Share jobs and hours with colleagues</string>
     <string name="team_intro_title">Work together on shared jobs</string>
-    <string name="team_intro_desc">Shared jobs and hours are separate from your private jobs, payments and invoices. Only members of the same team can see them.</string>
+    <string name="team_intro_desc">Create a team, invite your workers and give them jobs. Workers see only the jobs that you give them. Your rates, notes and invoices stay on your phone.</string>
     <string name="team_create_title">Create a team</string>
     <string name="team_create_name">Team name</string>
     <string name="team_your_name">Your name</string>
     <string name="team_create_button">Create team</string>
-    <string name="team_join_title">Join a team</string>
     <string name="team_invite_code">Invite code</string>
     <string name="team_join_button">Join team</string>
     <string name="team_working">Please wait…</string>
@@ -136,7 +135,7 @@
     <string name="team_role_member">Member</string>
     <string name="team_you">You: %1$s (%2$s)</string>
     <string name="team_invite_title">Invite colleagues</string>
-    <string name="team_invite_desc">Give this code to a colleague. They enter it in the Join a team form.</string>
+    <string name="team_invite_desc">Give this code to your worker. The worker installs Work Log, opens Team and enters the code.</string>
     <string name="team_copy_code">Copy code</string>
     <string name="team_code_copied">Invite code copied.</string>
     <string name="team_rotate_code">Make a new code</string>
@@ -155,7 +154,7 @@
     <string name="team_remove_member_confirm_title">Remove %1$s?</string>
     <string name="team_remove_member_confirm_message">This person loses access at once. Shared data on their phone is removed at the next sync.</string>
     <string name="team_jobs_title">Shared jobs</string>
-    <string name="team_jobs_empty">No shared jobs yet. Add a job that you and your colleagues work on.</string>
+    <string name="team_jobs_empty">No team jobs yet. Add a job and choose who will work.</string>
     <string name="team_add_job">Add job</string>
     <string name="team_edit_job">Edit job</string>
     <string name="team_delete_job">Delete job</string>

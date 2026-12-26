@@ -51,6 +51,7 @@ import com.worklog.app.data.database.PaymentEntity
 import com.worklog.app.domain.model.DateFormatOption
 import com.worklog.app.domain.model.DistanceUnit
 import com.worklog.app.domain.model.RepeatRule
+import com.worklog.app.domain.model.JobItem
 import com.worklog.app.domain.model.JobStatus
 import com.worklog.app.domain.model.asJobStatus
 import com.worklog.app.domain.model.toAppError
@@ -420,6 +421,8 @@ fun JobDetailScreen(
                     }
                 }
 
+                item { JobTeamCard(vm = vm, item = item, onAssign = { onEditJob(job.id) }) }
+
                 if (status != JobStatus.COMPLETED) {
                     item {
                         InfoBanner(
@@ -492,7 +495,7 @@ fun JobDetailScreen(
                             bold = true,
                             valueColor = MaterialTheme.colorScheme.primary,
                         )
-                        if (item.workers.size > 1) {
+                        if (item.workers.any { !it.isOwner && it.percentage > 0.0 }) {
                         KeyValueRow(
                             label = stringResource(R.string.jobs_split_base),
                             value = formatMoney(job.splitBaseMinor, job.currency, locale),
@@ -512,7 +515,7 @@ fun JobDetailScreen(
                     }
                 }
 
-                if (item.workers.size > 1) item {
+                if (item.workers.any { !it.isOwner && it.percentage > 0.0 }) item {
                     SectionCard {
                         Text(stringResource(R.string.job_workers_title), style = MaterialTheme.typography.titleMedium)
                         Spacer(Modifier.height(6.dp))
@@ -752,5 +755,42 @@ fun JobDetailScreen(
                 }
             },
         )
+    }
+}
+
+/** Who does the job, and what the workers did: status, hours and collected money. */
+@Composable
+private fun JobTeamCard(vm: WorkLogViewModel, item: JobItem, onAssign: () -> Unit) {
+    val session by vm.teamSession.collectAsStateWithLifecycle()
+    val teamJobs by vm.teamJobs.collectAsStateWithLifecycle()
+    val teamPayments by vm.teamPayments.collectAsStateWithLifecycle()
+    val people = item.workers.filter { !it.isOwner }
+    if (people.isEmpty() && session?.isOwner != true) return
+    val extra = LocalWorkLogColors.current
+    val locale = LocalConfiguration.current.locales[0]
+    val shared = item.job.teamJobId?.let { id -> teamJobs.firstOrNull { it.job.id == id } }
+    SectionCard {
+        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
+            Column(Modifier.weight(1f)) {
+                Text(stringResource(R.string.job_who_title), style = MaterialTheme.typography.titleMedium)
+                Text(
+                    text = if (people.isEmpty()) stringResource(R.string.job_who_nobody) else people.joinToString(", ") { it.workerName },
+                    style = MaterialTheme.typography.bodyMedium,
+                )
+            }
+            TextButton(onClick = onAssign) {
+                Text(stringResource(if (people.isEmpty()) R.string.job_who_choose else R.string.job_who_change))
+            }
+        }
+        if (shared != null) {
+            val collected = teamPayments.filter { it.jobId == shared.job.id && it.currency == shared.job.currency }.sumOf { it.amountMinor }
+            val facts = listOfNotNull(
+                stringResource(teamStatusLabel(shared.job.status)),
+                jobTimeText(shared.job, locale).ifBlank { null },
+                shared.totalMinutes.takeIf { it > 0 }?.let { stringResource(R.string.team_hours_value, formatNumber(it / 60.0, locale)) },
+                collected.takeIf { it != 0L }?.let { stringResource(R.string.job_who_collected, formatMoney(it, shared.job.currency, locale)) },
+            )
+            Text(facts.joinToString(" · "), style = MaterialTheme.typography.bodySmall, color = extra.secondaryText)
+        }
     }
 }

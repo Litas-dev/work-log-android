@@ -1,15 +1,13 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="workers_title">Kolegos</string>
-    <string name="workers_add">Pridėti kolegą</string>
-    <string name="workers_add_title">Pridėti kolegą</string>
     <string name="workers_edit_title">Redaguoti kolegą</string>
     <string name="workers_search">Ieškoti kolegų</string>
     <string name="workers_search_hint">Vardas arba kontaktas</string>
     <string name="workers_show_archived">Rodyti archyvuotus</string>
     <string name="workers_hide_archived">Slėpti archyvuotus</string>
     <string name="workers_empty_title">Kolegų dar nėra</string>
-    <string name="workers_empty_message">Pridėkite kolegas, su kuriais dirbate. Tada galėsite padalyti kiekvieno darbo uždarbį.</string>
+    <string name="workers_empty_message">Pakvieskite žmones į komandą. Kai jie prisijungs, matysite juos čia ir darbo formoje.</string>
     <string name="workers_no_matches_title">Kolegų nerasta</string>
     <string name="workers_no_matches_message">Išbandykite kitą paiešką arba rodymą su archyvuotais kolegomis.</string>
     <string name="worker_archived_suffix">(archyvuotas)</string>

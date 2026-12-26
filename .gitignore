@@ -30,3 +30,4 @@ firebase/rules-test/node_modules/
 firebase/*-debug.log
 firebase/.firebase/
 firebase/rules-test/*-debug.log
+.kotlin/

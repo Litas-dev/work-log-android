@@ -2,6 +2,28 @@
 
 All notable changes to Work Log are recorded here. Versions follow semantic versioning and GitHub release tags use the `vX.Y.Z` format.
 
+## v1.4.1 - unreleased
+
+Give jobs to your team from the normal Jobs screen, and a simpler app for workers. versionCode 14, Room schema v7. The Firestore rules are the same as in v1.4.0.
+
+### Added
+
+- "Who will work?" in the job form: choose team members with an account, the start and end time, and whether the worker collects the money. The job goes to the worker's phone. Rates, notes and invoices stay with the owner.
+- The worker's Start and Finish change the status of the owner's job. Job details show the status, the hours and the collected money. Repeating and duplicated jobs are sent too.
+- Worker: one step after Finish with the hours (filled in from Start) and the question "Did you collect ...?". Hours, money and status are saved together or not at all.
+
+### Changed
+
+- Colleagues without an account can no longer be added. Old jobs and earnings keep their names. A team member with the same name as an old colleague uses that record.
+- A worker without a default share gets 0% of the money, not 50%. "Split the money with them" opens the shares.
+- Worker: two tabs, "My jobs" and "My money", instead of four. Settings is an icon at the top.
+- "I have an invite code" is the first form on the Team screen. "Add job" there opens the normal job form.
+
+### Fixed
+
+- Worker: the "Next job" card did not open the job, and a finished job disappeared from the list.
+- Worker: errors on the first screen were not shown.
+
 ## v1.4.0 - 2026-12-26 (pre-release)
 
 The staff app: roles, assigned jobs, worker mode, email sign-in and collected payments (Phases 1 to 3 below), plus the fixes in this section. versionCode 13, Room schema v6. Publish `firebase/firestore.rules` from this version before you use teams.

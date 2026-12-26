@@ -30,7 +30,6 @@
     <string name="jobs_total_preview">Job total</string>
     <string name="jobs_total_preview_invalid">Enter the hours and rate</string>
     <string name="jobs_formula_preview">%1$s h × %2$s + %3$s</string>
-    <string name="jobs_worker">Worker</string>
     <string name="jobs_select_worker">Select a worker</string>
     <string name="jobs_percentage_label">Share %</string>
     <string name="jobs_worker_earnings_label">Share amount</string>
@@ -39,8 +38,6 @@
     <string name="jobs_split_valid">Shares add up to %1$s%%.</string>
     <string name="jobs_split_invalid">Shares add up to %1$s%%. They must add up to 100%%.</string>
     <string name="jobs_split_no_workers">Add at least one worker to split the earnings.</string>
-    <string name="jobs_add_worker">Add worker</string>
-    <string name="jobs_no_more_workers">All colleagues are already in this job.</string>
     <string name="jobs_no_clients_hint">Add a client first. You can create one now and come back to this form.</string>
     <string name="jobs_no_workers_recorded">No worker shares were recorded.</string>
     <string name="jobs_save">Save job</string>

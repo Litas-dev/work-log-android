@@ -453,7 +453,7 @@ class WorkLogRepository(val database: WorkLogDatabase) {
                 if (next >= today && jobs.none { it.jobDate == next }) {
                     val now = System.currentTimeMillis()
                     val copyId = dao.insertJob(
-                        template.copy(id = 0, jobDate = next, status = JobStatus.SCHEDULED.name, createdAt = now, updatedAt = now),
+                        template.copy(id = 0, jobDate = next, status = JobStatus.SCHEDULED.name, createdAt = now, updatedAt = now, teamJobId = null),
                     )
                     val rows = workers.map { row ->
                         val stillExists = row.workerId?.let { dao.getWorker(it) } != null
@@ -489,6 +489,7 @@ class WorkLogRepository(val database: WorkLogDatabase) {
             createdAt = now,
             updatedAt = now,
             seriesId = null,
+            teamJobId = null,
         )
         val newId = dao.insertJob(copy)
         val workers = dao.getJobWorkers(jobId).map { row ->

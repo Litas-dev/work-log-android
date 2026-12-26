@@ -30,7 +30,6 @@
     <string name="jobs_total_preview">Сумма работы</string>
     <string name="jobs_total_preview_invalid">Введите часы и ставку</string>
     <string name="jobs_formula_preview">%1$s ч × %2$s + %3$s</string>
-    <string name="jobs_worker">Сотрудник</string>
     <string name="jobs_select_worker">Выберите сотрудника</string>
     <string name="jobs_percentage_label">Доля %</string>
     <string name="jobs_worker_earnings_label">Сумма доли</string>
@@ -39,8 +38,6 @@
     <string name="jobs_split_valid">Сумма долей: %1$s%%.</string>
     <string name="jobs_split_invalid">Сумма долей: %1$s%%. Должно быть 100%%.</string>
     <string name="jobs_split_no_workers">Добавьте хотя бы одного сотрудника, чтобы разделить заработок.</string>
-    <string name="jobs_add_worker">Добавить сотрудника</string>
-    <string name="jobs_no_more_workers">Все коллеги уже добавлены в эту работу.</string>
     <string name="jobs_no_clients_hint">Сначала добавьте клиента. Вы можете создать его сейчас и вернуться к этой форме.</string>
     <string name="jobs_no_workers_recorded">Доли сотрудников не записаны.</string>
     <string name="jobs_save">Сохранить работу</string>

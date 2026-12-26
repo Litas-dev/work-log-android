@@ -1,15 +1,13 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="workers_title">Коллеги</string>
-    <string name="workers_add">Добавить коллегу</string>
-    <string name="workers_add_title">Добавить коллегу</string>
     <string name="workers_edit_title">Изменить коллегу</string>
     <string name="workers_search">Поиск коллег</string>
     <string name="workers_search_hint">Имя или контакт</string>
     <string name="workers_show_archived">Показать архив</string>
     <string name="workers_hide_archived">Скрыть архив</string>
     <string name="workers_empty_title">Коллег пока нет</string>
-    <string name="workers_empty_message">Добавьте коллег, которые делят с вами работы. Затем можно разделять заработок по каждой работе.</string>
+    <string name="workers_empty_message">Пригласите людей в команду. Когда они вступят, вы увидите их здесь и в форме работы.</string>
     <string name="workers_no_matches_title">Коллеги не найдены</string>
     <string name="workers_no_matches_message">Попробуйте другой поиск или покажите архивных коллег.</string>
     <string name="worker_archived_suffix">(в архиве)</string>

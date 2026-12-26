@@ -244,13 +244,13 @@ internal fun jobTimeText(job: TeamJobEntity, locale: java.util.Locale): String {
     }
 }
 
-private fun openDirections(context: android.content.Context, address: String) {
+internal fun openDirections(context: android.content.Context, address: String) {
     runCatching {
         context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("geo:0,0?q=" + Uri.encode(address))))
     }
 }
 
-private fun openDialer(context: android.content.Context, phone: String) {
+internal fun openDialer(context: android.content.Context, phone: String) {
     runCatching {
         context.startActivity(Intent(Intent.ACTION_DIAL, Uri.parse("tel:" + Uri.encode(phone))))
     }
@@ -350,7 +350,7 @@ fun TeamCalendarScreen(
 }
 
 // ---------------------------------------------------------------------------
-// Worker team mode (role == member): Today, Calendar, My payments, Settings
+// Worker team mode (role == member): My jobs, My money, and Settings behind the top icon
 // ---------------------------------------------------------------------------
 
 @Composable
@@ -365,7 +365,7 @@ fun WorkerTeamApp(vm: WorkLogViewModel) {
     val current = session ?: return
     val navController = rememberNavController()
     val backStackEntry by navController.currentBackStackEntryAsState()
-    val route = backStackEntry?.destination?.route ?: WTODAY
+    val route = backStackEntry?.destination?.route ?: WJOBS
     val extra = LocalWorkLogColors.current
 
     LaunchedEffect(current.teamId) {
@@ -384,18 +384,18 @@ fun WorkerTeamApp(vm: WorkLogViewModel) {
         }
     }
 
-    val topLevel = route in setOf(WTODAY, WCALENDAR, WPAYMENTS, WSETTINGS)
+    val topLevel = route == WJOBS || route == WMONEY
+    val snackbar = remember { SnackbarHostState() }
     Scaffold(
         modifier = Modifier.fillMaxSize(),
         containerColor = extra.background,
         contentWindowInsets = WindowInsets(0, 0, 0, 0),
+        snackbarHost = { SnackbarHost(snackbar) },
         bottomBar = {
             if (topLevel) {
                 val items = listOf(
-                    Triple(WTODAY, R.string.nav_today, rememberVectorPainter(Icons.Default.Home)),
-                    Triple(WCALENDAR, R.string.nav_calendar, rememberVectorPainter(Icons.Default.DateRange)),
-                    Triple(WPAYMENTS, R.string.nav_my_payments, rememberVectorPainter(Icons.Default.List)),
-                    Triple(WSETTINGS, R.string.nav_settings, rememberVectorPainter(Icons.Default.Settings)),
+                    Triple(WJOBS, R.string.nav_my_jobs, rememberVectorPainter(Icons.Default.Home)),
+                    Triple(WMONEY, R.string.nav_my_money, rememberVectorPainter(Icons.Default.List)),
                 )
                 NavigationBar(containerColor = extra.card, tonalElevation = 0.dp) {
                     items.forEach { (target, labelRes, icon) ->
@@ -405,7 +405,7 @@ fun WorkerTeamApp(vm: WorkLogViewModel) {
                             selected = selected,
                             onClick = {
                                 navController.navigate(target) {
-                                    popUpTo(WTODAY) { inclusive = target == WTODAY }
+                                    popUpTo(WJOBS) { inclusive = target == WJOBS }
                                     launchSingleTop = true
                                 }
                             },
@@ -426,29 +426,21 @@ fun WorkerTeamApp(vm: WorkLogViewModel) {
     ) { padding ->
         NavHost(
             navController = navController,
-            startDestination = WTODAY,
+            startDestination = WJOBS,
             modifier = Modifier.fillMaxSize().padding(padding),
         ) {
-            composable(WTODAY) {
-                WorkerTodayScreen(
-                    vm = vm,
-                    session = current,
-                    jobs = jobs,
-                    syncing = syncing,
-                    syncError = syncError,
-                    currency = settings.currency,
-                    onOpenJob = { navController.navigate("wjob/$it") },
-                )
-            }
-            composable(WCALENDAR) {
-                TeamCalendarScreen(
-                    title = stringResource(R.string.nav_calendar),
-                    jobs = jobs.map { it.job },
-                    members = members,
-                    showWorkers = false,
-                    onBack = null,
-                    onOpenJob = { navController.navigate("wjob/$it") },
-                )
+            composable(WJOBS) {
+                androidx.compose.runtime.CompositionLocalProvider(LocalWorkerSnackbar provides snackbar) {
+                    WorkerJobsScreen(
+                        vm = vm,
+                        session = current,
+                        jobs = jobs,
+                        payments = teamPayments,
+                        syncError = syncError,
+                        onOpenJob = { navController.navigate("wjob/$it") },
+                        onOpenSettings = { navController.navigate(WSETTINGS) { launchSingleTop = true } },
+                    )
+                }
             }
             composable(
                 route = "wjob/{jobId}",
@@ -463,151 +455,25 @@ fun WorkerTeamApp(vm: WorkLogViewModel) {
                     onBack = { navController.popBackStack() },
                 )
             }
-            composable(WPAYMENTS) {
-                WorkerPaymentsScreen(session = current, jobs = jobs, payments = teamPayments)
+            composable(WMONEY) {
+                WorkerMoneyScreen(
+                    session = current,
+                    jobs = jobs,
+                    payments = teamPayments,
+                    onOpenJob = { navController.navigate("wjob/$it") },
+                    onOpenSettings = { navController.navigate(WSETTINGS) { launchSingleTop = true } },
+                )
             }
             composable(WSETTINGS) {
-                WorkerTeamSettingsScreen(vm = vm, session = current)
+                WorkerTeamSettingsScreen(vm = vm, session = current, onBack = { navController.popBackStack() })
             }
         }
     }
 }
 
-private const val WTODAY = "wtoday"
-private const val WCALENDAR = "wcalendar"
-private const val WPAYMENTS = "wpayments"
+private const val WJOBS = "wjobs"
+private const val WMONEY = "wmoney"
 private const val WSETTINGS = "wsettings"
-
-private fun workerVisible(job: TeamJobItem, memberId: String): Boolean =
-    !job.job.deleted && memberId in job.job.assignedList() &&
-        job.job.status != TeamJobStatus.CANCELLED && job.job.status != TeamJobStatus.DONE
-
-@Composable
-private fun WorkerTodayScreen(
-    vm: WorkLogViewModel,
-    session: TeamSession,
-    jobs: List<TeamJobItem>,
-    syncing: Boolean,
-    syncError: com.worklog.app.team.TeamError?,
-    currency: String,
-    onOpenJob: (String) -> Unit,
-) {
-    val extra = LocalWorkLogColors.current
-    val today = todayEpochDay()
-    val todayJobs = jobs
-        .filter { it.job.workDate == today && session.memberId in it.job.assignedList() && !it.job.deleted && it.job.status != TeamJobStatus.CANCELLED && it.job.status != TeamJobStatus.DONE }
-        .sortedWith(compareBy({ if (it.job.startMinute >= 0) it.job.startMinute else 5000 }, { it.job.title }))
-    val next = todayJobs.firstOrNull()
-
-    LazyColumn(
-        modifier = Modifier.fillMaxSize().statusBarsPadding(),
-        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 28.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
-    ) {
-        item { SectionHeading(text = stringResource(R.string.nav_today)) }
-        if (syncError != null) {
-            item {
-                InfoBanner(
-                    text = stringResource(R.string.team_offline_banner),
-                    tone = com.worklog.app.ui.components.BannerTone.WARNING,
-                )
-            }
-        }
-        if (next == null) {
-            item {
-                SectionCard {
-                    Text(stringResource(R.string.team_today_no_jobs), style = MaterialTheme.typography.bodyMedium, color = extra.secondaryText)
-                }
-            }
-        } else {
-            item {
-                SectionCard {
-                    Text(stringResource(R.string.team_today_next_job), style = MaterialTheme.typography.labelMedium, color = extra.secondaryText)
-                    Spacer(Modifier.height(2.dp))
-                    Text(next.job.title, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
-                    Spacer(Modifier.height(4.dp))
-                    TeamJobInfoRows(next.job, currency)
-                    WorkerJobActions(
-                        vm = vm,
-                        job = next.job,
-                        onOpenJob = { onOpenJob(next.job.id) },
-                    )
-                }
-            }
-            val others = todayJobs.drop(1)
-            if (others.isNotEmpty()) {
-                item { SectionHeading(text = stringResource(R.string.team_today_other_jobs)) }
-                items(others, key = { it.job.id }) { item ->
-                    SectionCard(onClick = { onOpenJob(item.job.id) }) {
-                        Text(item.job.title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-                        Spacer(Modifier.height(2.dp))
-                        TeamJobInfoRows(item.job, currency)
-                    }
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun WorkerJobActions(
-    vm: WorkLogViewModel,
-    job: TeamJobEntity,
-    onOpenJob: () -> Unit,
-) {
-    val context = LocalContext.current
-    val scope = rememberCoroutineScope()
-    val snackbar = LocalWorkerSnackbar.current
-    val extra = LocalWorkLogColors.current
-    fun errorText(error: Throwable): String =
-        context.getString(teamErrorRes((error as? com.worklog.app.team.TeamException)?.error ?: com.worklog.app.team.TeamError.NETWORK))
-
-    Spacer(Modifier.height(10.dp))
-    if (job.address.isNotBlank() || job.contactPhone.isNotBlank()) {
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-            if (job.address.isNotBlank()) {
-                SecondaryButton(
-                    text = stringResource(R.string.team_directions),
-                    onClick = { openDirections(context, job.address) },
-                    modifier = Modifier.weight(1f),
-                )
-            }
-            if (job.contactPhone.isNotBlank()) {
-                SecondaryButton(
-                    text = stringResource(R.string.team_call),
-                    onClick = { openDialer(context, job.contactPhone) },
-                    modifier = Modifier.weight(1f),
-                )
-            }
-        }
-        Spacer(Modifier.height(8.dp))
-    }
-    when (job.status) {
-        TeamJobStatus.PLANNED -> PrimaryButton(
-            text = stringResource(R.string.team_job_start),
-            onClick = {
-                scope.launch {
-                    vm.startTeamJob(job.id).onFailure { error -> scope.launch { snackbar.showSnackbar(errorText(error)) } }
-                }
-            },
-            modifier = Modifier.fillMaxWidth(),
-        )
-        TeamJobStatus.STARTED -> PrimaryButton(
-            text = stringResource(R.string.team_job_finish),
-            onClick = {
-                scope.launch {
-                    vm.finishTeamJob(job.id).onFailure { error -> scope.launch { snackbar.showSnackbar(errorText(error)) } }
-                }
-            },
-            modifier = Modifier.fillMaxWidth(),
-        )
-        else -> Text(
-            text = stringResource(teamStatusLabel(job.status)),
-            style = MaterialTheme.typography.bodySmall,
-            color = extra.secondaryText,
-        )
-    }
-}
 
 /** The worker app host provides one snackbar for all worker screens. */
 internal val LocalWorkerSnackbar = androidx.compose.runtime.staticCompositionLocalOf { SnackbarHostState() }
@@ -635,7 +501,7 @@ private fun WorkerJobScreen(
         containerColor = extra.background,
         // No bottom bar on this screen, so keep the last button above the system navigation bar.
         contentWindowInsets = WindowInsets.navigationBars,
-        topBar = { AppTopBar(title = stringResource(R.string.team_title), onBack = onBack) },
+        topBar = { AppTopBar(title = stringResource(R.string.team_job_details), onBack = onBack) },
         snackbarHost = { SnackbarHost(snackbar) },
     ) { padding ->
         androidx.compose.runtime.CompositionLocalProvider(LocalWorkerSnackbar provides snackbar) {
@@ -657,14 +523,14 @@ private fun WorkerJobScreen(
                         Text(job.title, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
                         Spacer(Modifier.height(4.dp))
                         TeamJobInfoRows(job, job.currency)
-                        WorkerJobActions(vm = vm, job = job, onOpenJob = {})
+                        WorkerJobActions(vm = vm, session = session, item = item, payments = payments)
                     }
                 }
-                item { SectionHeading(text = stringResource(R.string.team_my_work_title)) }
+                item { SectionHeading(text = stringResource(R.string.team_my_hours_title)) }
                 item {
                     SectionCard {
                         if (myEntries.isEmpty()) {
-                            Text(stringResource(R.string.team_my_payments_empty), style = MaterialTheme.typography.bodySmall, color = extra.secondaryText)
+                            Text(stringResource(R.string.team_no_hours), style = MaterialTheme.typography.bodySmall, color = extra.secondaryText)
                         } else {
                             myEntries.forEach { entry ->
                                 val expense = formatMoney(entry.expenseMinor, job.currency, locale)
@@ -699,7 +565,7 @@ private fun WorkerJobScreen(
                         }
                         Spacer(Modifier.height(8.dp))
                         SecondaryButton(
-                            text = stringResource(R.string.team_add_work),
+                            text = stringResource(R.string.team_add_hours),
                             onClick = { entryForm = TeamEntryFormState(jobId = job.id, workDate = job.workDate) },
                             modifier = Modifier.fillMaxWidth(),
                         )
@@ -729,7 +595,7 @@ private fun WorkerJobScreen(
                             }
                         }
                         Spacer(Modifier.height(8.dp))
-                        PrimaryButton(
+                        SecondaryButton(
                             text = stringResource(R.string.team_payment_record),
                             onClick = { paymentForm = true },
                             enabled = job.status != TeamJobStatus.CANCELLED && !job.deleted,
@@ -818,84 +684,7 @@ private fun WorkerJobScreen(
 }
 
 @Composable
-private fun WorkerPaymentsScreen(session: TeamSession, jobs: List<TeamJobItem>, payments: List<TeamPaymentEntity>) {
-    val extra = LocalWorkLogColors.current
-    val locale = LocalConfiguration.current.locales[0]
-    val myPayments = payments.filter { it.workerUid == session.memberId }.sortedByDescending { it.paidAt }
-    val jobsById = jobs.associate { it.job.id to it.job }
-    val mine = jobs.filter { item ->
-        !item.job.deleted && item.entries.any { it.memberId == session.memberId && !it.deleted && (it.minutes > 0 || it.expenseMinor > 0) }
-    }.sortedByDescending { it.job.workDate }
-    LazyColumn(
-        modifier = Modifier.fillMaxSize().statusBarsPadding(),
-        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 28.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
-    ) {
-        item { SectionHeading(text = stringResource(R.string.team_my_payments_title)) }
-        item {
-            InfoBanner(text = stringResource(R.string.team_notifications_hint), tone = com.worklog.app.ui.components.BannerTone.INFO)
-        }
-        item { SectionHeading(text = stringResource(R.string.team_payment_recorded)) }
-        if (myPayments.isEmpty()) {
-            item {
-                SectionCard {
-                    Text(stringResource(R.string.team_payment_empty), style = MaterialTheme.typography.bodyMedium, color = extra.secondaryText)
-                }
-            }
-        } else {
-            items(myPayments, key = { "pay-${it.id}" }) { payment ->
-                SectionCard {
-                    Text(
-                        text = jobsById[payment.jobId]?.title ?: stringResource(R.string.team_payment_recorded),
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.Bold,
-                    )
-                    Spacer(Modifier.height(2.dp))
-                    Text(teamPaymentLine(payment), style = MaterialTheme.typography.bodyMedium)
-                    Text(teamPaymentStatusLine(payment, payments), style = MaterialTheme.typography.bodySmall, color = extra.secondaryText)
-                }
-            }
-        }
-        if (mine.isNotEmpty()) {
-            item { SectionHeading(text = stringResource(R.string.team_my_work_title)) }
-        }
-        if (mine.isEmpty()) {
-            item {
-                SectionCard {
-                    Text(stringResource(R.string.team_my_payments_empty), style = MaterialTheme.typography.bodyMedium, color = extra.secondaryText)
-                }
-            }
-        } else {
-            items(mine, key = { it.job.id }) { item ->
-                val myEntries = item.entries.filter { it.memberId == session.memberId && !it.deleted }
-                val minutes = myEntries.sumOf { it.minutes }
-                val expenses = myEntries.sumOf { it.expenseMinor }
-                SectionCard {
-                    Text(item.job.title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-                    Spacer(Modifier.height(2.dp))
-                    Text(
-                        text = formatDate(item.job.workDate, DateFormatOption.SYSTEM, locale),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = extra.secondaryText,
-                    )
-                    Spacer(Modifier.height(4.dp))
-                    Text(
-                        text = stringResource(
-                            R.string.team_my_payments_job_line,
-                            formatNumber(minutes / 60.0, locale),
-                            formatMoney(expenses, item.job.currency, locale),
-                        ),
-                        style = MaterialTheme.typography.bodyMedium,
-                        fontWeight = FontWeight.SemiBold,
-                    )
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun WorkerTeamSettingsScreen(vm: WorkLogViewModel, session: TeamSession) {
+private fun WorkerTeamSettingsScreen(vm: WorkLogViewModel, session: TeamSession, onBack: () -> Unit) {
     val extra = LocalWorkLogColors.current
     val context = LocalContext.current
     val prefs by vm.preferences.collectAsStateWithLifecycle()
@@ -912,8 +701,9 @@ private fun WorkerTeamSettingsScreen(vm: WorkLogViewModel, session: TeamSession)
     Scaffold(
         modifier = Modifier.fillMaxSize(),
         containerColor = extra.background,
-        contentWindowInsets = WindowInsets(0, 0, 0, 0),
-        topBar = { AppTopBar(title = stringResource(R.string.nav_settings)) },
+        // No bottom bar on this screen, so keep the last button above the system navigation bar.
+        contentWindowInsets = WindowInsets.navigationBars,
+        topBar = { AppTopBar(title = stringResource(R.string.nav_settings), onBack = onBack) },
         snackbarHost = { SnackbarHost(snackbar) },
     ) { padding ->
         LazyColumn(

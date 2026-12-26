@@ -509,7 +509,7 @@ private fun MainScaffold(vm: WorkLogViewModel) {
                     vm = vm,
                     onBack = { navController.popBackStack() },
                     onOpenWorker = { navController.navigate(Routes.workerDetail(it)) },
-                    onNewWorker = { navController.navigate(Routes.workerForm()) },
+                    onOpenTeam = { navigateTopLevel(Routes.TEAM) },
                 )
             }
 
@@ -576,6 +576,7 @@ private fun MainScaffold(vm: WorkLogViewModel) {
                     jobId = jobId,
                     presetClientId = clientId,
                     presetDate = date,
+                    onOpenTeam = { navController.navigate(Routes.TEAM) },
                     onBack = { navController.popBackStack() },
                     onSaved = { savedId ->
                         if (jobId == null) {
@@ -666,7 +667,12 @@ private fun MainScaffold(vm: WorkLogViewModel) {
             }
 
             composable(Routes.TEAM) {
-                TeamScreen(vm = vm, onBack = null)
+                TeamScreen(
+                    vm = vm,
+                    onBack = null,
+                    onNewJob = { navController.navigate(Routes.jobForm()) },
+                    onEditOwnJob = { navController.navigate(Routes.jobForm(jobId = it)) },
+                )
             }
         }
     }
