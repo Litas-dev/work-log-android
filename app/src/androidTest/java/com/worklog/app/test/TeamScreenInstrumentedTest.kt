@@ -269,8 +269,10 @@ class TeamScreenInstrumentedTest {
                 snapshot.entries.sumOf { it.minutes } == 90
         }
 
-        // Leave the Team screen so the screen's own polling cannot do the background pull.
-        back()
+        // Leave the Team tab (a top-level tab has no Back arrow) via the Settings tab so the
+        // Team screen's own polling cannot do the background pull.
+        composeRule.onNodeWithContentDescription(text(R.string.nav_settings), useUnmergedTree = true).performClick()
+        composeRule.waitForIdle()
         // Settings keeps its scroll position, so the Team card is visible but the top card is not.
         waitForText(text(R.string.team_title))
 
