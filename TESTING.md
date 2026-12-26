@@ -1,8 +1,10 @@
 # Testing and release status
 
-## Unreleased v1.3.0: team sharing on Firebase (not released)
+## v1.3.0: team sharing on Firebase (pre-release)
 
 v1.3.0 (versionCode 12) replaces the Node team server with Firebase (Cloud Firestore + anonymous Firebase Authentication). No database schema or backup change (Room schema v4, backup format v2).
+
+Verified v1.3.0 release asset: `work-log-1.3.0.apk`, 11,892,346 bytes, SHA-256 `36f62d3b79a9a4e3092ce70ffcf1fd2f1ef79b3f1dfd09526fd5c34f64ee3d4b` (matches the `.sha256` asset), package `com.worklog.app`, versionCode `12`, versionName `1.3.0`, signing certificate SHA-256 `9f0c5cc56fbbf21bc1d3e32cb54bff88ff9d998dc7c1e6ff5f3040470682dabb`. Built and published as a pre-release by the tag-driven workflow ([run 51971845862](https://github.com/Litas-dev/work-log-android/actions/runs/51971845862)) on 2026-12-26. The unit job, the emulator job (11 instrumented tests) and the release job all passed on the first attempt. The downloaded APK was checked with `aapt` and `apksigner`, and the download page serves the same file and checksum at https://work-log-download-bb4b47.freebuff.site.
 
 ### v1.3.0 source checks
 
