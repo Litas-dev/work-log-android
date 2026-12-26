@@ -359,7 +359,7 @@ private fun InvoiceBuilderContent(
     val snackbar = remember { SnackbarHostState() }
     val dateFormat = DateFormatOption.fromName(settings.dateFormat)
     val prefs by vm.preferences.collectAsStateWithLifecycle()
-    val jobInvoices = invoices.filter { it.invoice.jobId == jobItem.job.id }
+    val jobInvoices = invoices.filter { it.coversJob(jobItem.job.id) }
     val remaining = jobItem.unbilledMinor
     val job = jobItem.job
 

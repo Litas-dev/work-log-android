@@ -12,10 +12,14 @@ import com.worklog.app.backup.CsvExporter
 import com.worklog.app.backup.RestoredBackup
 import com.worklog.app.data.database.BusinessSettingsEntity
 import com.worklog.app.data.database.ClientEntity
+import com.worklog.app.data.database.JobPhotoEntity
+import com.worklog.app.data.database.JobSeriesEntity
 import com.worklog.app.data.database.PaymentEntity
 import com.worklog.app.data.database.WorkerEntity
 import com.worklog.app.data.repository.AppPreferences
 import com.worklog.app.data.repository.ClientInput
+import com.worklog.app.data.repository.ClientInvoiceInput
+import com.worklog.app.data.repository.InvoicePaymentInput
 import com.worklog.app.data.repository.DemoDataLoadResult
 import com.worklog.app.data.repository.DemoDataRemoval
 import com.worklog.app.data.repository.DemoDataService
@@ -53,6 +57,7 @@ import com.worklog.app.update.UpdateScheduler
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -222,7 +227,13 @@ class WorkLogViewModel(application: Application) : AndroidViewModel(application)
 
     val earningsReport: StateFlow<EarningsReport> =
         combine(jobs, earningsFilter, settings) { jobItems, filter, appSettings ->
-            BuildEarningsReportUseCase.build(filter.resolve(), jobItems, appSettings.currency)
+            BuildEarningsReportUseCase.build(
+                filter.resolve(),
+                jobItems,
+                appSettings.currency,
+                mileageRateMinor = appSettings.mileageRateMinor,
+                distanceUnit = appSettings.distanceUnit,
+            )
         }.stateIn(
             viewModelScope,
             SharingStarted.Eagerly,
@@ -241,6 +252,8 @@ class WorkLogViewModel(application: Application) : AndroidViewModel(application)
     init {
         viewModelScope.launch {
             runCatching { repo.initialize() }
+            // Makes the next planned visits of repeating jobs (up to two weeks ahead).
+            runCatching { repo.ensureRepeats() }
             _initialized.value = true
             val current = repo.getSettingsOrDefault()
             UpdateScheduler.apply(app, current.autoCheckUpdates)
@@ -311,6 +324,14 @@ class WorkLogViewModel(application: Application) : AndroidViewModel(application)
 
     fun setTheme(themeKey: String) {
         viewModelScope.launch { prefsRepo.setTheme(themeKey) }
+    }
+
+    fun setAppLock(enabled: Boolean) {
+        viewModelScope.launch { prefsRepo.setAppLock(enabled) }
+    }
+
+    fun setJobsView(view: String) {
+        viewModelScope.launch { prefsRepo.setJobsView(view) }
     }
 
     fun setInvoiceReminders(enabled: Boolean) {
@@ -461,6 +482,74 @@ class WorkLogViewModel(application: Application) : AndroidViewModel(application)
     suspend fun updateJobStatus(jobId: Long, status: JobStatus): Result<Unit> = result { repo.updateJobStatus(jobId, status) }
     suspend fun duplicateJob(jobId: Long): Result<Long> = result { repo.duplicateJob(jobId) }
     suspend fun deleteJob(jobId: Long): Result<Unit> = result { repo.deleteJob(jobId) }
+    suspend fun stopRepeating(jobId: Long): Result<Unit> = result { repo.stopRepeating(jobId) }
+
+    val series: StateFlow<List<JobSeriesEntity>> = repo.observeSeries()
+        .stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
+
+    suspend fun createClientInvoice(input: ClientInvoiceInput): Result<Long> = result { repo.createClientInvoice(input) }
+    suspend fun recordInvoicePayment(input: InvoicePaymentInput): Result<List<Long>> = result { repo.recordInvoicePayment(input) }
+
+    fun photos(jobId: Long): Flow<List<JobPhotoEntity>> = repo.observePhotos(jobId)
+    fun photoFile(photo: JobPhotoEntity): File? = repo.photoFile(photo)
+    suspend fun deletePhoto(photoId: Long): Result<Unit> = result { repo.deletePhoto(photoId) }
+
+    /** A temporary file for the camera app to write into. */
+    fun newCameraFile(): File {
+        val dir = File(app.cacheDir, "camera").apply { mkdirs() }
+        dir.listFiles()?.forEach { it.delete() }
+        return File(dir, "photo_${System.currentTimeMillis()}.jpg")
+    }
+
+    /**
+     * Copies a picture into the private photo folder, made smaller (longest side 1600 px) so
+     * photos do not fill the phone, and links it to the job.
+     */
+    suspend fun addPhoto(jobId: Long, source: Uri): Result<Long> = result {
+        val dir = container.photosDir
+        val name = "job${jobId}_${System.currentTimeMillis()}.jpg"
+        val target = File(dir, name)
+        withContext(Dispatchers.IO) {
+            val resolver = app.contentResolver
+            val bounds = android.graphics.BitmapFactory.Options().apply { inJustDecodeBounds = true }
+            resolver.openInputStream(source)?.use { android.graphics.BitmapFactory.decodeStream(it, null, bounds) }
+                ?: throw AppException(AppError.PHOTO_FAILED)
+            if (bounds.outWidth <= 0 || bounds.outHeight <= 0) throw AppException(AppError.PHOTO_FAILED)
+            var sample = 1
+            while (maxOf(bounds.outWidth, bounds.outHeight) / (sample * 2) >= 1600) sample *= 2
+            val decoded = resolver.openInputStream(source)?.use {
+                android.graphics.BitmapFactory.decodeStream(it, null, android.graphics.BitmapFactory.Options().apply { inSampleSize = sample })
+            } ?: throw AppException(AppError.PHOTO_FAILED)
+            val rotation = runCatching {
+                resolver.openInputStream(source)?.use { stream ->
+                    when (androidx.exifinterface.media.ExifInterface(stream).getAttributeInt(
+                        androidx.exifinterface.media.ExifInterface.TAG_ORIENTATION,
+                        androidx.exifinterface.media.ExifInterface.ORIENTATION_NORMAL,
+                    )) {
+                        androidx.exifinterface.media.ExifInterface.ORIENTATION_ROTATE_90 -> 90f
+                        androidx.exifinterface.media.ExifInterface.ORIENTATION_ROTATE_180 -> 180f
+                        androidx.exifinterface.media.ExifInterface.ORIENTATION_ROTATE_270 -> 270f
+                        else -> 0f
+                    }
+                } ?: 0f
+            }.getOrDefault(0f)
+            val scale = minOf(1f, 1600f / maxOf(decoded.width, decoded.height))
+            val matrix = android.graphics.Matrix().apply {
+                postScale(scale, scale)
+                postRotate(rotation)
+            }
+            val output = android.graphics.Bitmap.createBitmap(decoded, 0, 0, decoded.width, decoded.height, matrix, true)
+            target.outputStream().use { out ->
+                if (!output.compress(android.graphics.Bitmap.CompressFormat.JPEG, 82, out)) throw AppException(AppError.PHOTO_FAILED)
+            }
+        }
+        try {
+            repo.addPhoto(jobId, name)
+        } catch (error: Exception) {
+            target.delete()
+            throw error
+        }
+    }
 
     suspend fun savePayment(input: PaymentInput, paymentId: Long? = null, allowDuplicate: Boolean = false): Result<Long> =
         result { repo.savePayment(input, paymentId, allowDuplicate) }

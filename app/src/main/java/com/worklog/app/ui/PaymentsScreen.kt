@@ -259,7 +259,7 @@ fun PaymentEditorDialog(
             .sortedWith(compareByDescending<com.worklog.app.domain.model.JobItem> { it.job.jobDate }.thenByDescending { it.job.id })
     }
     val initialJobId = existing?.jobId ?: presetJobId ?: completedJobs.singleOrNull()?.job?.id
-    val initialInvoices = invoices.filter { it.invoice.jobId == initialJobId }
+    val initialInvoices = invoices.filter { it.coversJob(initialJobId ?: -1L) }
     // Most payments settle the job, so start with the amount that is left to pay.
     fun leftToPay(jobId: Long?): Long? =
         jobs.firstOrNull { it.job.id == jobId }?.paymentSummary?.outstandingMinor?.takeIf { it > 0 }
@@ -279,7 +279,7 @@ fun PaymentEditorDialog(
     var showDeleteConfirm by remember { mutableStateOf(false) }
 
     val selectedJob = jobs.firstOrNull { it.job.id == selectedJobId }
-    val selectedJobInvoices = invoices.filter { it.invoice.jobId == selectedJobId }
+    val selectedJobInvoices = invoices.filter { it.coversJob(selectedJobId ?: -1L) }
     val currency = selectedJob?.job?.currency ?: existing?.currency ?: settings.currency
     val noClient = stringResource(R.string.common_no_client)
     val jobOptions = completedJobs.map { item ->
@@ -370,7 +370,7 @@ fun PaymentEditorDialog(
                             val untouched = amountText.isBlank() || amountText == leftToPay(selectedJobId)?.let { moneyToInput(it) }
                             if (existing == null && untouched) amountText = leftToPay(newJobId)?.let { moneyToInput(it) } ?: ""
                             selectedJobId = newJobId
-                            val invoicesForJob = invoices.filter { it.invoice.jobId == newJobId }
+                            val invoicesForJob = invoices.filter { it.coversJob(newJobId ?: -1L) }
                             invoiceId = invoicesForJob.singleOrNull()?.invoice?.id
                         },
                         enabled = allowJobChange,

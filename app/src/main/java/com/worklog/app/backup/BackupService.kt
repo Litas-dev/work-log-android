@@ -7,6 +7,7 @@ import com.worklog.app.data.database.ClientEntity
 import com.worklog.app.data.database.InvoiceEntity
 import com.worklog.app.data.database.InvoiceItemEntity
 import com.worklog.app.data.database.JobEntity
+import com.worklog.app.data.database.JobSeriesEntity
 import com.worklog.app.data.database.JobWorkerEntity
 import com.worklog.app.data.database.PaymentEntity
 import com.worklog.app.data.database.WORKLOG_DATABASE_VERSION
@@ -74,6 +75,7 @@ class BackupService(
                 payments = dao.getAllPayments(),
                 invoices = dao.getAllInvoices(),
                 invoiceItems = dao.getAllInvoiceItems(),
+                jobSeries = dao.getAllSeries(),
             )
         }
         val prefs = preferences.snapshot()
@@ -85,6 +87,7 @@ class BackupService(
             payments = snapshot.payments.size,
             invoices = snapshot.invoices.size,
             invoiceItems = snapshot.invoiceItems.size,
+            jobSeries = snapshot.jobSeries.size,
         )
         val backup = BackupFile(
             formatVersion = BACKUP_FORMAT_VERSION,
@@ -106,6 +109,7 @@ class BackupService(
             invoices = snapshot.invoices.map { it.toDto() },
             invoiceItems = snapshot.invoiceItems.map { it.toDto() },
             counts = counts,
+            jobSeries = snapshot.jobSeries.map { JobSeriesDto(it.id, it.rule, it.nextDay, it.anchorDay) },
         )
         return json.encodeToString(BackupFile.serializer(), backup)
     }
@@ -119,7 +123,10 @@ class BackupService(
 
         try {
             database.withTransaction {
+                // Photo files stay on this phone. Keep the photo rows of jobs that still exist after restore.
+                val keptPhotos = dao.getAllPhotos()
                 // Foreign-key-safe delete order: children before parents.
+                dao.clearSeries()
                 dao.clearInvoiceItems()
                 dao.clearPayments()
                 dao.clearInvoices()
@@ -136,6 +143,9 @@ class BackupService(
                 dao.restoreInvoices(backup.invoices.map { it.toEntity() })
                 dao.restoreInvoiceItems(backup.invoiceItems.map { it.toEntity() })
                 dao.restorePayments(backup.payments.map { it.toEntity() })
+                dao.restoreSeries(backup.jobSeries.map { JobSeriesEntity(it.id, it.rule, it.nextDay, it.anchorDay) })
+                val restoredJobIds = backup.jobs.map { it.id }.toSet()
+                dao.restorePhotos(keptPhotos.filter { it.jobId in restoredJobIds })
                 dao.upsertSettings(backup.settings.toEntity())
             }
         } catch (error: AppException) {
@@ -186,16 +196,16 @@ class BackupService(
         // format version, so reject it explicitly and accept only a JSON number.
         val formatVersion = if (formatPrimitive.isString) null else formatPrimitive.intOrNull
             ?: fail(AppError.BACKUP_VERSION_UNSUPPORTED, detail = "formatVersion must be an integer")
-        if (formatVersion != BACKUP_FORMAT_VERSION) {
+        if (formatVersion !in SUPPORTED_BACKUP_FORMAT_VERSIONS) {
             fail(AppError.BACKUP_VERSION_UNSUPPORTED, detail = "Unsupported formatVersion $formatVersion")
         }
 
         val backup = try {
             json.decodeFromString(BackupFile.serializer(), jsonText)
         } catch (error: SerializationException) {
-            fail(AppError.BACKUP_INVALID, error, "Backup does not match format version 1")
+            fail(AppError.BACKUP_INVALID, error, "Backup does not match its format version")
         } catch (error: IllegalArgumentException) {
-            fail(AppError.BACKUP_INVALID, error, "Backup does not match format version 1")
+            fail(AppError.BACKUP_INVALID, error, "Backup does not match its format version")
         }
 
         if (backup.databaseSchemaVersion > currentDbVersion) {
@@ -232,7 +242,17 @@ class BackupService(
             return total
         }
 
-        requireThat(backup.formatVersion == BACKUP_FORMAT_VERSION, "Unsupported formatVersion")
+        requireThat(backup.formatVersion in SUPPORTED_BACKUP_FORMAT_VERSIONS, "Unsupported formatVersion")
+        requireThat(backup.counts.jobSeries == backup.jobSeries.size, "Job series count mismatch")
+        requireThat(backup.settings.vatRatePercent.isFinite() && backup.settings.vatRatePercent in 0.0..100.0, "Invalid VAT rate")
+        requireThat(backup.settings.distanceUnit in setOf("MI", "KM"), "Invalid distance unit")
+        requireThat(backup.settings.mileageRateMinor in 0..100_000, "Invalid mileage rate")
+        val seriesIds = HashSet<String>()
+        for (series in backup.jobSeries) {
+            requireThat(series.id.isNotBlank() && seriesIds.add(series.id), "Invalid or duplicate job series id")
+            requireThat(series.rule in setOf("WEEKLY", "BIWEEKLY", "MONTHLY"), "Job series ${series.id} has an invalid rule")
+            requireThat(validDay(series.nextDay) && validDay(series.anchorDay), "Job series ${series.id} has an invalid date")
+        }
         requireThat(backup.appVersion.isNotBlank(), "appVersion is blank")
         requireThat(backup.appVersionCode >= 0, "appVersionCode is negative")
         requireThat(backup.createdAt.isNotBlank(), "createdAt is blank")
@@ -344,12 +364,21 @@ class BackupService(
             } catch (error: Exception) {
                 fail(AppError.BACKUP_VALIDATION_FAILED, error, "Job $id total cannot be calculated")
             }
+            requireThat(job.vatMinor >= 0 && job.vatMinor < job.totalMinor, "Job $id has an invalid VAT amount")
+            requireThat(job.vatRatePercent.isFinite() && job.vatRatePercent in 0.0..100.0, "Job $id has an invalid VAT rate")
+            requireThat(job.distance.isFinite() && job.distance in 0.0..100_000.0, "Job $id has an invalid distance")
+            job.seriesId?.let { requireThat(it.isNotBlank(), "Job $id has a blank series id") }
+            val jobNet = job.totalMinor - job.vatMinor
             requireThat(
-                kotlin.math.abs(job.totalMinor - calculatedTotal) <= 1L,
+                kotlin.math.abs(jobNet - calculatedTotal) <= 1L,
                 "Job $id total does not match hours, rate and expenses",
             )
+            requireThat(
+                kotlin.math.abs(job.vatMinor - FinancialCalculator.vatMinor(jobNet.coerceAtLeast(0L), job.vatRatePercent)) <= 1L,
+                "Job $id VAT does not match its rate",
+            )
             val expectedSplitBase = FinancialCalculator.splitBaseMinor(
-                job.totalMinor,
+                jobNet,
                 job.additionalExpensesMinor,
                 job.includeExpensesInSplit,
             )
@@ -394,6 +423,8 @@ class BackupService(
             requireThat(invoice.jobDescription.isNotBlank(), "Invoice $id has a blank job description")
             requireThat(validMoney(invoice.totalMinor, allowZero = false), "Invoice $id has a non-positive total")
             requireThat(validMoney(invoice.paymentsAtIssueMinor), "Invoice $id has a negative payments-at-issue amount")
+            requireThat(invoice.vatMinor >= 0 && invoice.vatMinor < invoice.totalMinor, "Invoice $id has an invalid VAT amount")
+            requireThat(invoice.vatRatePercent.isFinite() && invoice.vatRatePercent in 0.0..100.0, "Invoice $id has an invalid VAT rate")
             requireThat(invoice.createdAt >= 0 && invoice.updatedAt >= 0, "Invoice $id has a negative timestamp")
             invoice.sentAt?.let { requireThat(it >= 0, "Invoice $id has a negative sent timestamp") }
             invoice.clientId?.let { requireThat(clientIds.contains(it), "Invoice $id references a missing client") }
@@ -418,13 +449,17 @@ class BackupService(
             item.unitRateMinor?.let {
                 requireThat(it >= 0, "Invoice item ${item.id} has a negative unit rate")
             }
+            item.jobId?.let { requireThat(jobsById.containsKey(it), "Invoice item ${item.id} references a missing job") }
         }
         for (invoice in backup.invoices) {
             val rows = itemsByInvoice[invoice.id].orEmpty()
             requireThat(rows.isNotEmpty(), "Invoice ${invoice.id} has no line items")
             val itemSum = safeSum(rows.map { it.totalMinor })
                 ?: fail(AppError.BACKUP_VALIDATION_FAILED, detail = "Invoice ${invoice.id} item total overflow")
-            requireThat(itemSum == invoice.totalMinor, "Invoice ${invoice.id} item totals do not equal the invoice total")
+            requireThat(
+                itemSum + invoice.vatMinor == invoice.totalMinor,
+                "Invoice ${invoice.id} item totals and VAT do not equal the invoice total",
+            )
         }
 
         // Payments
@@ -446,10 +481,12 @@ class BackupService(
             payment.invoiceId?.let { invoiceId ->
                 val invoice = invoicesById[invoiceId]
                     ?: fail(AppError.BACKUP_VALIDATION_FAILED, detail = "Payment $id references a missing invoice")
-                requireThat(
-                    invoice.jobId != null && invoice.jobId == payment.jobId,
-                    "Payment $id invoice belongs to a different job",
-                )
+                val coversJob = if (invoice.jobId != null) {
+                    invoice.jobId == payment.jobId
+                } else {
+                    itemsByInvoice[invoiceId].orEmpty().any { it.jobId == payment.jobId }
+                }
+                requireThat(coversJob, "Payment $id invoice belongs to a different job")
             }
         }
     }
@@ -467,6 +504,7 @@ class BackupService(
         val payments: List<PaymentEntity>,
         val invoices: List<InvoiceEntity>,
         val invoiceItems: List<InvoiceItemEntity>,
+        val jobSeries: List<JobSeriesEntity>,
     )
 
     private fun BusinessSettingsEntity.toDto() = SettingsDto(
@@ -489,6 +527,11 @@ class BackupService(
         autoCheckUpdates = autoCheckUpdates,
         includePrereleases = includePrereleases,
         paymentInstructions = paymentInstructions,
+        vatRegistered = vatRegistered,
+        vatNumber = vatNumber,
+        vatRatePercent = vatRatePercent,
+        distanceUnit = distanceUnit,
+        mileageRateMinor = mileageRateMinor,
     )
 
     private fun SettingsDto.toEntity() = BusinessSettingsEntity(
@@ -511,6 +554,11 @@ class BackupService(
         autoCheckUpdates = autoCheckUpdates,
         includePrereleases = includePrereleases,
         paymentInstructions = paymentInstructions,
+        vatRegistered = vatRegistered,
+        vatNumber = vatNumber,
+        vatRatePercent = vatRatePercent,
+        distanceUnit = distanceUnit,
+        mileageRateMinor = mileageRateMinor,
     )
 
     private fun ClientEntity.toDto() = ClientDto(
@@ -587,6 +635,10 @@ class BackupService(
         splitBaseMinor = splitBaseMinor,
         createdAt = createdAt,
         updatedAt = updatedAt,
+        seriesId = seriesId,
+        distance = distance,
+        vatRatePercent = vatRatePercent,
+        vatMinor = vatMinor,
     )
 
     private fun JobDto.toEntity() = JobEntity(
@@ -607,6 +659,10 @@ class BackupService(
         splitBaseMinor = splitBaseMinor,
         createdAt = createdAt,
         updatedAt = updatedAt,
+        seriesId = seriesId,
+        distance = distance,
+        vatRatePercent = vatRatePercent,
+        vatMinor = vatMinor,
     )
 
     private fun JobWorkerEntity.toDto() = JobWorkerDto(
@@ -692,6 +748,9 @@ class BackupService(
         createdAt = createdAt,
         updatedAt = updatedAt,
         sentAt = sentAt,
+        vatRatePercent = vatRatePercent,
+        vatMinor = vatMinor,
+        sellerVatNumber = sellerVatNumber,
     )
 
     private fun InvoiceDto.toEntity() = InvoiceEntity(
@@ -727,6 +786,9 @@ class BackupService(
         createdAt = createdAt,
         updatedAt = updatedAt,
         sentAt = sentAt,
+        vatRatePercent = vatRatePercent,
+        vatMinor = vatMinor,
+        sellerVatNumber = sellerVatNumber,
     )
 
     private fun InvoiceItemEntity.toDto() = InvoiceItemDto(
@@ -738,6 +800,7 @@ class BackupService(
         unitRateMinor = unitRateMinor,
         totalMinor = totalMinor,
         sortOrder = sortOrder,
+        jobId = jobId,
     )
 
     private fun InvoiceItemDto.toEntity() = InvoiceItemEntity(
@@ -749,5 +812,6 @@ class BackupService(
         unitRateMinor = unitRateMinor,
         totalMinor = totalMinor,
         sortOrder = sortOrder,
+        jobId = jobId,
     )
 }

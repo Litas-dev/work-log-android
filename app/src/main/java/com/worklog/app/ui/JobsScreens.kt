@@ -49,6 +49,8 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.worklog.app.R
 import com.worklog.app.data.database.PaymentEntity
 import com.worklog.app.domain.model.DateFormatOption
+import com.worklog.app.domain.model.DistanceUnit
+import com.worklog.app.domain.model.RepeatRule
 import com.worklog.app.domain.model.JobStatus
 import com.worklog.app.domain.model.asJobStatus
 import com.worklog.app.domain.model.toAppError
@@ -56,6 +58,7 @@ import com.worklog.app.localisation.formatDate
 import com.worklog.app.localisation.formatMoney
 import com.worklog.app.localisation.formatNumber
 import com.worklog.app.localisation.formatPercent
+import com.worklog.app.localisation.todayEpochDay
 import com.worklog.app.ui.components.AppDropdown
 import com.worklog.app.ui.components.AppTextField
 import com.worklog.app.ui.components.AppTopBar
@@ -92,9 +95,16 @@ fun JobsScreen(
     initialTo: Long?,
     onOpenJob: (Long) -> Unit,
     onNewJob: () -> Unit,
+    onNewJobOn: (Long) -> Unit = {},
 ) {
     val jobs by vm.jobs.collectAsStateWithLifecycle()
     val clients by vm.clients.collectAsStateWithLifecycle()
+    val prefs by vm.preferences.collectAsStateWithLifecycle()
+    // A link from Home or a client opens the list with its filter. The saved Week view then waits.
+    val routeFiltered = initialStatus != null || (initialClientId ?: -1L) > 0L || initialFrom != null || initialTo != null
+    var forceList by rememberSaveable { mutableStateOf(routeFiltered) }
+    val weekView = prefs?.jobsView == "week" && !forceList
+    var weekStart by rememberSaveable { mutableStateOf(weekStartOf(todayEpochDay())) }
     val settings by vm.settings.collectAsStateWithLifecycle()
     val extra = LocalWorkLogColors.current
     val locale = LocalConfiguration.current.locales[0]
@@ -165,6 +175,36 @@ fun JobsScreen(
             contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 96.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
+            item(key = "viewSwitch") {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    ChoiceChip(
+                        label = stringResource(R.string.jobs_view_list),
+                        selected = !weekView,
+                        onClick = { vm.setJobsView("list") },
+                    )
+                    ChoiceChip(
+                        label = stringResource(R.string.jobs_view_week),
+                        selected = weekView,
+                        onClick = {
+                            // The week shows every job, so drop a filter that came from another screen.
+                            clearFilters()
+                            forceList = false
+                            vm.setJobsView("week")
+                        },
+                    )
+                }
+            }
+            if (weekView) {
+                weekPlanner(
+                    weekStart = weekStart,
+                    jobs = jobs,
+                    dateFormat = dateFormat,
+                    locale = locale,
+                    onWeekChange = { weekStart = it },
+                    onOpenJob = onOpenJob,
+                    onNewJobOn = onNewJobOn,
+                )
+            } else {
             item {
                 AppTextField(
                     value = search,
@@ -245,6 +285,7 @@ fun JobsScreen(
                     )
                 }
             }
+            }
         }
     }
 }
@@ -272,6 +313,8 @@ fun JobDetailScreen(
     var showDeleteConfirm by remember { mutableStateOf(false) }
     var showPaymentDialog by remember { mutableStateOf(false) }
     var editingPayment by remember { mutableStateOf<PaymentEntity?>(null) }
+    val allSeries by vm.series.collectAsStateWithLifecycle()
+    var showStopRepeat by remember { mutableStateOf(false) }
 
     Scaffold(
         modifier = Modifier.fillMaxSize(),
@@ -306,7 +349,7 @@ fun JobDetailScreen(
             }
         } else {
             val job = item.job
-            val jobInvoices = invoices.filter { it.invoice.jobId == job.id }
+            val jobInvoices = invoices.filter { it.coversJob(job.id) }
             val status = job.status.asJobStatus()
             val jobIsSettled = status == JobStatus.COMPLETED && item.paymentSummary.outstandingMinor <= 0
             val invoiceLabelFor: (PaymentEntity) -> String? = { payment ->
@@ -398,6 +441,17 @@ fun JobDetailScreen(
                     }
                 }
 
+                val series = job.seriesId?.let { id -> allSeries.firstOrNull { it.id == id } }
+                if (series != null) {
+                    item {
+                        InfoBanner(
+                            text = stringResource(repeatSentenceRes(RepeatRule.fromName(series.rule))),
+                            actionLabel = stringResource(R.string.repeat_stop),
+                            onAction = { showStopRepeat = true },
+                        )
+                    }
+                }
+
                 if (jobInvoices.isNotEmpty()) {
                     item {
                         InfoBanner(text = stringResource(R.string.job_snapshot_warning))
@@ -420,6 +474,17 @@ fun JobDetailScreen(
                             label = stringResource(R.string.jobs_additional_expenses),
                             value = formatMoney(job.additionalExpensesMinor, job.currency, locale),
                         )
+                        if (job.vatMinor > 0) {
+                            ThinDivider()
+                            KeyValueRow(
+                                label = stringResource(R.string.vat_before),
+                                value = formatMoney(job.netMinor, job.currency, locale),
+                            )
+                            KeyValueRow(
+                                label = stringResource(R.string.vat_rate_line, formatPercent(job.vatRatePercent, locale)),
+                                value = formatMoney(job.vatMinor, job.currency, locale),
+                            )
+                        }
                         ThinDivider()
                         KeyValueRow(
                             label = stringResource(R.string.common_total),
@@ -436,6 +501,13 @@ fun JobDetailScreen(
                             label = stringResource(R.string.jobs_include_expenses_in_split),
                             value = stringResource(if (job.includeExpensesInSplit) R.string.common_yes else R.string.common_no),
                         )
+                        }
+                        if (job.distance > 0) {
+                            val unit = DistanceUnit.fromName(settings.distanceUnit)
+                            KeyValueRow(
+                                label = stringResource(if (unit == DistanceUnit.KM) R.string.mileage_row_km else R.string.mileage_row_mi),
+                                value = formatNumber(job.distance, locale, 1),
+                            )
                         }
                     }
                 }
@@ -582,6 +654,13 @@ fun JobDetailScreen(
                         }
                     }
                 }
+                item(key = "photos") {
+                    JobPhotosSection(
+                        vm = vm,
+                        jobId = job.id,
+                        onMessage = { message -> scope.launch { snackbar.showSnackbar(message) } },
+                    )
+                }
                 if (job.notes.isNotBlank()) {
                     item {
                         SectionCard {
@@ -621,6 +700,25 @@ fun JobDetailScreen(
                         modifier = Modifier.fillMaxWidth(),
                     )
                 }
+            }
+
+            if (showStopRepeat) {
+                val stoppedText = stringResource(R.string.repeat_stopped)
+                ConfirmDialog(
+                    title = stringResource(R.string.repeat_stop_title),
+                    text = stringResource(R.string.repeat_stop_message),
+                    confirmLabel = stringResource(R.string.repeat_stop),
+                    destructive = true,
+                    onDismiss = { showStopRepeat = false },
+                    onConfirm = {
+                        showStopRepeat = false
+                        scope.launch {
+                            vm.stopRepeating(job.id)
+                                .onSuccess { snackbar.showSnackbar(stoppedText) }
+                                .onFailure { error -> snackbar.showSnackbar(error.errorText(context)) }
+                        }
+                    },
+                )
             }
 
             if (showPaymentDialog) {

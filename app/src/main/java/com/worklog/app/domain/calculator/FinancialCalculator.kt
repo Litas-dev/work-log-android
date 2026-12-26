@@ -28,6 +28,26 @@ object FinancialCalculator {
             .longValueExact()
     }
 
+    /** VAT on a net amount, rounded half up to whole minor units. A rate of 0 gives 0. */
+    fun vatMinor(netMinor: Long, ratePercent: Double): Long {
+        require(netMinor >= 0) { "net must not be negative" }
+        require(ratePercent.isFinite() && ratePercent >= 0.0 && ratePercent <= 100.0) { "invalid VAT rate" }
+        if (ratePercent == 0.0) return 0L
+        return BigDecimal.valueOf(netMinor)
+            .multiply(BigDecimal.valueOf(ratePercent))
+            .divide(HUNDRED, 0, RoundingMode.HALF_UP)
+            .longValueExact()
+    }
+
+    /** Tax allowance for a distance at a rate per mile or kilometre, rounded half up. */
+    fun mileageAllowanceMinor(distance: Double, rateMinor: Long): Long {
+        if (!distance.isFinite() || distance <= 0.0 || rateMinor <= 0) return 0L
+        return BigDecimal.valueOf(distance)
+            .multiply(BigDecimal.valueOf(rateMinor))
+            .setScale(0, RoundingMode.HALF_UP)
+            .longValueExact()
+    }
+
     /** Returns the part of the job total that is split between workers. */
     fun splitBaseMinor(totalMinor: Long, additionalExpensesMinor: Long, includeExpensesInSplit: Boolean): Long {
         if (includeExpensesInSplit) return totalMinor

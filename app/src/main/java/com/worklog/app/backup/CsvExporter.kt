@@ -80,6 +80,19 @@ object CsvExporter {
             isoDate(report.range.endDay),
             "",
         )
+        if (report.vatMinor > 0) {
+            row(text(R.string.csv_section_summary), text(R.string.earnings_vat_collected), money(report.vatMinor), currency)
+        }
+        if (report.distance > 0) {
+            val km = report.distanceUnit == "KM"
+            row(
+                text(R.string.csv_section_summary),
+                text(if (km) R.string.earnings_km_driven else R.string.earnings_miles_driven),
+                java.math.BigDecimal.valueOf(report.distance).stripTrailingZeros().toPlainString(),
+                "",
+            )
+            row(text(R.string.csv_section_summary), text(R.string.earnings_mileage_allowance), money(report.mileageAllowanceMinor), currency)
+        }
         row()
 
         // Earnings per worker

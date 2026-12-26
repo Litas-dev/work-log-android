@@ -24,6 +24,10 @@ data class AppPreferences(
     val themeKey: String = "system",
     val onboardingComplete: Boolean = false,
     val invoiceReminders: Boolean = true,
+    /** Ask for the phone's fingerprint, face or screen lock when the app opens. */
+    val appLock: Boolean = false,
+    /** Jobs tab view: "list" or "week". */
+    val jobsView: String = "list",
 )
 
 private val Context.appDataStore: DataStore<Preferences> by preferencesDataStore(name = "work_log_preferences")
@@ -37,6 +41,8 @@ class PreferencesRepository(context: Context) {
         val ONBOARDING = booleanPreferencesKey("onboarding_complete")
         val DEMO_RECORDS = stringSetPreferencesKey("demo_records")
         val INVOICE_REMINDERS = booleanPreferencesKey("invoice_reminders")
+        val APP_LOCK = booleanPreferencesKey("app_lock")
+        val JOBS_VIEW = stringPreferencesKey("jobs_view")
         val TEAM_SESSION = stringPreferencesKey("team_session")
         val TEAM_SERVER_URL = stringPreferencesKey("team_server_url")
     }
@@ -58,6 +64,8 @@ class PreferencesRepository(context: Context) {
                 themeKey = prefs[Keys.THEME] ?: "system",
                 onboardingComplete = prefs[Keys.ONBOARDING] ?: false,
                 invoiceReminders = prefs[Keys.INVOICE_REMINDERS] ?: true,
+                appLock = prefs[Keys.APP_LOCK] ?: false,
+                jobsView = prefs[Keys.JOBS_VIEW] ?: "list",
             )
         }
 
@@ -145,6 +153,14 @@ class PreferencesRepository(context: Context) {
 
     suspend fun setInvoiceReminders(enabled: Boolean) {
         dataStore.edit { prefs -> prefs[Keys.INVOICE_REMINDERS] = enabled }
+    }
+
+    suspend fun setAppLock(enabled: Boolean) {
+        dataStore.edit { prefs -> prefs[Keys.APP_LOCK] = enabled }
+    }
+
+    suspend fun setJobsView(view: String) {
+        dataStore.edit { prefs -> prefs[Keys.JOBS_VIEW] = view }
     }
 
     /** Used only by validated backup restore. */

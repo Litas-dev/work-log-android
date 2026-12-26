@@ -5,6 +5,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.consumeWindowInsets
@@ -52,6 +53,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
@@ -65,6 +67,8 @@ import com.worklog.app.domain.calculator.FinancialCalculator
 import com.worklog.app.domain.calculator.PercentageError
 import com.worklog.app.domain.model.AppError
 import com.worklog.app.domain.model.DateFormatOption
+import com.worklog.app.domain.model.DistanceUnit
+import com.worklog.app.domain.model.RepeatRule
 import com.worklog.app.domain.model.JobItem
 import com.worklog.app.domain.model.JobStatus
 import com.worklog.app.domain.model.WorkedWith
@@ -72,6 +76,7 @@ import com.worklog.app.domain.usecase.JobSuggestions
 import com.worklog.app.localisation.decimalToInput
 import com.worklog.app.localisation.formatMoney
 import com.worklog.app.localisation.formatNumber
+import com.worklog.app.localisation.formatPercent
 import com.worklog.app.localisation.moneyToInput
 import com.worklog.app.localisation.parseHours
 import com.worklog.app.localisation.parseMoneyToMinor
@@ -116,6 +121,7 @@ fun JobFormScreen(
     presetClientId: Long?,
     onBack: () -> Unit,
     onSaved: (Long) -> Unit,
+    presetDate: Long? = null,
 ) {
     val jobs by vm.jobs.collectAsStateWithLifecycle()
     val extra = LocalWorkLogColors.current
@@ -137,7 +143,7 @@ fun JobFormScreen(
             }
         }
     } else {
-        JobFormContent(vm, existing, presetClientId, onBack, onSaved)
+        JobFormContent(vm, existing, presetClientId, presetDate, onBack, onSaved)
     }
 }
 
@@ -178,6 +184,7 @@ private fun JobFormContent(
     vm: WorkLogViewModel,
     existing: JobItem?,
     presetClientId: Long?,
+    presetDate: Long?,
     onBack: () -> Unit,
     onSaved: (Long) -> Unit,
 ) {
@@ -185,6 +192,7 @@ private fun JobFormContent(
     val workers by vm.workers.collectAsStateWithLifecycle()
     val jobs by vm.jobs.collectAsStateWithLifecycle()
     val settings by vm.settings.collectAsStateWithLifecycle()
+    val allSeries by vm.series.collectAsStateWithLifecycle()
     val extra = LocalWorkLogColors.current
     val locale = LocalConfiguration.current.locales[0]
     val context = LocalContext.current
@@ -192,6 +200,10 @@ private fun JobFormContent(
     val snackbar = remember { SnackbarHostState() }
     val dateFormat = DateFormatOption.fromName(settings.dateFormat)
     val currency = existing?.job?.currency ?: settings.currency
+    val distanceUnit = DistanceUnit.fromName(settings.distanceUnit)
+    val initialRepeat = existing?.job?.seriesId
+        ?.let { id -> allSeries.firstOrNull { it.id == id }?.rule }
+        ?: RepeatRule.NONE.name
 
     val initialClientId = existing?.job?.clientId ?: presetClientId?.takeIf { preset -> clients.any { it.id == preset } }
         // With only one client there is nothing to choose.
@@ -207,11 +219,14 @@ private fun JobFormContent(
         else -> emptyList()
     }
 
-    var jobDate by rememberSaveable { mutableStateOf(existing?.job?.jobDate ?: todayEpochDay()) }
+    var jobDate by rememberSaveable { mutableStateOf(existing?.job?.jobDate ?: presetDate ?: todayEpochDay()) }
     var clientId by rememberSaveable { mutableStateOf(initialClientId) }
     var address by rememberSaveable { mutableStateOf(existing?.job?.address ?: clients.firstOrNull { it.id == initialClientId }?.billingAddress ?: "") }
     var description by rememberSaveable { mutableStateOf(existing?.job?.description ?: "") }
-    var status by rememberSaveable { mutableStateOf(existing?.job?.status ?: JobStatus.COMPLETED.name) }
+    var status by rememberSaveable { mutableStateOf(
+        existing?.job?.status
+            ?: if ((presetDate ?: 0L) > todayEpochDay()) JobStatus.SCHEDULED.name else JobStatus.COMPLETED.name,
+    ) }
     var showNewClientDialog by remember { mutableStateOf(false) }
     var newClientName by remember { mutableStateOf("") }
     var savingClient by remember { mutableStateOf(false) }
@@ -226,6 +241,11 @@ private fun JobFormContent(
     var rateTyped by rememberSaveable { mutableStateOf(existing != null) }
     var addressTyped by rememberSaveable { mutableStateOf(existing != null) }
     var showMore by rememberSaveable { mutableStateOf(existing != null) }
+    var repeat by rememberSaveable(initialRepeat) { mutableStateOf(initialRepeat) }
+    var distanceText by rememberSaveable { mutableStateOf(existing?.job?.distance?.takeIf { it > 0.0 }?.let { decimalToInput(it) } ?: "") }
+    val vatAvailable = settings.vatRegistered || (existing?.job?.vatMinor ?: 0L) > 0L
+    var addVat by rememberSaveable { mutableStateOf(existing?.let { it.job.vatMinor > 0L } ?: settings.vatRegistered) }
+    val vatRate = existing?.job?.vatRatePercent?.takeIf { it > 0.0 } ?: settings.vatRatePercent
     var saving by remember { mutableStateOf(false) }
     val hasColleagues = workers.any { !it.isOwner }
     val showSplitSection = hasColleagues || rows.size > 1
@@ -272,6 +292,12 @@ private fun JobFormContent(
     } else {
         null
     }
+    val vatPreview: Long = if (vatAvailable && addVat && totalPreview != null && totalPreview > 0) {
+        runCatching { FinancialCalculator.vatMinor(totalPreview, vatRate) }.getOrDefault(0L)
+    } else {
+        0L
+    }
+    val distanceValue: Double? = if (distanceText.isBlank()) 0.0 else distanceText.replace(',', '.').toDoubleOrNull()?.takeIf { it.isFinite() && it >= 0.0 }
     val splitBasePreview: Long? = if (totalPreview != null && expensesMinor != null) {
         FinancialCalculator.splitBaseMinor(totalPreview, expensesMinor, includeExpenses)
     } else {
@@ -321,6 +347,7 @@ private fun JobFormContent(
             rateMinor == null || rateMinor < 0 -> AppError.INVALID_RATE
             expensesMinor == null || expensesMinor < 0 -> AppError.INVALID_EXPENSES
             totalPreview == null || totalPreview <= 0L -> AppError.JOB_TOTAL_ZERO
+            distanceValue == null || distanceValue > 100_000.0 -> AppError.INVALID_DISTANCE
             rows.isEmpty() -> AppError.NO_WORKERS
             rows.any { it.workerId == null } -> AppError.WORKER_NOT_SELECTED
             rows.mapNotNull { it.workerId }.distinct().size != rows.size -> AppError.DUPLICATE_WORKER
@@ -346,6 +373,9 @@ private fun JobFormContent(
             status = JobStatus.valueOf(status),
             includeExpensesInSplit = includeExpenses,
             workers = rows.map { JobWorkerInput(workerId = it.workerId!!, percentage = parsePercentage(it.percentageText)!!) },
+            distance = distanceValue ?: 0.0,
+            addVat = vatAvailable && addVat,
+            repeat = RepeatRule.fromName(repeat),
         )
         saving = true
         scope.launch {
@@ -374,14 +404,15 @@ private fun JobFormContent(
         },
         bottomBar = {
             JobSaveBar(
-                total = totalPreview?.let { formatMoney(it, currency, locale) },
+                total = totalPreview?.let { formatMoney(it + vatPreview, currency, locale) },
                 formula = totalPreview?.let {
-                    stringResource(
+                    val base = stringResource(
                         R.string.jobs_formula_preview,
                         formatNumber(hoursValue?.toDouble() ?: 0.0, locale, 4),
                         formatMoney(rateMinor ?: 0L, currency, locale),
                         formatMoney(expensesMinor ?: 0L, currency, locale),
                     )
+                    if (vatPreview > 0) stringResource(R.string.jobs_formula_with_vat, base, formatMoney(vatPreview, currency, locale)) else base
                 },
                 saving = saving,
                 onSave = { validateAndSave() },
@@ -473,6 +504,21 @@ private fun JobFormContent(
                         onClick = { jobDate = today - 1 },
                     )
                 }
+                Spacer(Modifier.height(10.dp))
+                AppDropdown(
+                    label = stringResource(R.string.repeat_label),
+                    selectedText = stringResource(repeatRuleRes(RepeatRule.fromName(repeat))),
+                    options = RepeatRule.entries.map { it.name to stringResource(repeatRuleRes(it)) },
+                    onSelected = { repeat = it },
+                )
+                if (repeat != RepeatRule.NONE.name) {
+                    Text(
+                        text = stringResource(R.string.repeat_hint),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = extra.secondaryText,
+                        modifier = Modifier.padding(top = 4.dp),
+                    )
+                }
             }
 
             SectionCard {
@@ -513,6 +559,28 @@ private fun JobFormContent(
                     label = stringResource(R.string.jobs_additional_expenses_currency, currency),
                     keyboardType = KeyboardType.Decimal,
                 )
+                if (vatAvailable) {
+                    Spacer(Modifier.height(6.dp))
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier.fillMaxWidth().toggleable(value = addVat, role = Role.Switch, onValueChange = { addVat = it }),
+                    ) {
+                        Column(Modifier.weight(1f)) {
+                            Text(
+                                text = stringResource(R.string.vat_add_to_job, formatPercent(vatRate, locale)),
+                                style = MaterialTheme.typography.bodyLarge,
+                            )
+                            if (vatPreview > 0) {
+                                Text(
+                                    text = stringResource(R.string.vat_amount_line, formatMoney(vatPreview, currency, locale)),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = extra.secondaryText,
+                                )
+                            }
+                        }
+                        Switch(checked = addVat, onCheckedChange = null)
+                    }
+                }
             }
 
             if (showSplitSection) {
@@ -520,13 +588,16 @@ private fun JobFormContent(
                 Text(stringResource(R.string.job_section_split), style = MaterialTheme.typography.titleMedium)
                 Spacer(Modifier.height(6.dp))
                 if (rows.size > 1) {
-                    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier.fillMaxWidth().toggleable(value = includeExpenses, role = Role.Switch, onValueChange = { includeExpenses = it }),
+                    ) {
                         Text(
                             text = stringResource(R.string.jobs_include_expenses_in_split),
                             style = MaterialTheme.typography.bodyMedium,
                             modifier = Modifier.weight(1f),
                         )
-                        Switch(checked = includeExpenses, onCheckedChange = { includeExpenses = it })
+                        Switch(checked = includeExpenses, onCheckedChange = null)
                     }
                     Spacer(Modifier.height(6.dp))
                 }
@@ -659,6 +730,15 @@ private fun JobFormContent(
                             address = it
                             addressTyped = true
                         },
+                    )
+                    Spacer(Modifier.height(10.dp))
+                    AppTextField(
+                        label = stringResource(if (distanceUnit == DistanceUnit.KM) R.string.mileage_field_km else R.string.mileage_field_mi),
+                        value = distanceText,
+                        onValueChange = { distanceText = it },
+                        keyboardType = KeyboardType.Decimal,
+                        isError = distanceValue == null,
+                        supportingText = stringResource(R.string.mileage_field_hint),
                     )
                     Spacer(Modifier.height(10.dp))
                     AppDropdown(

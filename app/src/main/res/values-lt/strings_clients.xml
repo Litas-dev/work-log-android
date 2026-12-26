@@ -26,7 +26,6 @@
     <string name="clients_phone">Telefonas</string>
     <string name="clients_billing_address">Sąskaitų adresas</string>
     <string name="clients_org_number">Įmonės kodas</string>
-    <string name="clients_default_rate">Numatytasis valandinis įkainis</string>
     <string name="clients_default_rate_currency">Numatytasis valandinis įkainis (%1$s)</string>
     <string name="clients_name">Kliento pavadinimas</string>
     <string name="clients_company">Įmonės pavadinimas</string>
@@ -37,11 +36,7 @@
     <string name="clients_has_records_title">Klientas turi įrašų</string>
     <string name="clients_has_records_message">Šis klientas turi darbų ar sąskaitų, todėl jo ištrinti negalima. Archyvuoti klientą, kad jis nesirodytų naujuose darbuose, bet istorija liktų?</string>
     <string name="clients_archived_done">Klientas archyvuotas.</string>
-    <string name="client_financial_summary">Finansinė suvestinė</string>
     <string name="client_jobs_completed">Atlikti darbai</string>
-    <string name="client_total_value">Bendra darbų vertė</string>
-    <string name="client_outstanding">Nesumokėta suma</string>
-    <string name="client_invoices_count">Sąskaitos</string>
     <string name="client_job_history">Darbų istorija</string>
     <string name="client_no_jobs">Šiam klientui darbų dar nėra.</string>
     <string name="client_invoice_history">Sąskaitų istorija</string>

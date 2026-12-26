@@ -168,6 +168,45 @@ class EarningsReportPdfGenerator(private val context: Context) {
             c.drawFittedText(cards[index].second, x + 12f, top + 40f, cardWidth - 24f, p.cardValue, 8f)
         }
         writer.y += 2 * cardHeight + 10f + 8f
+
+        val taxRows = buildList {
+            if (report.vatMinor > 0) {
+                add(lc.getString(R.string.earnings_vat_collected) to formatMoney(report.vatMinor, report.currency, locale))
+            }
+            if (report.distance > 0) {
+                val km = report.distanceUnit == com.worklog.app.domain.model.DistanceUnit.KM.name
+                add(
+                    lc.getString(if (km) R.string.earnings_km_driven else R.string.earnings_miles_driven) to
+                        formatNumber(report.distance, locale, 1),
+                )
+                if (report.mileageAllowanceMinor > 0) {
+                    add(lc.getString(R.string.earnings_mileage_allowance) to formatMoney(report.mileageAllowanceMinor, report.currency, locale))
+                }
+            }
+        }
+        if (taxRows.isNotEmpty()) {
+            val hintLines = PdfTextLayout.wrapLimited(
+                lc.getString(R.string.earnings_tax_hint),
+                PdfStyle.CONTENT_WIDTH,
+                2,
+                { p.periodMuted.measureText(it) },
+            )
+            writer.ensureSpace(20f + taxRows.size * 15f + hintLines.size * 11f + 12f)
+            drawSectionHeading(writer, p, lc.getString(R.string.earnings_tax_title))
+            val taxCanvas = writer.canvas ?: return
+            for ((label, value) in taxRows) {
+                val baseline = writer.y + 11f
+                taxCanvas.drawText(label, PdfStyle.LEFT, baseline, p.cellText)
+                taxCanvas.drawFittedText(value, PdfStyle.RIGHT, baseline, 130f, p.cellBoldRight, 6.5f)
+                writer.y += 15f
+            }
+            writer.y += 2f
+            for (line in hintLines) {
+                writer.canvas?.drawText(line, PdfStyle.LEFT, writer.y + 8f, p.periodMuted)
+                writer.y += 11f
+            }
+            writer.y += 8f
+        }
     }
 
     // ------------------------------------------------------------------

@@ -161,8 +161,16 @@ interface WorkLogDao {
     @Query("SELECT * FROM invoices WHERE id = :id")
     suspend fun getInvoiceWithDetails(id: Long): InvoiceWithDetails?
 
-    @Query("SELECT * FROM invoices WHERE jobId = :jobId ORDER BY id ASC")
+    /** Invoices for one job, including invoices that cover several jobs. */
+    @Query(
+        "SELECT * FROM invoices WHERE jobId = :jobId OR id IN " +
+            "(SELECT invoiceId FROM invoice_items WHERE jobId = :jobId) ORDER BY id ASC",
+    )
     suspend fun getInvoicesForJob(jobId: Long): List<InvoiceEntity>
+
+    /** Job ids covered by an invoice that covers several jobs (empty for one-job invoices). */
+    @Query("SELECT DISTINCT jobId FROM invoice_items WHERE invoiceId = :invoiceId AND jobId IS NOT NULL")
+    suspend fun getJobIdsForInvoice(invoiceId: Long): List<Long>
 
     @Query("SELECT invoiceNumber FROM invoices")
     suspend fun getAllInvoiceNumbers(): List<String>
@@ -247,6 +255,57 @@ interface WorkLogDao {
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun restorePayments(items: List<PaymentEntity>)
+
+    // ---- Repeating jobs ----
+    @Query("SELECT * FROM job_series")
+    suspend fun getAllSeries(): List<JobSeriesEntity>
+
+    @Query("SELECT * FROM job_series")
+    fun observeSeries(): Flow<List<JobSeriesEntity>>
+
+    @Query("SELECT * FROM job_series WHERE id = :id")
+    suspend fun getSeries(id: String): JobSeriesEntity?
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertSeries(series: JobSeriesEntity)
+
+    @Query("DELETE FROM job_series WHERE id = :id")
+    suspend fun deleteSeries(id: String)
+
+    @Query("DELETE FROM job_series")
+    suspend fun clearSeries()
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun restoreSeries(items: List<JobSeriesEntity>)
+
+    @Query("SELECT * FROM jobs WHERE seriesId = :seriesId ORDER BY jobDate ASC, id ASC")
+    suspend fun getJobsInSeries(seriesId: String): List<JobEntity>
+
+    /** Multiplies every saved job distance when the user changes the distance unit. */
+    @Query("UPDATE jobs SET distance = distance * :factor WHERE distance > 0")
+    suspend fun convertJobDistances(factor: Double)
+
+    // ---- Job photos ----
+    @Query("SELECT * FROM job_photos WHERE jobId = :jobId ORDER BY createdAt ASC, id ASC")
+    fun observePhotos(jobId: Long): Flow<List<JobPhotoEntity>>
+
+    @Query("SELECT * FROM job_photos WHERE jobId = :jobId")
+    suspend fun getPhotosForJob(jobId: Long): List<JobPhotoEntity>
+
+    @Query("SELECT * FROM job_photos")
+    suspend fun getAllPhotos(): List<JobPhotoEntity>
+
+    @Query("SELECT * FROM job_photos WHERE id = :id")
+    suspend fun getPhoto(id: Long): JobPhotoEntity?
+
+    @Insert
+    suspend fun insertPhoto(photo: JobPhotoEntity): Long
+
+    @Delete
+    suspend fun deletePhoto(photo: JobPhotoEntity)
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun restorePhotos(items: List<JobPhotoEntity>)
 
     // ---- Shared team data (kept separate from private records) ----
     @Query("SELECT * FROM team_jobs WHERE teamId = :teamId AND deleted = 0 ORDER BY workDate DESC, updatedAt DESC")

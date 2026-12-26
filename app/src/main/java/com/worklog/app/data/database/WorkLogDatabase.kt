@@ -7,7 +7,7 @@ import androidx.room.RoomDatabase
 import androidx.room.migration.Migration
 import androidx.sqlite.db.SupportSQLiteDatabase
 
-const val WORKLOG_DATABASE_VERSION = 3
+const val WORKLOG_DATABASE_VERSION = 4
 
 @Database(
     entities = [
@@ -21,6 +21,8 @@ const val WORKLOG_DATABASE_VERSION = 3
         BusinessSettingsEntity::class,
         TeamJobEntity::class,
         TeamWorkEntryEntity::class,
+        JobSeriesEntity::class,
+        JobPhotoEntity::class,
     ],
     version = WORKLOG_DATABASE_VERSION,
     exportSchema = true,
@@ -75,6 +77,39 @@ abstract class WorkLogDatabase : RoomDatabase() {
             }
         }
 
+        /**
+         * v3 -> v4: repeating jobs, job photos, mileage, VAT and invoices that cover several jobs.
+         * Every new column has a default, so all existing rows keep their values and meaning.
+         */
+        val MIGRATION_3_4 = object : Migration(3, 4) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE jobs ADD COLUMN seriesId TEXT DEFAULT NULL")
+                db.execSQL("ALTER TABLE jobs ADD COLUMN distance REAL NOT NULL DEFAULT 0")
+                db.execSQL("ALTER TABLE jobs ADD COLUMN vatRatePercent REAL NOT NULL DEFAULT 0")
+                db.execSQL("ALTER TABLE jobs ADD COLUMN vatMinor INTEGER NOT NULL DEFAULT 0")
+                db.execSQL("ALTER TABLE invoices ADD COLUMN vatRatePercent REAL NOT NULL DEFAULT 0")
+                db.execSQL("ALTER TABLE invoices ADD COLUMN vatMinor INTEGER NOT NULL DEFAULT 0")
+                db.execSQL("ALTER TABLE invoices ADD COLUMN sellerVatNumber TEXT NOT NULL DEFAULT ''")
+                db.execSQL("ALTER TABLE invoice_items ADD COLUMN jobId INTEGER DEFAULT NULL")
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_invoice_items_jobId` ON `invoice_items` (`jobId`)")
+                db.execSQL("ALTER TABLE business_settings ADD COLUMN vatRegistered INTEGER NOT NULL DEFAULT 0")
+                db.execSQL("ALTER TABLE business_settings ADD COLUMN vatNumber TEXT NOT NULL DEFAULT ''")
+                db.execSQL("ALTER TABLE business_settings ADD COLUMN vatRatePercent REAL NOT NULL DEFAULT 20")
+                db.execSQL("ALTER TABLE business_settings ADD COLUMN distanceUnit TEXT NOT NULL DEFAULT 'MI'")
+                db.execSQL("ALTER TABLE business_settings ADD COLUMN mileageRateMinor INTEGER NOT NULL DEFAULT 45")
+                db.execSQL(
+                    "CREATE TABLE IF NOT EXISTS `job_series` (`id` TEXT NOT NULL, `rule` TEXT NOT NULL, " +
+                        "`nextDay` INTEGER NOT NULL, `anchorDay` INTEGER NOT NULL, PRIMARY KEY(`id`))",
+                )
+                db.execSQL(
+                    "CREATE TABLE IF NOT EXISTS `job_photos` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, " +
+                        "`jobId` INTEGER NOT NULL, `fileName` TEXT NOT NULL, `createdAt` INTEGER NOT NULL, " +
+                        "FOREIGN KEY(`jobId`) REFERENCES `jobs`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE )",
+                )
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_job_photos_jobId` ON `job_photos` (`jobId`)")
+            }
+        }
+
         private val seedCallback = object : Callback() {
             override fun onCreate(db: SupportSQLiteDatabase) {
                 super.onCreate(db)
@@ -124,7 +159,7 @@ abstract class WorkLogDatabase : RoomDatabase() {
 
         fun create(context: Context): WorkLogDatabase =
             Room.databaseBuilder(context.applicationContext, WorkLogDatabase::class.java, DATABASE_NAME)
-                .addMigrations(MIGRATION_1_2, MIGRATION_2_3)
+                .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4)
                 .addCallback(seedCallback)
                 .build()
     }

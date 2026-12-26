@@ -57,7 +57,7 @@ class InvoiceReminderWorker(
             if (!InvoiceReminderNotifier.canNotify(applicationContext)) return@withContext Result.success()
             val reminders = app.container.repository
                 .invoicesNeedingPaymentReminder(LocalDate.now().toEpochDay())
-            InvoiceReminderNotifier.show(applicationContext, prefs.languageTag, reminders)
+            InvoiceReminderNotifier.show(applicationContext, prefs.languageTag, reminders, hideDetails = prefs.appLock)
             Result.success()
         } catch (error: CancellationException) {
             throw error
@@ -138,7 +138,8 @@ object InvoiceReminderNotifier {
             .forEach { manager.cancel(it.id) }
     }
 
-    fun show(context: Context, languageTag: String, reminders: List<InvoicePaymentReminder>) {
+    /** When [hideDetails] is true (app lock on), the notification does not show the client or the amount. */
+    fun show(context: Context, languageTag: String, reminders: List<InvoicePaymentReminder>, hideDetails: Boolean = false) {
         val manager = NotificationManagerCompat.from(context)
         val shownIds = reminders.map { notificationId(it.invoice.id) }.toSet()
         manager.activeNotifications
@@ -165,16 +166,24 @@ object InvoiceReminderNotifier {
             val amount = formatMoney(reminder.balanceMinor, invoice.currency, locale)
             val client = invoice.clientName.ifBlank { invoice.clientCompanyName }
             val dueDate = formatDate(invoice.dueDate, DateFormatOption.SYSTEM, locale)
-            val text = when {
-                reminder.daysUntilDue < 0 -> lc.getString(R.string.invoice_reminder_overdue, dueDate, amount, client)
-                reminder.daysUntilDue == 0L -> lc.getString(R.string.invoice_reminder_due_today, amount, client)
-                else -> lc.getString(R.string.invoice_reminder_due_soon, dueDate, amount, client)
+            val text = if (hideDetails) {
+                lc.getString(R.string.invoice_reminder_hidden_text)
+            } else {
+                when {
+                    reminder.daysUntilDue < 0 -> lc.getString(R.string.invoice_reminder_overdue, dueDate, amount, client)
+                    reminder.daysUntilDue == 0L -> lc.getString(R.string.invoice_reminder_due_today, amount, client)
+                    else -> lc.getString(R.string.invoice_reminder_due_soon, dueDate, amount, client)
+                }
             }
             val notification = NotificationCompat.Builder(context, CHANNEL_ID)
                 .setSmallIcon(R.drawable.ic_launcher_foreground)
-                .setContentTitle(lc.getString(R.string.invoice_reminder_title, invoice.invoiceNumber))
+                .setContentTitle(
+                    if (hideDetails) lc.getString(R.string.invoice_reminder_hidden_title)
+                    else lc.getString(R.string.invoice_reminder_title, invoice.invoiceNumber),
+                )
                 .setContentText(text)
                 .setStyle(NotificationCompat.BigTextStyle().bigText(text))
+                .setVisibility(if (hideDetails) NotificationCompat.VISIBILITY_PRIVATE else NotificationCompat.VISIBILITY_PUBLIC)
                 .setContentIntent(contentIntent)
                 .setAutoCancel(true)
                 .setCategory(NotificationCompat.CATEGORY_REMINDER)

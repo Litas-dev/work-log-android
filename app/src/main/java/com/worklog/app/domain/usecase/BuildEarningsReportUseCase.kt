@@ -14,7 +14,13 @@ import java.time.LocalDate
  */
 object BuildEarningsReportUseCase {
 
-    fun build(range: DateRange, jobs: List<com.worklog.app.domain.model.JobItem>, currency: String): EarningsReport {
+    fun build(
+        range: DateRange,
+        jobs: List<com.worklog.app.domain.model.JobItem>,
+        currency: String,
+        mileageRateMinor: Long = 0L,
+        distanceUnit: String = "MI",
+    ): EarningsReport {
         val included = jobs.filter { it.job.status == com.worklog.app.domain.model.JobStatus.COMPLETED.name && it.job.jobDate in range }
             .sortedByDescending { it.job.jobDate }
 
@@ -71,6 +77,8 @@ object BuildEarningsReportUseCase {
             )
         }
 
+        // Rounded to 0.1 so adding up many small trips does not show long decimals.
+        val distance = Math.round(included.sumOf { it.job.distance.coerceAtLeast(0.0) } * 10.0) / 10.0
         return EarningsReport(
             range = range,
             currency = currency,
@@ -82,6 +90,10 @@ object BuildEarningsReportUseCase {
             byClient = byClient,
             byMonth = byMonth,
             byJob = byJob,
+            vatMinor = included.sumOf { it.job.vatMinor },
+            distance = distance,
+            distanceUnit = distanceUnit,
+            mileageAllowanceMinor = com.worklog.app.domain.calculator.FinancialCalculator.mileageAllowanceMinor(distance, mileageRateMinor),
         )
     }
 

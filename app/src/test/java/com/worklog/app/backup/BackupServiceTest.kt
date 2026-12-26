@@ -214,10 +214,10 @@ class BackupServiceTest {
         val json = service.exportBackupJson("1.0.0", 1)
 
         val root = JSONObject(json)
-        assertEquals(1, root.getInt("formatVersion"))
+        assertEquals(2, root.getInt("formatVersion"))
         assertEquals("1.0.0", root.getString("appVersion"))
         assertEquals(1, root.getInt("appVersionCode"))
-        assertEquals(3, root.getInt("databaseSchemaVersion"))
+        assertEquals(4, root.getInt("databaseSchemaVersion"))
         assertTrue(root.getString("createdAt").endsWith("Z"))
         assertEquals(2, root.getJSONObject("counts").getInt("clients"))
         assertEquals(2, root.getJSONObject("counts").getInt("workers"))
@@ -306,11 +306,43 @@ class BackupServiceTest {
         val json = BackupService(database, preferences).exportBackupJson("1.0.0", 1)
 
         assertRestoreFails(mutate(json) { it.remove("formatVersion") }, AppError.BACKUP_VERSION_UNSUPPORTED)
-        assertRestoreFails(mutate(json) { it.put("formatVersion", 2) }, AppError.BACKUP_VERSION_UNSUPPORTED)
+        assertRestoreFails(mutate(json) { it.put("formatVersion", 3) }, AppError.BACKUP_VERSION_UNSUPPORTED)
         assertRestoreFails(mutate(json) { it.put("formatVersion", "1") }, AppError.BACKUP_VERSION_UNSUPPORTED)
         assertRestoreFails(mutate(json) { it.put("databaseSchemaVersion", 999) }, AppError.BACKUP_VERSION_UNSUPPORTED)
 
         assertEquals(before, snapshotCounts(database))
+    }
+
+    @Test
+    fun versionOneBackupWithoutNewFields_stillRestores() = runBlocking {
+        populateSampleData(repository)
+        val json = BackupService(database, preferences).exportBackupJson("1.1.1", 8)
+        // Rebuild the file the way app 1.1.x wrote it: format 1, without the fields added in format 2.
+        val v1 = mutate(json) { root ->
+            root.put("formatVersion", 1)
+            root.put("databaseSchemaVersion", 3)
+            root.remove("jobSeries")
+            root.getJSONObject("counts").remove("jobSeries")
+            val settings = root.getJSONObject("settings")
+            listOf("vatRegistered", "vatNumber", "vatRatePercent", "distanceUnit", "mileageRateMinor").forEach { settings.remove(it) }
+            val jobs = root.getJSONArray("jobs")
+            for (i in 0 until jobs.length()) {
+                listOf("seriesId", "distance", "vatRatePercent", "vatMinor").forEach { jobs.getJSONObject(i).remove(it) }
+            }
+            val invoices = root.getJSONArray("invoices")
+            for (i in 0 until invoices.length()) {
+                listOf("vatRatePercent", "vatMinor", "sellerVatNumber").forEach { invoices.getJSONObject(i).remove(it) }
+            }
+            val items = root.getJSONArray("invoiceItems")
+            for (i in 0 until items.length()) items.getJSONObject(i).remove("jobId")
+        }
+        val before = snapshotCounts(database)
+        BackupService(database, preferences).restoreBackupJson(v1)
+        assertEquals(before, snapshotCounts(database))
+        val settings = repository.dao.getSettings()!!
+        assertEquals(false, settings.vatRegistered)
+        assertEquals("MI", settings.distanceUnit)
+        assertEquals(0L, repository.dao.getAllJobs().sumOf { it.vatMinor })
     }
 
     @Test

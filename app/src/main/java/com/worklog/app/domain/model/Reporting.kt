@@ -40,6 +40,13 @@ data class EarningsReport(
     val byClient: List<ClientEarningTotal>,
     val byMonth: List<MonthEarningTotal>,
     val byJob: List<JobEarningTotal>,
+    /** VAT included in the totals above. It belongs to the tax office, not to the workers. */
+    val vatMinor: Long = 0L,
+    /** Distance driven for the jobs in the report, in [distanceUnit]. */
+    val distance: Double = 0.0,
+    val distanceUnit: String = "MI",
+    /** Tax-free mileage allowance: distance × rate per mile or km. */
+    val mileageAllowanceMinor: Long = 0L,
 )
 
 data class JobItem(
@@ -62,4 +69,10 @@ data class InvoiceItem(
     val financials: InvoiceFinancials,
 ) {
     val currency: String get() = invoice.currency
+
+    /** True if this invoice is for [jobId], also when it covers several jobs. */
+    fun coversJob(jobId: Long): Boolean = invoice.jobId == jobId || items.any { it.jobId == jobId }
+
+    /** Jobs on this invoice (one job, or several for a combined invoice). */
+    val jobIds: List<Long> get() = invoice.jobId?.let { listOf(it) } ?: items.mapNotNull { it.jobId }.distinct()
 }
