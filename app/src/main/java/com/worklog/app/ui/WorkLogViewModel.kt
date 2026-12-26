@@ -51,7 +51,9 @@ import com.worklog.app.team.TeamError
 import com.worklog.app.team.TeamException
 import com.worklog.app.team.TeamJobItem
 import com.worklog.app.team.TeamJobStatus
+import com.worklog.app.data.database.TeamPaymentEntity
 import com.worklog.app.team.TeamMemberDto
+import com.worklog.app.team.TeamPaymentMethod
 import com.worklog.app.team.TeamSession
 import com.worklog.app.team.TeamSyncScheduler
 import com.worklog.app.update.CachedUpdate
@@ -184,6 +186,13 @@ class WorkLogViewModel(application: Application) : AndroidViewModel(application)
                     )
                 }
             }
+        }
+        .stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    val teamPayments: StateFlow<List<TeamPaymentEntity>> = teamRepo.session
+        .flatMapLatest { session ->
+            if (session == null) flowOf(emptyList()) else teamRepo.observePayments(session.teamId)
         }
         .stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
 
@@ -490,6 +499,55 @@ class WorkLogViewModel(application: Application) : AndroidViewModel(application)
         teamRepo.deleteEntry(entryId)
         viewModelScope.launch { syncTeamInternal() }
     }
+
+    /** Links an email and password to the current team account (same user id). */
+    suspend fun linkTeamEmail(email: String, password: String): Result<String> = teamResult {
+        teamRepo.linkEmail(email, password)
+    }
+
+    /** Sends an email with a link to set a new password. */
+    suspend fun sendTeamPasswordReset(email: String): Result<Unit> = teamResult { teamRepo.sendPasswordReset(email) }
+
+    /** Signs in with email and password on a new phone and restores the team session. */
+    suspend fun signInTeamEmail(email: String, password: String): Result<TeamSession> = teamResult {
+        val session = teamRepo.signInWithEmail(email, password)
+        TeamSyncScheduler.apply(app, true)
+        _teamMembers.value = listOf(TeamMemberDto(session.memberId, session.memberName, session.role))
+        _teamSyncError.value = null
+        session
+    }
+
+    /** Worker records money collected for a job (offline first; write-once). */
+    suspend fun recordTeamPayment(
+        jobId: String,
+        amountMinor: Long,
+        method: String = TeamPaymentMethod.CASH,
+        note: String = "",
+    ): Result<String> = teamResult {
+        val id = teamRepo.recordPayment(jobId, amountMinor, method, note)
+        viewModelScope.launch { syncTeamInternal() }
+        id
+    }
+
+    /** Worker corrects an earlier payment with a negative record. */
+    suspend fun correctTeamPayment(originalId: String, amountMinor: Long, note: String = ""): Result<String> = teamResult {
+        val id = teamRepo.correctPayment(originalId, amountMinor, note)
+        viewModelScope.launch { syncTeamInternal() }
+        id
+    }
+
+    /** Owner marks a payment as cash handed over. */
+    suspend fun markTeamPaymentHandedOver(paymentId: String): Result<Unit> = teamResult {
+        teamRepo.markPaymentHandedOver(paymentId)
+    }
+
+    /** Owner links a team payment to a private payment record (local only). */
+    suspend fun linkTeamPaymentToPrivate(paymentId: String, privatePaymentId: Long?): Result<Unit> = teamResult {
+        teamRepo.linkPaymentToPrivate(paymentId, privatePaymentId)
+    }
+
+    /** Local team changes not yet on the server (for the leave warning). */
+    suspend fun teamUnsyncedCount(): Int = teamRepo.unsyncedCount()
 
     // ---------------------------------------------------------------------
     // Small result wrapper: AppException becomes a typed failure, never a crash.

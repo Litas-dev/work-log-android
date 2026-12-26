@@ -14,7 +14,24 @@ interface TeamBackend {
     fun rotateInvite(): String
     fun removeMember(memberId: String)
     fun leaveTeam()
-    fun sync(since: Long, jobs: List<TeamJobDto>, entries: List<TeamEntryDto>): SyncResponse
+    fun sync(
+        since: Long,
+        jobs: List<TeamJobDto>,
+        entries: List<TeamEntryDto>,
+        payments: List<TeamPaymentDto> = emptyList(),
+    ): SyncResponse
+
+    /** Links an email and password to the current account (same user id). Returns the email. */
+    fun linkEmail(email: String, password: String): String
+
+    /** Sends the Firebase "reset your password" email. Does not tell whether the account exists. */
+    fun sendPasswordReset(email: String)
+
+    /** Signs in with email and password and returns the team session of that account. */
+    fun signInWithEmail(email: String, password: String): AuthResponse
+
+    /** Owner only: marks a recorded payment as cash handed over and confirmed. */
+    fun markPaymentHandedOver(paymentId: String, handedAt: Long)
 }
 
 object TeamBackends {
@@ -22,6 +39,10 @@ object TeamBackends {
     @Volatile
     var override: ((TeamSession?) -> TeamBackend)? = null
 
+    /** X-Android-Package and X-Android-Cert, so the API key can be restricted to this app. */
+    @Volatile
+    var clientHeaders: Map<String, String> = emptyMap()
+
     fun create(projectId: String, apiKey: String, session: TeamSession?): TeamBackend =
-        override?.invoke(session) ?: FirebaseTeamApi(projectId, apiKey, session)
+        override?.invoke(session) ?: FirebaseTeamApi(projectId, apiKey, session, clientHeaders = clientHeaders)
 }

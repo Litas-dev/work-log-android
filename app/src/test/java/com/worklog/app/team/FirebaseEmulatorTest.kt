@@ -1,0 +1,314 @@
+package com.worklog.app.team
+
+import android.content.Context
+import androidx.room.Room
+import androidx.test.core.app.ApplicationProvider
+import com.worklog.app.data.database.WorkLogDatabase
+import com.worklog.app.data.repository.WorkLogRepository
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.runBlocking
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Assert.fail
+import org.junit.Assume.assumeTrue
+import org.junit.Before
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import java.net.InetAddress
+import java.net.ServerSocket
+import java.time.LocalDate
+import java.util.UUID
+import kotlin.concurrent.thread
+
+/**
+ * Runs the real [FirebaseTeamApi] (REST calls, sign-in, sync) against the Firebase Auth and
+ * Firestore emulators with the real firebase/firestore.rules. No Google account or key is needed:
+ *
+ *   cd firebase
+ *   npx firebase-tools@14 emulators:exec --only auth,firestore --project demo-worklog \
+ *     "cd .. && ./gradlew :app:testDebugUnitTest --tests '*FirebaseEmulatorTest*'"
+ *
+ * The test is skipped when the emulators are not running.
+ */
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [34])
+class FirebaseEmulatorTest {
+
+    private class Phone(val db: WorkLogDatabase, val repo: TeamRepository, val store: EmulatorSessionStore) {
+        val dao get() = db.workLogDao()
+    }
+
+    private class EmulatorSessionStore : TeamSessionStore {
+        private val state = MutableStateFlow<TeamSession?>(null)
+        override val session: Flow<TeamSession?> = state
+        override suspend fun load(): TeamSession? = state.value
+        override suspend fun save(session: TeamSession) { state.value = session }
+        override suspend fun updateLastSeq(teamId: String, seq: Long) {
+            val current = state.value ?: return
+            if (current.teamId == teamId && seq > current.lastSeq) state.value = current.copy(lastSeq = seq)
+        }
+        override suspend fun clear() { state.value = null }
+    }
+
+    private val phones = mutableListOf<Phone>()
+    private val day = LocalDate.of(2026, 12, 24).toEpochDay()
+    private lateinit var endpoints: FirebaseEndpoints
+
+    @Before
+    fun setUp() {
+        val firestore = System.getenv("FIRESTORE_EMULATOR_HOST")
+        val auth = System.getenv("FIREBASE_AUTH_EMULATOR_HOST")
+        assumeTrue("Start the Firebase emulators to run this test", !firestore.isNullOrBlank() && !auth.isNullOrBlank())
+        endpoints = FirebaseEndpoints(
+            firestore = "http://$firestore",
+            identity = "http://$auth/identitytoolkit.googleapis.com",
+            token = "http://$auth/securetoken.googleapis.com",
+        )
+        TeamBackends.override = { session -> FirebaseTeamApi(PROJECT, "fake-key", session, endpoints) }
+    }
+
+    @After
+    fun tearDown() {
+        TeamBackends.override = null
+        phones.forEach { it.db.close() }
+    }
+
+    private suspend fun phone(): Phone {
+        val context: Context = ApplicationProvider.getApplicationContext()
+        val db = Room.inMemoryDatabaseBuilder(context, WorkLogDatabase::class.java).allowMainThreadQueries().build()
+        WorkLogRepository(db).initialize()
+        val store = EmulatorSessionStore()
+        return Phone(db, TeamRepository(db, store, PROJECT, "fake-key"), store).also { phones += it }
+    }
+
+    private suspend fun expect(error: TeamError, block: suspend () -> Unit) {
+        try {
+            block()
+        } catch (thrown: TeamException) {
+            assertEquals(error, thrown.error)
+            return
+        }
+        fail("Expected $error")
+    }
+
+    private suspend fun TeamRepository.job(vararg workers: String, title: String = "Job", amount: Long = 10_000): String =
+        saveJob(null, title, "", "", day, "GBP", assignedUids = workers.toList(), amountToCollectMinor = amount)
+
+    @Test
+    fun teamLifecycle() = runBlocking<Unit> {
+        val anna = phone()
+        val ben = phone()
+        val owner = anna.repo.createTeam("Team", "Anna")
+        val worker = ben.repo.joinTeam(owner.inviteCode, "Ben")
+        assertEquals(owner.teamId, worker.teamId)
+
+        // Several jobs for one worker in the same sync.
+        val first = anna.repo.job(worker.memberId, title = "First")
+        anna.repo.job(worker.memberId, title = "Second")
+        anna.repo.job(title = "Not for Ben")
+        anna.repo.sync()
+        ben.repo.sync()
+        assertEquals(setOf("First", "Second"), ben.repo.observeJobs(owner.teamId).first().map { it.title }.toSet())
+
+        ben.repo.startJob(first)
+        ben.repo.finishJob(first)
+        ben.repo.saveEntry(null, first, day, 90, 500, "Kitchen")
+        ben.repo.sync()
+        anna.repo.sync()
+        assertEquals(TeamJobStatus.DONE, anna.dao.getTeamJob(first, owner.teamId)!!.status)
+        assertEquals(90, anna.dao.getAllTeamEntries(owner.teamId).single().minutes)
+
+        val newCode = anna.repo.rotateInvite()
+        val late = phone()
+        expect(TeamError.INVITE_INVALID) { late.repo.joinTeam(owner.inviteCode, "Late") }
+        late.repo.joinTeam(newCode, "Late")
+        late.repo.leaveTeam()
+
+        anna.repo.removeMember(worker.memberId)
+        expect(TeamError.UNAUTHORIZED) { ben.repo.sync() }
+        assertNull(ben.store.load())
+        assertEquals(listOf("Anna"), anna.repo.refreshOverview().map { it.name })
+    }
+
+    @Test
+    fun paymentOnlySyncAndOfflineCorrectionReachTheOwner() = runBlocking<Unit> {
+        val anna = phone()
+        val ben = phone()
+        val owner = anna.repo.createTeam("Cash", "Anna")
+        val worker = ben.repo.joinTeam(owner.inviteCode, "Ben")
+        val job = anna.repo.job(worker.memberId)
+        anna.repo.sync()
+        ben.repo.sync()
+
+        // Only a payment is waiting: no job or entry changes the team sequence.
+        val single = ben.repo.recordPayment(job, 3_000)
+        ben.repo.sync()
+        assertFalse(ben.dao.getTeamPayment(single, owner.teamId)!!.dirty)
+
+        // A payment and its correction, both made without a connection.
+        val payment = ben.repo.recordPayment(job, 10_000)
+        ben.repo.correctPayment(payment, -2_000, "Counted again")
+        ben.repo.sync()
+        assertEquals(0, ben.repo.unsyncedCount())
+        anna.repo.sync()
+        assertEquals(11_000L, netPaidForJob(anna.dao.getAllTeamPayments(owner.teamId), job))
+
+        anna.repo.markPaymentHandedOver(payment)
+        ben.repo.sync()
+        assertTrue(ben.dao.getTeamPayment(payment, owner.teamId)!!.cashHandedOverAt > 0)
+    }
+
+    @Test
+    fun manyOfflineRecordsSyncAtOnce() = runBlocking<Unit> {
+        val anna = phone()
+        val ben = phone()
+        val owner = anna.repo.createTeam("Many", "Anna")
+        val worker = ben.repo.joinTeam(owner.inviteCode, "Ben")
+        val jobs = (1..25).map { anna.repo.job(worker.memberId, title = "Job $it") }
+        anna.repo.sync()
+        ben.repo.sync()
+        for (job in jobs) {
+            ben.repo.startJob(job)
+            ben.repo.saveEntry(null, job, day, 60, 0, "")
+            ben.repo.correctPayment(ben.repo.recordPayment(job, 1_000), -100)
+        }
+        ben.repo.sync()
+        assertEquals(0, ben.repo.unsyncedCount())
+        anna.repo.sync()
+        assertEquals(50, anna.dao.getAllTeamPayments(owner.teamId).size)
+        assertEquals(25, anna.dao.getAllTeamEntries(owner.teamId).size)
+    }
+
+    @Test
+    fun aJobTakenAwayWhileOfflineDoesNotBlockSyncOrLoseWorkAndMoney() = runBlocking<Unit> {
+        val anna = phone()
+        val ben = phone()
+        val owner = anna.repo.createTeam("Unassign", "Anna")
+        val worker = ben.repo.joinTeam(owner.inviteCode, "Ben")
+        val taken = anna.repo.job(worker.memberId, title = "Taken away")
+        val cancelled = anna.repo.job(worker.memberId, title = "Cancelled")
+        anna.repo.sync()
+        ben.repo.sync()
+
+        // Ben works offline while Anna changes both jobs.
+        ben.repo.startJob(taken)
+        ben.repo.startJob(cancelled)
+        val entry = ben.repo.saveEntry(null, taken, day, 60, 0, "Done before the change")
+        val payment = ben.repo.recordPayment(taken, 5_000)
+        anna.repo.saveJob(taken, "Taken away", "", "", day, "GBP", assignedUids = emptyList())
+        anna.repo.saveJob(
+            cancelled, "Cancelled", "", "", day, "GBP",
+            assignedUids = listOf(worker.memberId), status = TeamJobStatus.CANCELLED,
+        )
+        anna.repo.sync()
+        // Ben's clock is ahead, so his change is newer than the owner's.
+        val late = ben.dao.getTeamJob(cancelled, owner.teamId)!!
+        ben.dao.upsertTeamJobs(listOf(late.copy(updatedAt = late.updatedAt + 600_000)))
+
+        ben.repo.sync()
+        assertEquals(0, ben.repo.unsyncedCount())
+        val left = ben.repo.observeJobs(owner.teamId).first()
+        assertEquals(listOf("Cancelled"), left.map { it.title })
+        assertEquals(TeamJobStatus.CANCELLED, left.single().status)
+
+        anna.repo.sync()
+        val savedEntry = anna.dao.getTeamEntry(entry, owner.teamId)!!
+        assertFalse(savedEntry.deleted)
+        assertEquals(60, savedEntry.minutes)
+        assertEquals(5_000L, anna.dao.getTeamPayment(payment, owner.teamId)!!.amountMinor)
+        ben.repo.sync()
+    }
+
+    @Test
+    fun emailSignInOnANewPhoneAndANewTeamAfterLeaving() = runBlocking<Unit> {
+        val mail = "ben-${UUID.randomUUID()}@example.test"
+        val anna = phone()
+        val ben = phone()
+        val owner = anna.repo.createTeam("Mail", "Anna")
+        val worker = ben.repo.joinTeam(owner.inviteCode, "Ben")
+        assertEquals(mail, ben.repo.linkEmail(mail, "secret-1"))
+        assertEquals(worker.memberId, ben.store.load()!!.memberId)
+        ben.repo.sync()
+        expect(TeamError.EMAIL_IN_USE) { anna.repo.linkEmail(mail, "secret-2") }
+        anna.repo.sync()
+
+        val newPhone = phone()
+        expect(TeamError.BAD_CREDENTIALS) { newPhone.repo.signInWithEmail(mail, "wrong-password") }
+        val restored = newPhone.repo.signInWithEmail(mail, "secret-1")
+        assertEquals(worker.memberId, restored.memberId)
+        assertEquals("Ben", restored.memberName)
+        newPhone.repo.sync()
+
+        // Ben leaves, then signs in again: there is no team, but the same account joins a new one.
+        newPhone.repo.leaveTeam()
+        val other = phone().repo.createTeam("Other", "Olga")
+        expect(TeamError.NO_TEAM) { newPhone.repo.signInWithEmail(mail, "secret-1") }
+        val joined = newPhone.repo.joinTeam(other.inviteCode, "Ben")
+        assertEquals(other.teamId, joined.teamId)
+        assertEquals(worker.memberId, joined.memberId)
+        assertEquals(mail, joined.email)
+        assertEquals(other.teamId, phone().repo.signInWithEmail(mail, "secret-1").teamId)
+    }
+
+    @Test
+    fun aRejectedKeyOrClosedRulesNeverDeleteTeamDataOnThePhone() = runBlocking<Unit> {
+        val anna = phone()
+        val owner = anna.repo.createTeam("Safe", "Anna")
+        val job = anna.repo.job(title = "Not synced yet")
+
+        // Google rejects the API key (wrong, deleted or restricted key).
+        var status = 400
+        var body = """{"error":{"code":400,"message":"API key not valid. Please pass a valid API key.","status":"INVALID_ARGUMENT"}}"""
+        val server = ServerSocket(0, 50, InetAddress.getByName("127.0.0.1"))
+        thread(isDaemon = true) {
+            while (!server.isClosed) {
+                runCatching {
+                    server.accept().use { socket ->
+                        val input = socket.getInputStream().bufferedReader()
+                        var length = 0
+                        while (true) {
+                            val line = input.readLine() ?: break
+                            if (line.isEmpty()) break
+                            if (line.startsWith("Content-Length:", true)) length = line.substringAfter(':').trim().toInt()
+                        }
+                        repeat(length) { input.read() }
+                        val head = "HTTP/1.1 $status Error\r\nContent-Length: ${body.length}\r\nConnection: close\r\n\r\n"
+                        socket.getOutputStream().apply { write((head + body).toByteArray()); flush() }
+                    }
+                }
+            }
+        }
+        try {
+            val broken = "http://127.0.0.1:${server.localPort}"
+            TeamBackends.override = { FirebaseTeamApi(PROJECT, "bad", it, endpoints.copy(token = broken)) }
+            expect(TeamError.SERVER) { anna.repo.sync() }
+            assertNotNull(anna.store.load())
+
+            status = 403
+            body = """{"error":{"code":403,"message":"Requests from this Android client application are blocked.","status":"PERMISSION_DENIED"}}"""
+            expect(TeamError.SERVER) { anna.repo.sync() }
+            assertNotNull(anna.store.load())
+
+            // Rules that are missing or closed answer 403 to every request, also to the own member document.
+            body = """{"error":{"code":403,"message":"Missing or insufficient permissions.","status":"PERMISSION_DENIED"}}"""
+            TeamBackends.override = { FirebaseTeamApi(PROJECT, "fake-key", it, endpoints.copy(firestore = broken)) }
+            expect(TeamError.FORBIDDEN) { anna.repo.sync() }
+            assertNotNull(anna.store.load())
+            assertTrue(anna.dao.getTeamJob(job, owner.teamId)!!.dirty)
+        } finally {
+            server.close()
+        }
+    }
+
+    private companion object {
+        const val PROJECT = "demo-worklog"
+    }
+}

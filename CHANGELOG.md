@@ -2,7 +2,53 @@
 
 All notable changes to Work Log are recorded here. Versions follow semantic versioning and GitHub release tags use the `vX.Y.Z` format.
 
-## Unreleased — staff app, Phase 2: assigned jobs and worker mode
+## v1.4.0 - 2026-12-26 (pre-release)
+
+The staff app: roles, assigned jobs, worker mode, email sign-in and collected payments (Phases 1 to 3 below), plus the fixes in this section. versionCode 13, Room schema v6. Publish `firebase/firestore.rules` from this version before you use teams.
+
+### Fixed
+
+These faults were found with a new end-to-end test that runs the real Firebase code against the Firebase emulators. The earlier tests used an in-memory backend and did not show them.
+
+- Collected payments never reached the owner: the rules refused the check before the first write, and a sync with only payments was refused.
+- The owner's sync stopped when one worker got two or more new jobs at once.
+- A worker's sync stopped forever when the owner took away, cancelled or finished a job that the worker had changed offline. Now the server copy of the job wins, and the hours and the collected money still reach the owner.
+- A payment and its correction, both recorded offline, blocked the sync.
+- A rejected or replaced API key, closed rules or a Firebase fault could remove the team and unsynced changes from the phone. Now this happens only when the server confirms that the member was removed or the account is gone.
+- Linking an email failed in Firebase projects with email enumeration protection (the default). The team pointer is now written at the same time, so older accounts can also sign in on a new phone.
+- An email could not be used again after its owner left a team. The same account now joins or creates the next team.
+- Several corrections together could take off more than the payment. After cash was handed over, a correction still showed as open cash.
+- Payments of a deleted job were hidden from the owner. The payment date could be one day wrong near midnight.
+- The password was readable while typing. Errors on the Cash to collect screen were not shown. The Back button closed the Team tab instead of the open screen.
+- Worker screens: "Today" and "My payments" were under the status bar, "Record payment" was under the navigation bar, and the calendar showed "…" instead of the day. The calendar now shows the weekday, the day and a dot on days with jobs.
+- Removing a member, leaving and changing the invite code are repeated when another phone syncs at the same moment.
+
+### Added
+
+- Forgot password: the app asks Firebase to send a reset email.
+- The app sends its package name and signing certificate to the Firebase sign-in service, so the API key can be restricted to this Android app.
+
+### Security
+
+- Rules: a member can no longer move the sync counter to the end of the number range and block the whole team. A correction cannot be larger than its payment. Expenses have an upper limit.
+
+## Staff app, Phase 3: email sign-in and collected payments
+
+Room schema v6 (new `team_payments` table; migration 5→6). Backup format v2 is unchanged; team data is not in backups. No release yet.
+
+### Added
+
+- Email sign-in: link an email and password to the existing account in Team (same user id, so teams and memberships stay). A worker on a new phone signs in with email and password and gets the same team and assigned jobs. The sign-in pointer is `users/{uid}` (self only). Firebase Console must have Email/Password sign-in enabled.
+- Worker payment records: amount (integer minor units + currency), method (cash, card or transfer), time, note and job. Records are write-once on the server and retry-safe (document id = local UUID). A correction is a negative record linked to the original payment (`correctsId`); the original is never edited or deleted.
+- Owner screen "Cash to collect": totals per worker and per job, flags for a recorded amount that differs from the amount to collect, a finished job with no payment, and corrections. The owner marks cash handed over and confirms the payment (owner only, once), and can link a payment to a private payment record. The link stays on the owner's phone and is not synced.
+- Leave warning: before a worker leaves (and before the owner removes a member), the app warns about unsynced changes and cash not yet handed over.
+- Firestore rules: `teams/{teamId}/payments` holds write-once payment and correction records; an assigned worker creates own records, a worker reads only own payments, only the owner marks cash handed over. `users/{uid}` is a self-only pointer to the team.
+- Firestore emulator rules tests: 17 tests (account pointer and collected payments added).
+- Team tests: email sign-in and restore on a new phone, write-once payments, corrections, owner hand-over, private link, leave warnings and the finished-job flag.
+- Room 5→6 migration adds `team_payments`; the migration test now goes v1→v6 and writes a team payment after the upgrade.
+- New text in English, Lithuanian and Russian.
+
+## Staff app, Phase 2: assigned jobs and worker mode
 
 Room schema v5 (new columns on `team_jobs`). Backup format v2 is unchanged; old backups still restore. No release yet.
 
@@ -23,9 +69,9 @@ Room schema v5 (new columns on `team_jobs`). Backup format v2 is unchanged; old 
 
 - Firestore rules: a worker reads a job only when it is assigned to them, and may change only `status`, `updatedAt` and `serverSeq`, with status moving forward only (planned → started → done). The owner edits all fields, including `cancelled`. Owner job writes bump `jobsRev` of newly assigned workers.
 - Firestore emulator rules tests: 14 tests, including assigned-job read/list, worker status transitions, worker field limits and owner-only job edits.
-- **Rules and app must be published together:** the Phase 2 rules require the new job fields, so an old app build (1.4.0 or older) cannot write team jobs after the new rules are published. The live Firebase project still has the older rules; they were not published.
+- **Rules and app must be published together:** the Phase 2 rules require the new job fields, so an old app build (1.3.0 or older) cannot write team jobs after the new rules are published. The live Firebase project still has the older rules; they were not published.
 
-## Unreleased — staff app, Phase 1: team roles and security
+## Staff app, Phase 1: team roles and security
 
 No database schema change (Room schema v4). No release yet.
 

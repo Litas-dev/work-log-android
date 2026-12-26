@@ -94,7 +94,10 @@ jobs:
   rules:
     name: Firestore rules tests (emulator)
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 30
+    env:
+      ANDROID_HOME: /usr/local/lib/android/sdk
+      ANDROID_SDK_ROOT: /usr/local/lib/android/sdk
 
     steps:
       - name: Check out source
@@ -111,6 +114,35 @@ jobs:
           distribution: temurin
           java-version: "17"
 
+      - name: Install Android platform and build tools
+        run: |
+          SDKMANAGER="$(command -v sdkmanager || true)"
+          if [ -z "$SDKMANAGER" ]; then
+            SDKMANAGER="$(find "$ANDROID_HOME/cmdline-tools" -name sdkmanager -type f | head -n 1)"
+          fi
+          echo "Using sdkmanager: $SDKMANAGER"
+          yes | "$SDKMANAGER" "platforms;android-36" "build-tools;36.0.0" > /dev/null
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+
+      - name: Make Gradle wrapper executable
+        run: chmod +x ./gradlew
+
+      - name: Prefetch Robolectric runtime jars
+        run: |
+          for artifact in 14-robolectric-10818077-i7; do
+            dir="$HOME/.m2/repository/org/robolectric/android-all-instrumented/$artifact"
+            mkdir -p "$dir"
+            for ext in jar jar.sha512 pom pom.sha512; do
+              file="$dir/android-all-instrumented-$artifact.$ext"
+              if [ ! -s "$file" ]; then
+                curl --retry 8 --retry-all-errors --retry-delay 5 -fsSL "https://maven-central.storage-download.googleapis.com/maven2/org/robolectric/android-all-instrumented/$artifact/android-all-instrumented-$artifact.$ext" -o "$file.part"
+                mv "$file.part" "$file"
+              fi
+            done
+          done
+
       - name: Install rules test dependencies
         run: npm --prefix firebase/rules-test ci --no-audit --no-fund
 
@@ -118,6 +150,13 @@ jobs:
         run: |
           cd firebase
           npx --yes firebase-tools@14 emulators:exec --only firestore --project demo-worklog "node --test rules-test/rules.test.mjs"
+
+      - name: Run the Firebase code of the app against the emulators
+        run: |
+          chmod +x ./gradlew
+          cd firebase
+          npx --yes firebase-tools@14 emulators:exec --only auth,firestore --project demo-worklog "cd .. && ./gradlew --no-daemon --console=plain :app:testDebugUnitTest --tests '*FirebaseEmulatorTest*'"
+          grep -q 'tests="6" skipped="0" failures="0" errors="0"' ../app/build/test-results/testDebugUnitTest/TEST-com.worklog.app.team.FirebaseEmulatorTest.xml
 
   instrumented:
     name: Instrumented tests on Android 14 emulator

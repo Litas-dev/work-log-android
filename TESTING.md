@@ -1,6 +1,33 @@
 # Testing and release status
 
-## Unreleased: staff app, Phase 2 (assigned jobs and worker mode)
+## v1.4.0: staff app
+
+versionCode 13, Room schema v6.
+
+- **End-to-end Firebase test: 6 pass** (`FirebaseEmulatorTest`). It runs the real `FirebaseTeamApi` and `TeamRepository` against the Firebase Auth and Firestore emulators with the real `firestore.rules`: team lifecycle, payment-only sync, offline payment with correction, 25 jobs with entries, payments and corrections in one sync, a job taken away while the worker is offline, email sign-in on a new phone and a new team with the same account, and a rejected API key or closed rules that must not delete data. All 6 failed on the code before v1.4.0. It runs in CI. Run it locally:
+
+  ```
+  cd firebase
+  npx firebase-tools@14 emulators:exec --only auth,firestore --project demo-worklog \
+    "cd .. && ./gradlew :app:testDebugUnitTest --tests '*FirebaseEmulatorTest*'"
+  ```
+
+- **Instrumented tests: 11 pass** on a local Android 14 emulator. The owner and worker screens of the staff app (Cash to collect, sign-in, job, payment, calendar, settings) were viewed on the emulator in English, light theme.
+- **Firestore rules tests: 17 pass.** Added: limits for the sync counter and corrections, and payments after a changed assignment.
+- **Not verified:** the live Firebase project (published rules, Email/Password sign-in, restricted key, reset email) and a physical phone.
+
+## Staff app, Phase 3 (email sign-in and collected payments)
+
+Database schema v6 (Room migration 5→6 adds `team_payments`). No release. Rules are **not** published to the production project.
+
+### Phase 3 checks
+
+- **Firestore rules tests: 17 pass** on the local Firestore emulator (`firebase/rules-test/rules.test.mjs`). New in Phase 3: account pointer `users/{uid}` (self read/write only, needs membership, no list); collected payments (assigned worker creates own payment or linked negative correction, same job and currency, one-time write, no edits or deletes, workers read and list only own payments, owner reads all, owner marks cash handed over once and cannot change other fields, outsiders refused).
+- **JVM/Robolectric unit tests: pass** (`:app:testDebugUnitTest`, 111 tests, 1 skipped live test). New in Phase 3 (`TeamRepositoryIntegrationTest`): email link and sign-in on a new phone restores the same team, member id and assigned jobs; wrong password, session conflict and email already in use are refused; worker records a payment offline, synced payment is not duplicated on retry, a negative correction links to the original, the owner marks cash handed over, the private link stays local, a correction larger than the original is refused, owner cannot record and worker cannot mark handed over; leave warnings count unsynced changes and cash not handed over; a finished job without a payment is flagged. Backup test updated for schema version 6.
+- **AndroidTest compile clean** (`:app:compileDebugAndroidTestKotlin`). The migration test now goes v1→v6 and inserts a `team_payments` row after the upgrade.
+- **Not verified for Phase 3 (not run):** the instrumented emulator tests were not run locally (CI runs them on the pull request), so the Phase 3 screens (sign-in card, payment and correction dialogs, Cash to collect, leave warnings) were not viewed or run on a device or emulator. Email sign-in against real Firebase Auth was not run (needs Email/Password enabled in Firebase Console and the live rules); the live Firestore test (`FIREBASE_LIVE_TEST=1`) was not run. No physical phone. `firebase/firestore.rules` is not published.
+
+## Staff app, Phase 2 (assigned jobs and worker mode)
 
 Database schema v5 (Room migration 4→5 adds the new `team_jobs` columns). No release. Rules are **not** published to the production project; the live Firebase project still has the older rules.
 
@@ -12,7 +39,7 @@ Database schema v5 (Room migration 4→5 adds the new `team_jobs` columns). No r
 - **Not verified for Phase 2 (not run):** the instrumented emulator tests were not run locally (CI runs them on the pull request), so the v1→v5 migration, the worker UI, the owner job editor, the team calendar, reminders and notifications were not viewed or run on a device or emulator. Notifications and reminders were not tested on a real phone. No physical phone. No two real devices against real Firestore. `firebase/firestore.rules` is not published and was tested only in the emulator. Release build not tested.
 - **Not covered by tests:** the overlap warning helper (`overlappingWorkerNames`) and the time parsing helper are UI code with no unit test; the real notification channel and POST_NOTIFICATIONS request were not run; the live Firestore test (`FIREBASE_LIVE_TEST=1`) was not run for Phase 2 (live project rules are older).
 
-## Unreleased: staff app, Phase 1 (team roles and security)
+## Staff app, Phase 1 (team roles and security)
 
 No database schema change (Room schema v4). No release. Rules are **not** published to the production project.
 

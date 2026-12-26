@@ -9,14 +9,17 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
@@ -61,6 +64,7 @@ import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import com.worklog.app.R
 import com.worklog.app.data.database.TeamJobEntity
+import com.worklog.app.data.database.TeamPaymentEntity
 import com.worklog.app.data.database.TeamWorkEntryEntity
 import com.worklog.app.domain.model.AppLanguage
 import com.worklog.app.domain.model.AppTheme
@@ -70,12 +74,16 @@ import com.worklog.app.localisation.formatDate
 import com.worklog.app.localisation.formatMoney
 import com.worklog.app.localisation.formatNumber
 import com.worklog.app.localisation.moneyToInput
+import com.worklog.app.localisation.parseMoneyToMinor
 import com.worklog.app.localisation.todayEpochDay
 import com.worklog.app.team.TeamJobItem
 import com.worklog.app.team.TeamJobStatus
 import com.worklog.app.team.TeamMemberDto
+import com.worklog.app.team.TeamPaymentKind
 import com.worklog.app.team.TeamSession
 import com.worklog.app.team.assignedList
+import com.worklog.app.team.correctablePart
+import com.worklog.app.team.outstandingCashByCurrency
 import com.worklog.app.ui.components.AppDropdown
 import com.worklog.app.ui.components.AppTopBar
 import com.worklog.app.ui.components.ChoiceChip
@@ -301,15 +309,13 @@ fun TeamCalendarScreen(
                             val day = weekStart + offset
                             val count = jobs.count { !it.deleted && it.workDate == day }
                             val date = LocalDate.ofEpochDay(day)
-                            ChoiceChip(
-                                label = date.dayOfMonth.toString(),
+                            CalendarDayCell(
+                                date = date,
+                                hasJobs = count > 0,
                                 selected = selectedDay == day,
                                 onClick = { selectedDay = day },
                                 modifier = Modifier.weight(1f),
                             )
-                            if (count > 0) {
-                                // The chip itself is the day; the job count is shown for the selected day.
-                            }
                         }
                     }
                     Spacer(Modifier.height(4.dp))
@@ -351,6 +357,7 @@ fun TeamCalendarScreen(
 fun WorkerTeamApp(vm: WorkLogViewModel) {
     val session by vm.teamSession.collectAsStateWithLifecycle()
     val jobs by vm.teamJobs.collectAsStateWithLifecycle()
+    val teamPayments by vm.teamPayments.collectAsStateWithLifecycle()
     val members by vm.teamMembers.collectAsStateWithLifecycle()
     val syncing by vm.teamSyncing.collectAsStateWithLifecycle()
     val syncError by vm.teamSyncError.collectAsStateWithLifecycle()
@@ -452,11 +459,12 @@ fun WorkerTeamApp(vm: WorkLogViewModel) {
                     vm = vm,
                     session = current,
                     item = jobs.firstOrNull { it.job.id == jobId },
+                    payments = teamPayments,
                     onBack = { navController.popBackStack() },
                 )
             }
             composable(WPAYMENTS) {
-                WorkerPaymentsScreen(session = current, jobs = jobs)
+                WorkerPaymentsScreen(session = current, jobs = jobs, payments = teamPayments)
             }
             composable(WSETTINGS) {
                 WorkerTeamSettingsScreen(vm = vm, session = current)
@@ -492,7 +500,7 @@ private fun WorkerTodayScreen(
     val next = todayJobs.firstOrNull()
 
     LazyColumn(
-        modifier = Modifier.fillMaxSize(),
+        modifier = Modifier.fillMaxSize().statusBarsPadding(),
         contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 28.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
@@ -609,6 +617,7 @@ private fun WorkerJobScreen(
     vm: WorkLogViewModel,
     session: TeamSession,
     item: TeamJobItem?,
+    payments: List<TeamPaymentEntity>,
     onBack: () -> Unit,
 ) {
     val extra = LocalWorkLogColors.current
@@ -618,11 +627,14 @@ private fun WorkerJobScreen(
     val snackbar = remember { SnackbarHostState() }
     var entryForm by remember { mutableStateOf<TeamEntryFormState?>(null) }
     var entryToDelete by remember { mutableStateOf<TeamWorkEntryEntity?>(null) }
+    var paymentForm by remember { mutableStateOf(false) }
+    var correctionTarget by remember { mutableStateOf<TeamPaymentEntity?>(null) }
 
     Scaffold(
         modifier = Modifier.fillMaxSize(),
         containerColor = extra.background,
-        contentWindowInsets = WindowInsets(0, 0, 0, 0),
+        // No bottom bar on this screen, so keep the last button above the system navigation bar.
+        contentWindowInsets = WindowInsets.navigationBars,
         topBar = { AppTopBar(title = stringResource(R.string.team_title), onBack = onBack) },
         snackbarHost = { SnackbarHost(snackbar) },
     ) { padding ->
@@ -693,6 +705,72 @@ private fun WorkerJobScreen(
                         )
                     }
                 }
+                item { SectionHeading(text = stringResource(R.string.team_payment_for_job)) }
+                item {
+                    val myPayments = payments.filter { it.jobId == job.id && it.workerUid == session.memberId }
+                    SectionCard {
+                        if (myPayments.isEmpty()) {
+                            Text(stringResource(R.string.team_payment_empty), style = MaterialTheme.typography.bodySmall, color = extra.secondaryText)
+                        } else {
+                            myPayments.sortedByDescending { it.paidAt }.forEach { payment ->
+                                Column(Modifier.fillMaxWidth().padding(vertical = 3.dp)) {
+                                    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
+                                        Column(Modifier.weight(1f)) {
+                                            Text(teamPaymentLine(payment), style = MaterialTheme.typography.bodyMedium)
+                                            Text(teamPaymentStatusLine(payment, payments), style = MaterialTheme.typography.bodySmall, color = extra.secondaryText)
+                                        }
+                                        if (payment.kind == TeamPaymentKind.PAYMENT && correctablePart(payment, payments) > 0) {
+                                            TextButton(onClick = { correctionTarget = payment }) {
+                                                Text(stringResource(R.string.team_payment_correct))
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                        Spacer(Modifier.height(8.dp))
+                        PrimaryButton(
+                            text = stringResource(R.string.team_payment_record),
+                            onClick = { paymentForm = true },
+                            enabled = job.status != TeamJobStatus.CANCELLED && !job.deleted,
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                    }
+                }
+            }
+
+            if (paymentForm) {
+                TeamPaymentDialog(
+                    job = job,
+                    onDismiss = { paymentForm = false },
+                    onSave = { amountMinor, method, note ->
+                        scope.launch {
+                            val result = vm.recordTeamPayment(job.id, amountMinor, method, note)
+                            if (result.isSuccess) paymentForm = false else launch {
+                                snackbar.showSnackbar(
+                                    context.getString(teamErrorRes((result.exceptionOrNull() as? com.worklog.app.team.TeamException)?.error ?: com.worklog.app.team.TeamError.NETWORK)),
+                                )
+                            }
+                        }
+                    },
+                )
+            }
+            correctionTarget?.let { original ->
+                TeamCorrectionDialog(
+                    original = original,
+                    remainingMinor = correctablePart(original, payments),
+                    onDismiss = { correctionTarget = null },
+                    onSave = { amountMinor, note ->
+                        scope.launch {
+                            val result = vm.correctTeamPayment(original.id, amountMinor, note)
+                            if (result.isSuccess) correctionTarget = null else launch {
+                                snackbar.showSnackbar(
+                                    context.getString(teamErrorRes((result.exceptionOrNull() as? com.worklog.app.team.TeamException)?.error ?: com.worklog.app.team.TeamError.NETWORK)),
+                                )
+                            }
+                        }
+                    },
+                )
             }
 
             entryForm?.let { form ->
@@ -740,20 +818,46 @@ private fun WorkerJobScreen(
 }
 
 @Composable
-private fun WorkerPaymentsScreen(session: TeamSession, jobs: List<TeamJobItem>) {
+private fun WorkerPaymentsScreen(session: TeamSession, jobs: List<TeamJobItem>, payments: List<TeamPaymentEntity>) {
     val extra = LocalWorkLogColors.current
     val locale = LocalConfiguration.current.locales[0]
+    val myPayments = payments.filter { it.workerUid == session.memberId }.sortedByDescending { it.paidAt }
+    val jobsById = jobs.associate { it.job.id to it.job }
     val mine = jobs.filter { item ->
         !item.job.deleted && item.entries.any { it.memberId == session.memberId && !it.deleted && (it.minutes > 0 || it.expenseMinor > 0) }
     }.sortedByDescending { it.job.workDate }
     LazyColumn(
-        modifier = Modifier.fillMaxSize(),
+        modifier = Modifier.fillMaxSize().statusBarsPadding(),
         contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 28.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         item { SectionHeading(text = stringResource(R.string.team_my_payments_title)) }
         item {
             InfoBanner(text = stringResource(R.string.team_notifications_hint), tone = com.worklog.app.ui.components.BannerTone.INFO)
+        }
+        item { SectionHeading(text = stringResource(R.string.team_payment_recorded)) }
+        if (myPayments.isEmpty()) {
+            item {
+                SectionCard {
+                    Text(stringResource(R.string.team_payment_empty), style = MaterialTheme.typography.bodyMedium, color = extra.secondaryText)
+                }
+            }
+        } else {
+            items(myPayments, key = { "pay-${it.id}" }) { payment ->
+                SectionCard {
+                    Text(
+                        text = jobsById[payment.jobId]?.title ?: stringResource(R.string.team_payment_recorded),
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold,
+                    )
+                    Spacer(Modifier.height(2.dp))
+                    Text(teamPaymentLine(payment), style = MaterialTheme.typography.bodyMedium)
+                    Text(teamPaymentStatusLine(payment, payments), style = MaterialTheme.typography.bodySmall, color = extra.secondaryText)
+                }
+            }
+        }
+        if (mine.isNotEmpty()) {
+            item { SectionHeading(text = stringResource(R.string.team_my_work_title)) }
         }
         if (mine.isEmpty()) {
             item {
@@ -795,10 +899,13 @@ private fun WorkerTeamSettingsScreen(vm: WorkLogViewModel, session: TeamSession)
     val extra = LocalWorkLogColors.current
     val context = LocalContext.current
     val prefs by vm.preferences.collectAsStateWithLifecycle()
+    val teamPayments by vm.teamPayments.collectAsStateWithLifecycle()
     val scope = rememberCoroutineScope()
     val snackbar = remember { SnackbarHostState() }
+    val locale = LocalConfiguration.current.locales[0]
     var reminderMinutes by remember { mutableStateOf(vm.teamReminderMinutes()) }
     var confirmLeave by remember { mutableStateOf(false) }
+    var leaveWarnings by remember { mutableStateOf<List<String>>(emptyList()) }
     val languageTag = prefs?.languageTag ?: AppLanguage.ENGLISH.tag
     val themeKey = prefs?.themeKey ?: AppTheme.SYSTEM.key
 
@@ -825,11 +932,12 @@ private fun WorkerTeamSettingsScreen(vm: WorkLogViewModel, session: TeamSession)
                     )
                 }
             }
+            item { TeamSignInCard(vm = vm, session = session, snackbar = snackbar) }
             item {
                 SectionCard {
                     Text(stringResource(R.string.team_reminder_section), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
                     Spacer(Modifier.height(8.dp))
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
                         com.worklog.app.notifications.TeamAlertPrefs.LEAD_CHOICES.forEach { minutes ->
                             ChoiceChip(
                                 label = stringResource(R.string.team_reminder_option, minutes),
@@ -838,7 +946,6 @@ private fun WorkerTeamSettingsScreen(vm: WorkLogViewModel, session: TeamSession)
                                     reminderMinutes = minutes
                                     vm.setTeamReminderMinutes(minutes)
                                 },
-                                modifier = Modifier.weight(1f),
                             )
                         }
                     }
@@ -882,7 +989,21 @@ private fun WorkerTeamSettingsScreen(vm: WorkLogViewModel, session: TeamSession)
                 SectionCard {
                     DangerButton(
                         text = stringResource(R.string.team_leave),
-                        onClick = { confirmLeave = true },
+                        onClick = {
+                            scope.launch {
+                                val warnings = mutableListOf<String>()
+                                val unsynced = vm.teamUnsyncedCount()
+                                if (unsynced > 0) warnings += context.getString(R.string.team_leave_warning_unsynced, unsynced)
+                                outstandingCashByCurrency(teamPayments, session.memberId).forEach { (currency, amount) ->
+                                    warnings += context.getString(
+                                        R.string.team_leave_warning_cash,
+                                        formatMoney(amount, currency, locale),
+                                    )
+                                }
+                                leaveWarnings = warnings
+                                confirmLeave = true
+                            }
+                        },
                         modifier = Modifier.fillMaxWidth(),
                     )
                     Spacer(Modifier.height(6.dp))
@@ -895,8 +1016,19 @@ private fun WorkerTeamSettingsScreen(vm: WorkLogViewModel, session: TeamSession)
     if (confirmLeave) {
         AlertDialog(
             onDismissRequest = { confirmLeave = false },
-            title = { Text(stringResource(R.string.team_leave_confirm_title)) },
-            text = { Text(stringResource(R.string.team_leave_confirm_message)) },
+            title = { Text(stringResource(if (leaveWarnings.isEmpty()) R.string.team_leave_confirm_title else R.string.team_leave_warning_title)) },
+            text = {
+                Column {
+                    leaveWarnings.forEach { warning ->
+                        Text(warning, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.error)
+                        Spacer(Modifier.height(4.dp))
+                    }
+                    Text(
+                        stringResource(R.string.team_leave_confirm_message),
+                        style = MaterialTheme.typography.bodySmall,
+                    )
+                }
+            },
             confirmButton = {
                 TextButton(onClick = {
                     confirmLeave = false
@@ -910,11 +1042,54 @@ private fun WorkerTeamSettingsScreen(vm: WorkLogViewModel, session: TeamSession)
                             )
                         }
                     }
-                }) { Text(stringResource(R.string.team_leave), color = MaterialTheme.colorScheme.error) }
+                }) {
+                    Text(
+                        stringResource(if (leaveWarnings.isEmpty()) R.string.team_leave else R.string.team_leave_anyway),
+                        color = MaterialTheme.colorScheme.error,
+                    )
+                }
             },
             dismissButton = {
                 TextButton(onClick = { confirmLeave = false }) { Text(stringResource(R.string.team_cancel)) }
             },
         )
+    }
+}
+
+/** One day of the week row: weekday letter, day number and a dot when there are jobs. */
+@Composable
+private fun CalendarDayCell(
+    date: LocalDate,
+    hasJobs: Boolean,
+    selected: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val locale = LocalConfiguration.current.locales[0]
+    val scheme = MaterialTheme.colorScheme
+    val content = if (selected) scheme.onPrimary else scheme.onSurface
+    androidx.compose.material3.Surface(
+        selected = selected,
+        onClick = onClick,
+        modifier = modifier,
+        shape = androidx.compose.foundation.shape.RoundedCornerShape(12.dp),
+        color = if (selected) scheme.primary else LocalWorkLogColors.current.card,
+        contentColor = content,
+        border = androidx.compose.foundation.BorderStroke(1.dp, LocalWorkLogColors.current.cardBorder),
+    ) {
+        Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.padding(vertical = 8.dp)) {
+            Text(
+                date.dayOfWeek.getDisplayName(java.time.format.TextStyle.NARROW_STANDALONE, locale),
+                style = MaterialTheme.typography.labelSmall,
+                maxLines = 1,
+            )
+            Text(
+                date.dayOfMonth.toString(),
+                style = MaterialTheme.typography.titleSmall,
+                fontWeight = FontWeight.Bold,
+                maxLines = 1,
+            )
+            Text(if (hasJobs) "•" else " ", style = MaterialTheme.typography.labelSmall, maxLines = 1)
+        }
     }
 }

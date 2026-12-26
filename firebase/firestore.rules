@@ -8,6 +8,8 @@ rules_version = '2';
 //   teams/{teamId}/members/{uid}          name, role, joinedAt, uid, jobsRev (+ inviteCode for members)
 //   teams/{teamId}/jobs/{jobId}           shared job + serverSeq (written by the owner only)
 //   teams/{teamId}/entries/{entryId}      shared work entry + serverSeq
+//   teams/{teamId}/payments/{paymentId}   collected payment or correction (write-once)
+//   users/{uid}                           teamId pointer for email sign-in (self only)
 //   inviteCodes/{code}                    teamId, ownerUid
 //
 // Publish these rules in Firebase Console -> Firestore Database -> Rules
@@ -109,12 +111,51 @@ service cloud.firestore {
         && d.memberName is string && d.memberName.size() <= 80
         && d.workDate is int && d.workDate >= 0 && d.workDate <= 3000000
         && d.minutes is int && d.minutes >= 0 && d.minutes <= 1440
-        && d.expenseMinor is int && d.expenseMinor >= 0
+        && d.expenseMinor is int && d.expenseMinor >= 0 && d.expenseMinor <= 100000000000
         && d.note is string && d.note.size() <= 2000
         && d.updatedAt is int && d.updatedAt >= 0
         && d.deleted is bool
         && d.serverSeq is int && d.serverSeq > 0
         && (d.deleted == true || d.minutes > 0 || d.expenseMinor > 0);
+    }
+
+    function validPayment(d) {
+      return d.keys().hasAll(['id', 'jobId', 'workerUid', 'workerName', 'amountMinor', 'currency',
+            'method', 'paidAt', 'note', 'kind', 'correctsId', 'cashHandedOverAt', 'ownerConfirmed'])
+        && d.keys().hasOnly(['id', 'jobId', 'workerUid', 'workerName', 'amountMinor', 'currency',
+            'method', 'paidAt', 'note', 'kind', 'correctsId', 'cashHandedOverAt', 'ownerConfirmed'])
+        && d.id is string && d.id.size() > 0 && d.id.size() <= 100
+        && d.jobId is string && d.jobId.size() > 0 && d.jobId.size() <= 100
+        && d.workerUid is string && d.workerUid.size() > 0 && d.workerUid.size() <= 128
+        && d.workerName is string && d.workerName.size() <= 80
+        && d.amountMinor is int
+        && d.amountMinor != 0
+        && d.amountMinor >= -100000000000 && d.amountMinor <= 100000000000
+        && d.currency in ['GBP', 'EUR', 'NOK']
+        && d.method in ['cash', 'card', 'transfer']
+        && d.paidAt is int && d.paidAt > 0
+        && d.note is string && d.note.size() <= 500
+        && d.correctsId is string && d.correctsId.size() <= 100
+        && d.cashHandedOverAt is int && d.cashHandedOverAt == 0
+        && d.ownerConfirmed is bool && d.ownerConfirmed == false
+        && (
+          (d.kind == 'payment' && d.amountMinor > 0 && d.correctsId == '')
+          || d.kind == 'correction'
+        );
+    }
+
+    // Sequence numbers move in small steps, so a member cannot push the counter to the end of
+    // the number range and block the sync of the whole team.
+    function validSeqStep(teamId, serverSeq) {
+      return serverSeq <= teamData(teamId).seq + 1000;
+    }
+
+    function jobOf(teamId, jobId) {
+      return /databases/$(database)/documents/teams/$(teamId)/jobs/$(jobId);
+    }
+
+    function paymentOf(teamId, paymentId) {
+      return /databases/$(database)/documents/teams/$(teamId)/payments/$(paymentId);
     }
 
     // ------------------------------------------------------------------
@@ -141,7 +182,8 @@ service cloud.firestore {
           (isMember(teamId)
             && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['seq'])
             && request.resource.data.seq is int
-            && request.resource.data.seq > resource.data.seq)
+            && request.resource.data.seq > resource.data.seq
+            && request.resource.data.seq <= resource.data.seq + 1000)
           // 1b. Migration of a 1.3.0 team: the owner removes the legacy inviteCode field.
           || (isOwner(teamId)
             && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['inviteCode'])
@@ -269,9 +311,10 @@ service cloud.firestore {
       allow create: if isOwner(teamId)
         && request.resource.data.id == jobId
         && request.resource.data.createdBy == request.auth.uid
-        && validJob(request.resource.data);
+        && validJob(request.resource.data)
+        && validSeqStep(teamId, request.resource.data.serverSeq);
 
-      allow update: if
+      allow update: if validSeqStep(teamId, request.resource.data.serverSeq) && (
         // The owner edits every field of the job.
         (isOwner(teamId)
           && validJob(request.resource.data)
@@ -287,7 +330,7 @@ service cloud.firestore {
           && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'updatedAt', 'serverSeq'])
           && workerStatusChange(resource.data.status, request.resource.data.status)
           && request.resource.data.updatedAt > resource.data.updatedAt
-          && request.resource.data.serverSeq > resource.data.serverSeq);
+          && request.resource.data.serverSeq > resource.data.serverSeq));
 
       allow delete: if false;
     }
@@ -302,7 +345,8 @@ service cloud.firestore {
       allow create: if isMember(teamId)
         && request.resource.data.id == entryId
         && request.resource.data.memberId == request.auth.uid
-        && validEntry(request.resource.data);
+        && validEntry(request.resource.data)
+        && validSeqStep(teamId, request.resource.data.serverSeq);
 
       allow update: if isMember(teamId)
         && validEntry(request.resource.data)
@@ -312,8 +356,70 @@ service cloud.firestore {
         && request.resource.data.memberName == resource.data.memberName
         && (resource.data.memberId == request.auth.uid || isOwner(teamId))
         && request.resource.data.updatedAt > resource.data.updatedAt
-        && request.resource.data.serverSeq > resource.data.serverSeq;
+        && request.resource.data.serverSeq > resource.data.serverSeq
+        && validSeqStep(teamId, request.resource.data.serverSeq);
 
+      allow delete: if false;
+    }
+
+    // ------------------------------------------------------------------
+    // Collected payments (write-once; owner marks cash handed over)
+    // ------------------------------------------------------------------
+
+    match /teams/{teamId}/payments/{paymentId} {
+      // The owner reads every payment. A worker reads only their own records, also in lists.
+      // A missing document can be checked by a member (the app does this before the first write).
+      allow get: if isOwner(teamId)
+        || (isMember(teamId) && (resource == null || resource.data.workerUid == request.auth.uid));
+      allow list: if isOwner(teamId)
+        || (isMember(teamId) && resource.data.workerUid == request.auth.uid);
+
+      allow create: if isMember(teamId)
+        && request.resource.data.id == paymentId
+        && request.resource.data.workerUid == request.auth.uid
+        && validPayment(request.resource.data)
+        // The worker may send the record after the owner took the job away or changed it, so
+        // the job must exist but the current assignment is not checked: collected money must
+        // always reach the owner. The record always carries the id of its author.
+        && exists(jobOf(teamId, request.resource.data.jobId))
+        && (
+          request.resource.data.kind == 'payment'
+          || (
+            request.resource.data.amountMinor < 0
+            && exists(paymentOf(teamId, request.resource.data.correctsId))
+            && get(paymentOf(teamId, request.resource.data.correctsId)).data.workerUid == request.auth.uid
+            && get(paymentOf(teamId, request.resource.data.correctsId)).data.jobId == request.resource.data.jobId
+            && get(paymentOf(teamId, request.resource.data.correctsId)).data.kind == 'payment'
+            && get(paymentOf(teamId, request.resource.data.correctsId)).data.currency == request.resource.data.currency
+            && -request.resource.data.amountMinor <= get(paymentOf(teamId, request.resource.data.correctsId)).data.amountMinor
+          )
+        );
+
+      // Only the owner confirms and marks a payment handed over, once. Nothing else changes.
+      allow update: if isOwner(teamId)
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['cashHandedOverAt', 'ownerConfirmed'])
+        && resource.data.cashHandedOverAt == 0
+        && request.resource.data.cashHandedOverAt is int
+        && request.resource.data.cashHandedOverAt > 0
+        && request.resource.data.ownerConfirmed == true;
+
+      allow delete: if false;
+    }
+
+    // ------------------------------------------------------------------
+    // Account pointer for email sign-in (self only)
+    // ------------------------------------------------------------------
+
+    match /users/{uid} {
+      allow get: if signedIn() && request.auth.uid == uid;
+      allow list: if false;
+      allow create, update: if signedIn()
+        && request.auth.uid == uid
+        && request.resource.data.keys().hasOnly(['teamId'])
+        && request.resource.data.teamId is string
+        && request.resource.data.teamId.size() > 0 && request.resource.data.teamId.size() <= 128
+        && teamExists(request.resource.data.teamId)
+        && exists(memberDoc(request.resource.data.teamId, uid));
       allow delete: if false;
     }
 

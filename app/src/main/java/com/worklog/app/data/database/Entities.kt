@@ -335,6 +335,36 @@ data class TeamWorkEntryEntity(
     val dirty: Boolean = false,
 )
 
+@Entity(
+    tableName = "team_payments",
+    indices = [Index("teamId"), Index("jobId"), Index("workerUid"), Index("updatedAt")],
+)
+data class TeamPaymentEntity(
+    @PrimaryKey val id: String,
+    val teamId: String,
+    val jobId: String,
+    val workerUid: String,
+    val workerName: String = "",
+    /** Signed minor units: positive for a payment, negative for a correction. */
+    val amountMinor: Long,
+    val currency: String = "GBP",
+    /** cash, card or transfer. */
+    val method: String = "cash",
+    /** Time the worker got the money, in epoch milliseconds. */
+    val paidAt: Long,
+    val note: String = "",
+    /** payment or correction. */
+    val kind: String = "payment",
+    @ColumnInfo(defaultValue = "") val correctsId: String = "",
+    /** Set by the owner when the cash is handed over; 0 means not handed over yet. */
+    @ColumnInfo(defaultValue = "0") val cashHandedOverAt: Long = 0,
+    @ColumnInfo(defaultValue = "0") val ownerConfirmed: Boolean = false,
+    val updatedAt: Long,
+    val dirty: Boolean = false,
+    /** Owner-only private link to a payment in the local payments table (never synced). */
+    @ColumnInfo(defaultValue = "NULL") val linkedPaymentId: Long? = null,
+)
+
 data class JobWithWorkersAndPayments(
     @Embedded val job: JobEntity,
     @Relation(parentColumn = "id", entityColumn = "jobId") val workers: List<JobWorkerEntity>,
