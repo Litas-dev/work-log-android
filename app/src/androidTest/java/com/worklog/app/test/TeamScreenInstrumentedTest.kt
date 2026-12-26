@@ -242,6 +242,27 @@ class TeamScreenInstrumentedTest {
         val benApi = InMemoryTeamBackend(benSession)
         // Only the owner creates jobs; the owner phone's own backend is used for the background job.
         val ownerApi = InMemoryTeamBackend(owner)
+        // A worker sees only assigned jobs: the owner assigns the job to Ben.
+        val officeJob = runBlocking {
+            app.container.database.workLogDao().getAllTeamJobs(owner.teamId).first { it.title == "Office clean" }
+        }
+        ownerApi.sync(
+            since = 0,
+            jobs = listOf(
+                TeamJobDto(
+                    id = officeJob.id,
+                    title = "Office clean",
+                    description = "Kitchen and stairs",
+                    workDate = officeJob.workDate,
+                    currency = "GBP",
+                    createdBy = owner.memberId,
+                    createdByName = "Anna",
+                    updatedAt = officeJob.updatedAt + 5000,
+                    assignedUids = listOf(benSession.memberId),
+                ),
+            ),
+            entries = emptyList(),
+        )
         waitForServerState {
             val snapshot = benApi.sync(0, emptyList(), emptyList())
             snapshot.jobs.any { it.title == "Office clean" } &&
