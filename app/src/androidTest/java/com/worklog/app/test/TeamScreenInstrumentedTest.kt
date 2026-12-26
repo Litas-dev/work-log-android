@@ -207,8 +207,9 @@ class TeamScreenInstrumentedTest {
         fillField(text(R.string.team_your_name), "Anna")
         clickButton(text(R.string.team_create_button))
         waitForText("Emulator Team")
-        waitForText(text(R.string.team_jobs_title))
         waitForText(text(R.string.team_sync_now), substring = true)
+        scrollListTo(text(R.string.team_jobs_title))
+        waitForText(text(R.string.team_jobs_title))
 
         val owner = runBlocking { app.container.teamRepository.session.filterNotNull().first() }
         assertTrue(owner.isOwner)
@@ -222,6 +223,7 @@ class TeamScreenInstrumentedTest {
         )
 
         // Add a shared job and work entry through the UI.
+        scrollListTo(text(R.string.team_add_job))
         clickButton(text(R.string.team_add_job))
         fillField(text(R.string.team_job_title), "Office clean")
         fillField(text(R.string.team_job_description), "Kitchen and stairs")
@@ -233,6 +235,7 @@ class TeamScreenInstrumentedTest {
         fillField(text(R.string.team_work_note), "Kitchen")
         clickButton(text(R.string.team_save))
         waitForText("Anna · 1.5 h")
+        scrollListTo(text(R.string.team_sync_now))
         waitForText(text(R.string.team_sync_now))
         clickButton(text(R.string.team_sync_now))
 
@@ -309,6 +312,8 @@ class TeamScreenInstrumentedTest {
         // Opening the Team screen again shows the job pulled in the background.
         scrollListTo(text(R.string.team_title))
         clickText(text(R.string.team_title))
+        waitForText("Emulator Team")
+        scrollListTo(text(R.string.team_jobs_title))
         waitForText(text(R.string.team_jobs_title))
         scrollListTo("Ben background job")
         waitForText("Ben background job")

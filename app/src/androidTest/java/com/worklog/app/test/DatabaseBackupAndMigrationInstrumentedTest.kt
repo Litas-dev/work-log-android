@@ -223,7 +223,7 @@ class DatabaseBackupAndMigrationInstrumentedTest {
         val json = backup.exportBackupJson("1.0.0", 1)
         val root = JSONObject(json)
         assertEquals(2, root.getInt("formatVersion"))
-        assertEquals(5, root.getInt("databaseSchemaVersion"))
+        assertEquals(6, root.getInt("databaseSchemaVersion"))
         assertEquals(1, root.getJSONArray("clients").length())
         assertEquals(1, root.getJSONArray("jobs").length())
         assertEquals(2, root.getJSONArray("jobWorkers").length())

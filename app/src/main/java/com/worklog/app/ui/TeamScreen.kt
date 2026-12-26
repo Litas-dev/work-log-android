@@ -442,7 +442,6 @@ private fun TeamHomeContent(
             }
         }
 
-        item { TeamSignInCard(vm = vm, session = session, snackbar = snackbar) }
         if (session.isOwner) {
             item {
                 SecondaryButton(
@@ -618,6 +617,8 @@ private fun TeamHomeContent(
                 }
             }
         }
+
+        item { TeamSignInCard(vm = vm, session = session, snackbar = snackbar) }
     }
 
     jobForm?.let { form ->
