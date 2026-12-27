@@ -260,6 +260,9 @@ class TeamScreenInstrumentedTest {
         clickButton(text(R.string.team_sync_now))
         scrollListTo(text(R.string.team_requests_title))
         waitForText(text(R.string.team_requests_title))
+        // The heading and the buttons are separate list items: bring the button itself on screen.
+        scrollListTo(text(R.string.team_decline))
+        waitForText(text(R.string.team_decline))
         clickButton(text(R.string.team_decline))
         composeRule.waitUntil(timeoutMillis = 15_000) {
             composeRule.onAllNodesWithText(text(R.string.team_requests_title)).fetchSemanticsNodes().isEmpty()
@@ -283,6 +286,8 @@ class TeamScreenInstrumentedTest {
         clickButton(text(R.string.team_sync_now))
         scrollListTo(text(R.string.team_requests_title))
         waitForText(text(R.string.team_requests_title))
+        scrollListTo(text(R.string.team_accept))
+        waitForText(text(R.string.team_accept))
         clickButton(text(R.string.team_accept))
         composeRule.waitUntil(timeoutMillis = 15_000) {
             composeRule.onAllNodesWithText(text(R.string.team_requests_title)).fetchSemanticsNodes().isEmpty()
