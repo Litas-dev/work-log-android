@@ -17,7 +17,6 @@ import com.worklog.app.domain.calculator.FinancialCalculator
 import com.worklog.app.domain.calculator.PercentageError
 import com.worklog.app.domain.model.AppError
 import com.worklog.app.domain.model.AppException
-import com.worklog.app.domain.model.AppLanguage
 import com.worklog.app.domain.model.DateFormatOption
 import com.worklog.app.domain.model.DateRangeFilter
 import com.worklog.app.domain.model.InvoiceBaseStatus
@@ -29,6 +28,7 @@ import com.worklog.app.domain.model.RepeatRule
 import com.worklog.app.domain.model.SUPPORTED_CURRENCIES
 import com.worklog.app.domain.model.WorkedWith
 import com.worklog.app.domain.model.asInvoiceBaseStatus
+import com.worklog.app.localisation.INVOICE_LANGUAGE_TAG
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.map
@@ -618,7 +618,7 @@ class WorkLogRepository(val database: WorkLogDatabase) {
             invoiceNumber = number,
             invoiceDate = input.invoiceDate,
             dueDate = input.dueDate,
-            language = input.language.tag,
+            language = INVOICE_LANGUAGE_TAG,
             currency = job.currency,
             baseStatus = baseStatus.name,
             sellerName = settings.businessName.trim(),
@@ -736,7 +736,6 @@ class WorkLogRepository(val database: WorkLogDatabase) {
                     jobId = job.id,
                     invoiceDate = input.invoiceDate,
                     dueDate = input.dueDate,
-                    language = input.language,
                     billingAmountMinor = job.totalMinor,
                     notes = input.notes,
                     paymentInstructions = input.paymentInstructions,
@@ -750,7 +749,7 @@ class WorkLogRepository(val database: WorkLogDatabase) {
         val vat = jobs.sumOf { it.vatMinor }
         // One rate is stored only when every job with VAT uses the same rate.
         val vatRate = jobs.filter { it.vatMinor > 0 }.map { it.vatRatePercent }.distinct().singleOrNull() ?: 0.0
-        val locale = java.util.Locale.forLanguageTag(input.language.tag)
+        val locale = java.util.Locale.forLanguageTag(INVOICE_LANGUAGE_TAG)
         val dateFormat = DateFormatOption.fromName(settings.dateFormat)
         fun day(epochDay: Long) = com.worklog.app.localisation.formatDate(epochDay, dateFormat, locale)
         val summary = jobs.map { it.description.trim() }.distinct().joinToString(", ").let {
@@ -766,7 +765,7 @@ class WorkLogRepository(val database: WorkLogDatabase) {
                 invoiceNumber = number,
                 invoiceDate = input.invoiceDate,
                 dueDate = input.dueDate,
-                language = input.language.tag,
+                language = INVOICE_LANGUAGE_TAG,
                 currency = jobs.first().currency,
                 baseStatus = InvoiceBaseStatus.READY.name,
                 sellerName = settings.businessName.trim(),
@@ -932,7 +931,7 @@ class WorkLogRepository(val database: WorkLogDatabase) {
                 existing.copy(
                     invoiceDate = input.invoiceDate,
                     dueDate = input.dueDate,
-                    language = input.language.tag,
+                    language = INVOICE_LANGUAGE_TAG,
                     currency = job.currency,
                     sellerName = settings.businessName.trim(),
                     sellerOwnerName = settings.ownerName.trim(),
@@ -1007,7 +1006,7 @@ class WorkLogRepository(val database: WorkLogDatabase) {
             if (total > maxMoneyMinor) fail(AppError.INVALID_INVOICE_AMOUNT)
             val vat = jobs.sumOf { it.vatMinor }
             val vatRate = jobs.filter { it.vatMinor > 0 }.map { it.vatRatePercent }.distinct().singleOrNull() ?: 0.0
-            val locale = java.util.Locale.forLanguageTag(input.language.tag)
+            val locale = java.util.Locale.forLanguageTag(INVOICE_LANGUAGE_TAG)
             val dateFormat = DateFormatOption.fromName(settings.dateFormat)
             fun day(epochDay: Long) = com.worklog.app.localisation.formatDate(epochDay, dateFormat, locale)
             val summary = jobs.map { it.description.trim() }.distinct().joinToString(", ").let {
@@ -1018,7 +1017,7 @@ class WorkLogRepository(val database: WorkLogDatabase) {
                 existing.copy(
                     invoiceDate = input.invoiceDate,
                     dueDate = input.dueDate,
-                    language = input.language.tag,
+                    language = INVOICE_LANGUAGE_TAG,
                     currency = jobs.first().currency,
                     sellerName = settings.businessName.trim(),
                     sellerOwnerName = settings.ownerName.trim(),

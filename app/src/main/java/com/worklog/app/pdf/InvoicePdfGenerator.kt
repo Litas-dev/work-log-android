@@ -1,7 +1,6 @@
 package com.worklog.app.pdf
 
 import android.content.Context
-import android.content.res.Configuration
 import android.graphics.Canvas
 import android.graphics.Paint
 import android.graphics.pdf.PdfDocument
@@ -12,12 +11,13 @@ import com.worklog.app.data.database.PaymentEntity
 import com.worklog.app.domain.model.AppError
 import com.worklog.app.domain.model.AppException
 import com.worklog.app.domain.model.InvoiceItem
+import com.worklog.app.localisation.INVOICE_LANGUAGE_TAG
 import com.worklog.app.localisation.formatDateForLanguage
 import com.worklog.app.localisation.formatMoney
 import com.worklog.app.localisation.formatPercent
 import com.worklog.app.localisation.formatNumber
-import com.worklog.app.localisation.localeFor
-import com.worklog.app.localisation.normalizeLanguageTag
+import com.worklog.app.localisation.invoiceContext
+import com.worklog.app.localisation.invoiceLocale
 import java.io.ByteArrayOutputStream
 import java.util.Locale
 
@@ -30,9 +30,9 @@ class InvoicePdfGenerator(private val context: Context) {
 
     fun generate(item: InvoiceItem): ByteArray {
         val invoice = item.invoice
-        val languageTag = normalizeLanguageTag(invoice.language)
-        val locale = localeFor(languageTag)
-        val lc = localizedContext(languageTag)
+        // Invoice labels, dates and numbers are always English, whatever the app or stored invoice language.
+        val locale = invoiceLocale()
+        val lc = invoiceContext(context)
         val document = PdfDocument()
         try {
             val paints = Paints()
@@ -73,14 +73,6 @@ class InvoicePdfGenerator(private val context: Context) {
     // ------------------------------------------------------------------
     // Header, footer and page furniture
     // ------------------------------------------------------------------
-
-    private fun localizedContext(languageTag: String): Context {
-        val configuration = Configuration(context.resources.configuration)
-        val locale = Locale.forLanguageTag(languageTag)
-        configuration.setLocale(locale)
-        configuration.setLayoutDirection(locale)
-        return context.createConfigurationContext(configuration)
-    }
 
     private fun drawHeader(
         canvas: Canvas,
@@ -202,8 +194,8 @@ class InvoicePdfGenerator(private val context: Context) {
         val cardWidth = PdfStyle.RIGHT - cardX
         val rows = listOf(
             lc.getString(R.string.pdf_invoice_number) to invoice.invoiceNumber,
-            lc.getString(R.string.pdf_invoice_date) to formatDateForLanguage(invoice.invoiceDate, invoice.language),
-            lc.getString(R.string.pdf_due_date) to formatDateForLanguage(invoice.dueDate, invoice.language),
+            lc.getString(R.string.pdf_invoice_date) to formatDateForLanguage(invoice.invoiceDate, INVOICE_LANGUAGE_TAG),
+            lc.getString(R.string.pdf_due_date) to formatDateForLanguage(invoice.dueDate, INVOICE_LANGUAGE_TAG),
         )
         val cardHeight = 10f + rows.size * 27f + 6f
         val cardRect = PdfStyle.roundedRect(cardX, cardTop, PdfStyle.RIGHT, cardTop + cardHeight)
@@ -494,7 +486,7 @@ class InvoicePdfGenerator(private val context: Context) {
         val c = writer.canvas ?: return
         val top = writer.y
         val firstBaseline = top + 14f
-        val dateText = formatDateForLanguage(payment.date, invoice.language)
+        val dateText = formatDateForLanguage(payment.date, INVOICE_LANGUAGE_TAG)
         c.drawFittedText(dateText, PAY_DATE_X, firstBaseline, 88f, p.paymentText, 6.5f)
         var baseline = firstBaseline
         for (line in methodLines) {

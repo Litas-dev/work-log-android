@@ -32,8 +32,6 @@
     <string name="invoice_builder_details_title">Детали счёта</string>
     <string name="invoice_date">Дата счёта</string>
     <string name="invoice_due_date">Срок оплаты</string>
-    <string name="invoice_language">Язык счёта</string>
-    <string name="invoice_language_hint">PDF и письмо используют этот язык. Он совпадает с языком приложения. Его можно изменить для каждого счёта.</string>
     <string name="invoice_builder_amount_currency">Сумма счёта (%1$s)</string>
     <string name="invoice_builder_amount_hint">Можно выставить часть работы. Максимум: %1$s</string>
     <string name="invoice_builder_payment_instructions">Инструкции по оплате</string>

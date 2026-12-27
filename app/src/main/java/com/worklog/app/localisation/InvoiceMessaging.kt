@@ -22,18 +22,21 @@ fun localizedContext(context: Context, languageTag: String): Context {
     return context.createConfigurationContext(configuration)
 }
 
+/** English context for invoices, invoice emails and the invoice preview, whatever the app language. */
+fun invoiceContext(context: Context): Context = localizedContext(context, INVOICE_LANGUAGE_TAG)
+
 fun invoicePdfFileName(invoiceNumber: String): String {
     val safe = invoiceNumber.trim().replace(Regex("[^A-Za-z0-9._-]"), "_").ifBlank { "invoice" }
     return "$safe.pdf"
 }
 
 fun invoiceEmailSubject(context: Context, item: InvoiceItem): String {
-    val lc = localizedContext(context, item.invoice.language)
+    val lc = invoiceContext(context)
     return lc.getString(R.string.email_subject, item.invoice.invoiceNumber, item.invoice.jobDescription)
 }
 
 fun invoiceEmailBody(context: Context, item: InvoiceItem): String {
-    val lc = localizedContext(context, item.invoice.language)
+    val lc = invoiceContext(context)
     val invoice = item.invoice
     val owner = invoice.sellerOwnerName.ifBlank { invoice.sellerName }
     val signature = if (invoice.sellerName.isNotBlank() && invoice.sellerName != owner) {

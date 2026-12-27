@@ -278,15 +278,12 @@ class WorkLogUiEndToEndInstrumentedTest {
         scrollListTo(composeText(R.string.payments_outstanding))
         composeRule.waitUntil(15_000) { textCount(outstanding) >= 1 }
 
-        // 8. Create an invoice in Russian while the app language is English.
+        // 8. Create an invoice while the app language is English. Invoices are always in English.
         scrollListTo(composeText(R.string.invoice_create))
         clickButton(composeText(R.string.invoice_create))
         waitForText(composeText(R.string.invoice_builder_details_title))
-        // The invoice starts in the app language (English); switch it to Russian for this journey.
+        // More options holds the payment instructions and notes.
         clickButton(composeText(R.string.common_more_options))
-        clickText(composeText(R.string.language_english))
-        waitForText(composeText(R.string.language_russian))
-        clickText(composeText(R.string.language_russian))
         fillField(composeText(R.string.invoice_notes), "Спасибо за работу")
         fillField(composeText(R.string.invoice_builder_payment_instructions), "Оплатите переводом")
         clickButton(composeText(R.string.invoice_builder_create))

@@ -2,6 +2,20 @@
 
 All notable changes to Work Log are recorded here. Versions follow semantic versioning and GitHub release tags use the `vX.Y.Z` format.
 
+## v1.4.3 - 2026-12-27 (pre-release)
+
+Invoices are always in English, and the app update download is more reliable. versionCode 16. No database schema change (Room schema v7). Backup format v2 is unchanged.
+
+### Changed
+
+- Invoices are always in English: the preview, PDF and email use English labels, dates, numbers and text, whatever the app language. The invoice language picker is gone from the new-invoice and edit-invoice screens. The app interface stays in English, Lithuanian and Russian.
+- Older invoices that stored Lithuanian or Russian are shown, exported and emailed in English. A new invoice always stores `en`.
+
+### Fixed
+
+- App update download: a failed download is retried. If GitHub stays unreachable, the app downloads the same APK from the download page's mirror (`/download/work-log-<version>.apk`). The same SHA-256, package, version and signing-certificate checks apply to both sources.
+- Download page: the APK is served through the page's own site (`/download/work-log-<version>.apk`) instead of a github.com link, so the Android GitHub app cannot take over the download. The site retries short GitHub failures with a fresh redirect each time.
+
 ## v1.4.2 - 2026-12-27 (pre-release)
 
 A person who joins a team with the invite code now waits for the owner to accept or decline the request. versionCode 15, Room schema v7. Publish `firebase/firestore.rules` from this version in Firebase Console before you use the join flow: the old app join is refused by the new rules.

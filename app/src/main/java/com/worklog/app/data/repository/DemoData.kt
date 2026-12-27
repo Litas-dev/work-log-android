@@ -1,6 +1,5 @@
 package com.worklog.app.data.repository
 
-import com.worklog.app.domain.model.AppLanguage
 import com.worklog.app.domain.model.JobStatus
 import com.worklog.app.domain.model.PaymentMethod
 import com.worklog.app.domain.model.WorkedWith
@@ -174,7 +173,6 @@ class DemoDataService(private val repo: WorkLogRepository) {
                 jobId = cleanJobId,
                 invoiceDate = today - 2,
                 dueDate = today + settings.defaultPaymentTermsDays.coerceAtLeast(1),
-                language = AppLanguage.ENGLISH,
                 billingAmountMinor = 18_000,
                 notes = "Demo invoice – thank you for your business.",
                 paymentInstructions = "Demo: bank transfer, reference your invoice number.",
@@ -207,7 +205,6 @@ class DemoDataService(private val repo: WorkLogRepository) {
                 jobId = windowsJobId,
                 invoiceDate = today - 5,
                 dueDate = today + settings.defaultPaymentTermsDays.coerceAtLeast(1),
-                language = AppLanguage.ENGLISH,
                 billingAmountMinor = 9000,
                 notes = "Demo invoice – paid in full.",
                 paymentInstructions = "Demo: bank transfer, reference your invoice number.",

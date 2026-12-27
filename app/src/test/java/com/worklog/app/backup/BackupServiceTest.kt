@@ -16,7 +16,6 @@ import com.worklog.app.data.repository.WorkLogRepository
 import com.worklog.app.data.repository.WorkerInput
 import com.worklog.app.domain.model.AppError
 import com.worklog.app.domain.model.AppException
-import com.worklog.app.domain.model.AppLanguage
 import com.worklog.app.domain.model.InvoiceBaseStatus
 import com.worklog.app.domain.model.JobStatus
 import com.worklog.app.domain.model.PaymentMethod
@@ -164,7 +163,6 @@ class BackupServiceTest {
                 jobId = jobId,
                 invoiceDate = LocalDate.of(2026, 12, 20).toEpochDay(),
                 dueDate = LocalDate.of(2027, 1, 3).toEpochDay(),
-                language = AppLanguage.RUSSIAN,
                 billingAmountMinor = 8000,
                 notes = "Stage one",
                 paymentInstructions = "Bank transfer only",
@@ -177,7 +175,6 @@ class BackupServiceTest {
                 jobId = jobId,
                 invoiceDate = LocalDate.of(2026, 12, 21).toEpochDay(),
                 dueDate = LocalDate.of(2027, 1, 4).toEpochDay(),
-                language = AppLanguage.ENGLISH,
                 billingAmountMinor = 5000,
                 notes = "Stage two",
                 paymentInstructions = "Bank transfer only",
@@ -272,7 +269,7 @@ class BackupServiceTest {
             assertEquals(
                 8_000L,
                 targetRepo.dao.getAllPayments().filter { it.invoiceId != null }.sumOf { pay ->
-                    if (restoredInvoices[pay.invoiceId]!!.id == restoredInvoices.values.first { it.language == "ru" }.id) pay.amountMinor else 0L
+                    if (restoredInvoices[pay.invoiceId]!!.id == restoredInvoices.values.first { it.baseStatus == InvoiceBaseStatus.DRAFT.name }.id) pay.amountMinor else 0L
                 },
             )
             assertEquals(

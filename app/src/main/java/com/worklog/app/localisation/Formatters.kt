@@ -15,7 +15,10 @@ import java.util.Currency
 import java.util.Date
 import java.util.Locale
 
-/** Supported app and invoice languages: English, Lithuanian and Russian. Anything else falls back to English. */
+/** Invoices, invoice emails and invoice previews are always in English, whatever the app language. */
+const val INVOICE_LANGUAGE_TAG = "en"
+
+/** Supported app languages: English, Lithuanian and Russian. Anything else falls back to English. */
 fun normalizeLanguageTag(languageTag: String?): String = when (languageTag?.lowercase()) {
     "lt" -> "lt"
     "ru" -> "ru"
@@ -23,6 +26,9 @@ fun normalizeLanguageTag(languageTag: String?): String = when (languageTag?.lowe
 }
 
 fun localeFor(languageTag: String): Locale = Locale.forLanguageTag(normalizeLanguageTag(languageTag))
+
+/** Locale used for all invoice text, dates and numbers: always English. */
+fun invoiceLocale(): Locale = localeFor(INVOICE_LANGUAGE_TAG)
 
 fun formatMoney(minorUnits: Long, currencyCode: String, locale: Locale): String {
     val format = NumberFormat.getCurrencyInstance(locale)

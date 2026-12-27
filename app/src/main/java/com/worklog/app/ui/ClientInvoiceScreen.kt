@@ -36,7 +36,6 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.worklog.app.R
 import com.worklog.app.data.repository.ClientInvoiceInput
-import com.worklog.app.domain.model.AppLanguage
 import com.worklog.app.domain.model.DateFormatOption
 import com.worklog.app.domain.model.toAppError
 import com.worklog.app.domain.usecase.ClientInsightsCalculator
@@ -44,14 +43,12 @@ import com.worklog.app.localisation.formatDate
 import com.worklog.app.localisation.formatMoney
 import com.worklog.app.localisation.todayEpochDay
 import com.worklog.app.ui.components.AppDateField
-import com.worklog.app.ui.components.AppDropdown
 import com.worklog.app.ui.components.AppTopBar
 import com.worklog.app.ui.components.BannerTone
 import com.worklog.app.ui.components.EmptyState
 import com.worklog.app.ui.components.InfoBanner
 import com.worklog.app.ui.components.PrimaryButton
 import com.worklog.app.ui.components.SectionCard
-import com.worklog.app.ui.components.languageLabel
 import com.worklog.app.ui.components.ThinDivider
 import com.worklog.app.ui.theme.LocalWorkLogColors
 import kotlinx.coroutines.launch
@@ -68,7 +65,6 @@ fun ClientInvoiceScreen(
     val clients by vm.clients.collectAsStateWithLifecycle()
     val jobs by vm.jobs.collectAsStateWithLifecycle()
     val settings by vm.settings.collectAsStateWithLifecycle()
-    val prefs by vm.preferences.collectAsStateWithLifecycle()
     val extra = LocalWorkLogColors.current
     val locale = LocalConfiguration.current.locales[0]
     val context = LocalContext.current
@@ -83,7 +79,6 @@ fun ClientInvoiceScreen(
     val today = remember { todayEpochDay() }
     var invoiceDate by rememberSaveable(clientId) { mutableStateOf(today) }
     var dueDate by rememberSaveable(clientId) { mutableStateOf(today + settings.defaultPaymentTermsDays) }
-    var languageTag by rememberSaveable(clientId) { mutableStateOf(prefs?.languageTag ?: AppLanguage.ENGLISH.tag) }
     var saving by remember { mutableStateOf(false) }
     var errorMessage by remember { mutableStateOf<String?>(null) }
 
@@ -182,13 +177,6 @@ fun ClientInvoiceScreen(
                     supportingText = if (dueDate < invoiceDate) stringResource(R.string.error_invalid_invoice_dates) else null,
                     dateFormat = dateFormat,
                 )
-                Spacer(Modifier.height(10.dp))
-                AppDropdown(
-                    label = stringResource(R.string.invoice_language),
-                    selectedText = languageLabel(languageTag),
-                    options = AppLanguage.entries.map { it.tag to languageLabel(it.tag) },
-                    onSelected = { languageTag = it },
-                )
             }
 
             if (currencies.size > 1) {
@@ -228,7 +216,6 @@ fun ClientInvoiceScreen(
                                 jobIds = selected.map { it.job.id },
                                 invoiceDate = invoiceDate,
                                 dueDate = dueDate,
-                                language = AppLanguage.fromTag(languageTag),
                                 paymentInstructions = settings.paymentInstructions,
                             ),
                         ).onSuccess { id ->

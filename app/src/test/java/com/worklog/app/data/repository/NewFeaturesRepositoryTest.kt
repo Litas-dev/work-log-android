@@ -7,7 +7,6 @@ import com.worklog.app.data.database.WorkLogDatabase
 import com.worklog.app.domain.calculator.FinancialCalculator
 import com.worklog.app.domain.model.AppError
 import com.worklog.app.domain.model.AppException
-import com.worklog.app.domain.model.AppLanguage
 import com.worklog.app.domain.model.JobStatus
 import com.worklog.app.domain.model.PaymentMethod
 import com.worklog.app.domain.model.RepeatRule
@@ -102,7 +101,7 @@ class NewFeaturesRepositoryTest {
         assertEquals(8000L, repo.dao.getJobWorkers(id).sumOf { it.earningsMinor })
 
         val invoiceId = repo.createInvoice(
-            InvoiceInput(id, today, today + 14, AppLanguage.ENGLISH, billingAmountMinor = 9600),
+            InvoiceInput(id, today, today + 14, billingAmountMinor = 9600),
         )
         val invoice = repo.dao.getInvoice(invoiceId)!!
         assertEquals(9600L, invoice.totalMinor)
@@ -184,7 +183,7 @@ class NewFeaturesRepositoryTest {
         repo.savePayment(PaymentInput(a, null, today - 9, 1000, PaymentMethod.CASH)) // paid before invoicing
 
         val invoiceId = repo.createClientInvoice(
-            ClientInvoiceInput(client, listOf(b, a), today, today + 14, AppLanguage.ENGLISH),
+            ClientInvoiceInput(client, listOf(b, a), today, today + 14),
         )
         val details = repo.dao.getInvoiceWithDetails(invoiceId)!!
         assertNull(details.invoice.jobId)
@@ -209,7 +208,7 @@ class NewFeaturesRepositoryTest {
 
         // A job on an invoice can no longer go on another one, and cannot be deleted.
         expectError(AppError.INVOICE_JOBS_INVALID) {
-            runBlocking { repo.createClientInvoice(ClientInvoiceInput(client, listOf(a), today, today, AppLanguage.ENGLISH)) }
+            runBlocking { repo.createClientInvoice(ClientInvoiceInput(client, listOf(a), today, today)) }
         }
         expectError(AppError.JOB_HAS_FINANCIAL_RECORDS) { runBlocking { repo.deleteJob(b) } }
     }
@@ -218,10 +217,10 @@ class NewFeaturesRepositoryTest {
     fun clientInvoice_rejectsUnfinishedJobsAndEmptySelection() = runBlocking {
         val planned = repo.saveJob(job(status = JobStatus.SCHEDULED), null)
         expectError(AppError.NO_JOBS_SELECTED) {
-            runBlocking { repo.createClientInvoice(ClientInvoiceInput(client, emptyList(), today, today, AppLanguage.ENGLISH)) }
+            runBlocking { repo.createClientInvoice(ClientInvoiceInput(client, emptyList(), today, today)) }
         }
         expectError(AppError.INVOICE_JOBS_INVALID) {
-            runBlocking { repo.createClientInvoice(ClientInvoiceInput(client, listOf(planned), today, today, AppLanguage.ENGLISH)) }
+            runBlocking { repo.createClientInvoice(ClientInvoiceInput(client, listOf(planned), today, today)) }
         }
     }
 
@@ -230,7 +229,7 @@ class NewFeaturesRepositoryTest {
         repo.saveSettings(repo.getSettingsOrDefault().copy(vatRegistered = true, vatRatePercent = 20.0))
         val a = repo.saveJob(job(hours = "1", rate = 1000, addVat = true), null) // 10.00 + 2.00
         val b = repo.saveJob(job(hours = "1", rate = 2500, addVat = true), null) // 25.00 + 5.00
-        val invoiceId = repo.createClientInvoice(ClientInvoiceInput(client, listOf(a, b), today, today, AppLanguage.ENGLISH))
+        val invoiceId = repo.createClientInvoice(ClientInvoiceInput(client, listOf(a, b), today, today))
         val details = repo.dao.getInvoiceWithDetails(invoiceId)!!
         assertEquals(4200L, details.invoice.totalMinor)
         assertEquals(700L, details.invoice.vatMinor)
@@ -258,7 +257,7 @@ class NewFeaturesRepositoryTest {
     @Test
     fun clientInvoice_withOneJobMakesANormalInvoice() = runBlocking {
         val a = repo.saveJob(job(), null)
-        val invoiceId = repo.createClientInvoice(ClientInvoiceInput(client, listOf(a), today, today + 7, AppLanguage.ENGLISH))
+        val invoiceId = repo.createClientInvoice(ClientInvoiceInput(client, listOf(a), today, today + 7))
         val invoice = repo.dao.getInvoiceWithDetails(invoiceId)!!.invoice
         assertEquals(a, invoice.jobId)
         assertEquals(4000L, invoice.totalMinor)
@@ -290,7 +289,7 @@ class NewFeaturesRepositoryTest {
         repo.saveJob(job(status = JobStatus.SCHEDULED, repeat = RepeatRule.BIWEEKLY, distance = 8.0), null)
         val a = repo.saveJob(job(addVat = true), null)
         val b = repo.saveJob(job(addVat = true, description = "Stairs"), null)
-        val invoiceId = repo.createClientInvoice(ClientInvoiceInput(client, listOf(a, b), today, today, AppLanguage.ENGLISH))
+        val invoiceId = repo.createClientInvoice(ClientInvoiceInput(client, listOf(a, b), today, today))
         repo.recordInvoicePayment(InvoicePaymentInput(invoiceId, today, 2000, PaymentMethod.CASH))
 
         val prefs = PreferencesRepository(context)
@@ -326,7 +325,7 @@ class NewFeaturesRepositoryTest {
         val a = repo.saveJob(job(addVat = true), null) // 40.00 + 8.00 VAT
         repo.saveSettings(repo.getSettingsOrDefault().copy(vatRatePercent = 5.0))
         val b = repo.saveJob(job(addVat = true), null) // 40.00 + 2.00 VAT
-        val invoiceId = repo.createClientInvoice(ClientInvoiceInput(client, listOf(a, b), today, today + 14, AppLanguage.ENGLISH))
+        val invoiceId = repo.createClientInvoice(ClientInvoiceInput(client, listOf(a, b), today, today + 14))
         val invoice = repo.dao.getInvoice(invoiceId)!!
         assertEquals(1000L, invoice.vatMinor)
         assertEquals(0.0, invoice.vatRatePercent, 0.0)

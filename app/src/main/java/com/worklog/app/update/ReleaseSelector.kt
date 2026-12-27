@@ -51,6 +51,10 @@ data class SemVer(
  * decision can be covered by JVM unit tests.
  */
 object ReleaseSelector {
+    /** Public download page that serves the same release APK files. */
+    const val DOWNLOAD_MIRROR_BASE_URL = "https://work-log-download-bb4b47.freebuff.site/download/"
+
+    private val publicApkNameRegex = Regex("^work-log-\\d+\\.\\d+\\.\\d+\\.apk$")
     private val versionRegex = Regex(
         "^[vV]?(\\d+)\\.(\\d+)\\.(\\d+)(?:-([0-9A-Za-z.-]+))?(?:\\+[0-9A-Za-z.-]+)?$",
     )
@@ -109,6 +113,23 @@ object ReleaseSelector {
     fun findChecksumAsset(assets: List<ReleaseAsset>, apkName: String): ReleaseAsset? {
         val wanted = "$apkName.sha256"
         return assets.firstOrNull { it.name.equals(wanted, ignoreCase = true) && it.url.isNotBlank() }
+    }
+
+    /**
+     * Download URLs to try in order: the release asset URL from the GitHub API, then the
+     * download-page mirror of the same file. Every URL is checked against the release SHA-256
+     * and the app signature, so the mirror can never change the installed bytes.
+     */
+    fun downloadCandidateUrls(apkUrl: String, apkName: String): List<String> {
+        val urls = mutableListOf<String>()
+        val primary = apkUrl.trim()
+        if (primary.startsWith("https://", ignoreCase = true)) urls += primary
+        val name = apkName.trim()
+        if (publicApkNameRegex.matches(name)) {
+            val mirror = DOWNLOAD_MIRROR_BASE_URL + name
+            if (urls.none { it == mirror }) urls += mirror
+        }
+        return urls
     }
 
     /** Finds the first 64-character hexadecimal SHA-256 value in text such as a `.sha256` file. */

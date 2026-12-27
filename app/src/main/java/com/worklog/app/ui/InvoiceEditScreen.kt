@@ -33,7 +33,6 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.worklog.app.R
 import com.worklog.app.data.repository.InvoiceEditInput
 import com.worklog.app.domain.model.AppError
-import com.worklog.app.domain.model.AppLanguage
 import com.worklog.app.domain.model.DateFormatOption
 import com.worklog.app.domain.model.InvoiceBaseStatus
 import com.worklog.app.domain.model.asInvoiceBaseStatus
@@ -42,7 +41,6 @@ import com.worklog.app.localisation.formatMoney
 import com.worklog.app.localisation.moneyToInput
 import com.worklog.app.localisation.parseMoneyToMinor
 import com.worklog.app.ui.components.AppDateField
-import com.worklog.app.ui.components.AppDropdown
 import com.worklog.app.ui.components.AppTextField
 import com.worklog.app.ui.components.AppTopBar
 import com.worklog.app.ui.components.BannerTone
@@ -51,7 +49,6 @@ import com.worklog.app.ui.components.InfoBanner
 import com.worklog.app.ui.components.PrimaryButton
 import com.worklog.app.ui.components.SecondaryButton
 import com.worklog.app.ui.components.SectionCard
-import com.worklog.app.ui.components.languageLabel
 import com.worklog.app.ui.theme.LocalWorkLogColors
 import kotlinx.coroutines.launch
 
@@ -129,7 +126,6 @@ fun InvoiceEditScreen(
 
     var invoiceDate by rememberSaveable(invoice.id) { mutableStateOf(invoice.invoiceDate) }
     var dueDate by rememberSaveable(invoice.id) { mutableStateOf(invoice.dueDate) }
-    var languageTag by rememberSaveable(invoice.id) { mutableStateOf(invoice.language) }
     var amountText by rememberSaveable(invoice.id) { mutableStateOf(moneyToInput(invoice.totalMinor)) }
     var notes by rememberSaveable(invoice.id) { mutableStateOf(invoice.notes) }
     var instructions by rememberSaveable(invoice.id) { mutableStateOf(invoice.paymentInstructions) }
@@ -161,7 +157,6 @@ fun InvoiceEditScreen(
                 InvoiceEditInput(
                     invoiceDate = invoiceDate,
                     dueDate = dueDate,
-                    language = AppLanguage.fromTag(languageTag),
                     billingAmountMinor = if (singleJob) parsedAmount else null,
                     notes = notes,
                     paymentInstructions = instructions,
@@ -265,14 +260,6 @@ fun InvoiceEditScreen(
                 )
                 if (showMore) {
                     Spacer(Modifier.height(4.dp))
-                    AppDropdown(
-                        label = stringResource(R.string.invoice_language),
-                        selectedText = languageLabel(languageTag),
-                        options = AppLanguage.entries.map { it.tag to languageLabel(it.tag) },
-                        onSelected = { languageTag = it },
-                        supportingText = stringResource(R.string.invoice_language_hint),
-                    )
-                    Spacer(Modifier.height(10.dp))
                     AppTextField(
                         label = stringResource(R.string.invoice_builder_payment_instructions),
                         value = instructions,

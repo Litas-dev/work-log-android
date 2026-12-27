@@ -152,6 +152,33 @@ class ReleaseSelectorTest {
     // ---- Assets and checksums ----
 
     @Test
+    fun downloadCandidateUrls_prefersReleaseAssetThenSiteMirror() {
+        val apkUrl = "https://github.com/Litas-dev/work-log-android/releases/download/v1.4.2/work-log-1.4.2.apk"
+        assertEquals(
+            listOf(
+                apkUrl,
+                "https://work-log-download-bb4b47.freebuff.site/download/work-log-1.4.2.apk",
+            ),
+            ReleaseSelector.downloadCandidateUrls(apkUrl, "work-log-1.4.2.apk"),
+        )
+    }
+
+    @Test
+    fun downloadCandidateUrls_skipsInvalidPrimaryAndUnknownAssetNames() {
+        val mirror = "https://work-log-download-bb4b47.freebuff.site/download/work-log-1.4.2.apk"
+        assertEquals(
+            listOf(mirror),
+            ReleaseSelector.downloadCandidateUrls("http://insecure.example/app.apk", "work-log-1.4.2.apk"),
+        )
+        assertEquals(
+            listOf("https://example.test/app-release.apk"),
+            ReleaseSelector.downloadCandidateUrls("https://example.test/app-release.apk", "app-release.apk"),
+        )
+        assertTrue(ReleaseSelector.downloadCandidateUrls("http://insecure.example/app.apk", "../other.apk").isEmpty())
+        assertTrue(ReleaseSelector.downloadCandidateUrls("", "").isEmpty())
+    }
+
+    @Test
     fun findApkAsset_prefersWorkLogPrefixThenReleaseName() {
         val apkWorkLog = apk("work-log-v1.2.3.apk")
         val apkRelease = apk("app-release.apk")

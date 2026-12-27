@@ -19,7 +19,6 @@ import com.worklog.app.data.repository.JobInput
 import com.worklog.app.data.repository.JobWorkerInput
 import com.worklog.app.data.repository.WorkLogRepository
 import com.worklog.app.data.repository.WorkerInput
-import com.worklog.app.domain.model.AppLanguage
 import com.worklog.app.domain.model.DateRange
 import com.worklog.app.domain.model.JobStatus
 import com.worklog.app.domain.model.PaymentMethod
@@ -210,12 +209,12 @@ class NativePdfInstrumentedTest {
     }
 
     @Test
-    fun invoicePdfEnglishAndRussian_isA4SelectableTextAndNeverShowsWorkerShares() = runBlocking {
+    fun invoicePdfIsAlwaysEnglishWithRussianContent_isA4SelectableTextAndNeverShowsWorkerShares() = runBlocking {
         val (clientId, ownerId) = seedClientAndColleague()
         val generator = InvoicePdfGenerator(context)
         val enLocale = localeFor("en")
         val enContext = localizedContext(context, "en")
-        val ltContext = localizedContext(context, "ru")
+        val ruContext = localizedContext(context, "ru")
 
         // English invoice: full job value, one pre-invoice partial payment, payment history and balance.
         val enJob = saveCompletedJob(clientId, ownerId, "Deep clean, kitchen and stairs")
@@ -234,7 +233,6 @@ class NativePdfInstrumentedTest {
                 jobId = enJob,
                 invoiceDate = day,
                 dueDate = due,
-                language = AppLanguage.ENGLISH,
                 billingAmountMinor = 13_000,
                 notes = "Thank you for your business.",
                 paymentInstructions = "Please pay within 14 days.",
@@ -271,45 +269,51 @@ class NativePdfInstrumentedTest {
         assertFalse("Worker share wording must never appear", enFlat.contains("earnings", ignoreCase = true))
         assertFalse("Raw percentage must never appear", enFlat.contains("50%"))
 
-        // Russian invoice with long notes: invoice language is independent from the English device/app locale.
-        val ltJob = saveCompletedJob(clientId, ownerId, "Уборка и мытьё окон")
-        val longLtNotes = buildString {
+        // Invoice with Russian job text and long Russian notes: invoice labels and formatting stay English.
+        val ruJob = saveCompletedJob(clientId, ownerId, "Уборка и мытьё окон")
+        val longRuNotes = buildString {
             repeat(180) {
                 append("Спасибо за сотрудничество. АБВГДЕЁЖЗИЙКЛМНОПРСТУФХЦЧШЩЪЫЬЭЮЯ абвгдеёжзийклмнопрстуфхцчшщъыьэюя. ")
             }
         }
-        val ltInvoiceId = repo.createInvoice(
+        val ruInvoiceId = repo.createInvoice(
             InvoiceInput(
-                jobId = ltJob,
+                jobId = ruJob,
                 invoiceDate = day,
                 dueDate = due,
-                language = AppLanguage.RUSSIAN,
                 billingAmountMinor = 13_000,
-                notes = longLtNotes,
+                notes = longRuNotes,
                 paymentInstructions = "Оплатите банковским переводом на GB12 TEST 1234 5678.",
             ),
         )
-        val ltItem = repo.getInvoiceForPdf(ltInvoiceId)
-        assertEquals("ru", ltItem.invoice.language)
-        val ltBytes = generator.generate(ltItem)
-        val ltFile = writePdf("invoice-ru.pdf", ltBytes)
-        val (ltPages, ltText) = extractText(ltFile)
-        renderAndInspect(ltFile, ltPages)
-        assertTrue("Long Russian invoice should flow onto multiple pages", ltPages >= 2)
-        val ltFlat = normalize(ltText)
+        val ruItem = repo.getInvoiceForPdf(ruInvoiceId)
+        assertEquals("en", ruItem.invoice.language)
+        // Older app versions stored the chosen invoice language. The PDF must stay English anyway.
+        repo.dao.updateInvoice(repo.dao.getInvoice(ruInvoiceId)!!.copy(language = "ru"))
+        val legacyItem = repo.getInvoiceForPdf(ruInvoiceId)
+        assertEquals("ru", legacyItem.invoice.language)
+        // A Russian-configured context must not change the English invoice PDF.
+        val ruBytes = InvoicePdfGenerator(ruContext).generate(legacyItem)
+        val ruFile = writePdf("invoice-ru-content.pdf", ruBytes)
+        val (ruPages, ruText) = extractText(ruFile)
+        renderAndInspect(ruFile, ruPages)
+        assertTrue("Long Russian notes should flow onto multiple pages", ruPages >= 2)
+        val ruFlat = normalize(ruText)
 
-        val ltTitle = ltContext.getString(R.string.pdf_invoice_title)
-        assertNotEquals("Invoice title must be translated", enContext.getString(R.string.pdf_invoice_title), ltTitle)
-        assertTrue("Russian invoice title", ltFlat.contains(ltTitle))
-        assertFalse("English invoice title must not appear in the Russian PDF", ltFlat.contains("INVOICE"))
-        assertTrue("Russian invoice number", ltFlat.contains("INV-002"))
-        assertTrue("Russian balance label", ltFlat.contains(ltContext.getString(R.string.pdf_balance_due)))
-        assertTrue("Cyrillic text in notes", ltFlat.contains("Спасибо за сотрудничество"))
-        assertTrue("Russian payment instructions", ltFlat.contains("Оплатите банковским переводом"))
-        assertTrue("Russian total money", ltFlat.contains(normalize(formatMoney(13_000, "GBP", ltContext.resources.configuration.locales[0]))))
-        assertTrue("Continued header on later pages", ltFlat.contains(ltTitle))
-        assertFalse("Worker name must never appear in the Russian invoice either", ltFlat.contains("Ruth Secret", ignoreCase = true))
-        assertFalse("Worker share wording must never appear in Russian invoice", ltFlat.contains("50%"))
+        val enTitle = enContext.getString(R.string.pdf_invoice_title)
+        val ruTitle = ruContext.getString(R.string.pdf_invoice_title)
+        assertNotEquals("Invoice title must not be translated", enTitle, ruTitle)
+        assertTrue("Invoice title is always English", ruFlat.contains(enTitle))
+        assertFalse("Russian invoice title must not appear in the invoice PDF", ruFlat.contains(ruTitle))
+        assertTrue("Invoice number", ruFlat.contains("INV-002"))
+        assertTrue("English balance label", ruFlat.contains(enContext.getString(R.string.pdf_balance_due)))
+        assertFalse("Russian balance label must not appear in the invoice PDF", ruFlat.contains(ruContext.getString(R.string.pdf_balance_due)))
+        assertTrue("Cyrillic text in notes", ruFlat.contains("Спасибо за сотрудничество"))
+        assertTrue("Russian payment instructions", ruFlat.contains("Оплатите банковским переводом"))
+        assertTrue("English total money", ruFlat.contains(normalize(formatMoney(13_000, "GBP", enLocale))))
+        assertTrue("Continued header on later pages", ruFlat.contains(enTitle))
+        assertFalse("Worker name must never appear in the invoice", ruFlat.contains("Ruth Secret", ignoreCase = true))
+        assertFalse("Worker share wording must never appear in the invoice", ruFlat.contains("50%"))
     }
 
     @Test

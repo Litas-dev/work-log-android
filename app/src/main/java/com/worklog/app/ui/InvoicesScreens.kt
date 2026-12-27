@@ -47,7 +47,6 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.worklog.app.R
 import com.worklog.app.data.repository.InvoiceInput
 import com.worklog.app.domain.model.AppError
-import com.worklog.app.domain.model.AppLanguage
 import com.worklog.app.domain.model.DateFormatOption
 import com.worklog.app.domain.model.InvoiceBaseStatus
 import com.worklog.app.domain.model.InvoiceDisplayStatus
@@ -62,7 +61,6 @@ import com.worklog.app.localisation.moneyToInput
 import com.worklog.app.localisation.parseMoneyToMinor
 import com.worklog.app.localisation.todayEpochDay
 import com.worklog.app.ui.components.AppDateField
-import com.worklog.app.ui.components.AppDropdown
 import com.worklog.app.ui.components.AppTextField
 import com.worklog.app.ui.components.AppTopBar
 import com.worklog.app.ui.components.BannerTone
@@ -74,7 +72,6 @@ import com.worklog.app.ui.components.KeyValueRow
 import com.worklog.app.ui.components.PrimaryButton
 import com.worklog.app.ui.components.SecondaryButton
 import com.worklog.app.ui.components.SectionCard
-import com.worklog.app.ui.components.languageLabel
 import com.worklog.app.ui.theme.LocalWorkLogColors
 import kotlinx.coroutines.launch
 
@@ -359,7 +356,6 @@ private fun InvoiceBuilderContent(
     val scope = rememberCoroutineScope()
     val snackbar = remember { SnackbarHostState() }
     val dateFormat = DateFormatOption.fromName(settings.dateFormat)
-    val prefs by vm.preferences.collectAsStateWithLifecycle()
     val jobInvoices = invoices.filter { it.coversJob(jobItem.job.id) }
     val remaining = jobItem.unbilledMinor
     val job = jobItem.job
@@ -415,8 +411,6 @@ private fun InvoiceBuilderContent(
     val today = remember { todayEpochDay() }
     var invoiceDate by rememberSaveable(job.id) { mutableStateOf(today) }
     var dueDate by rememberSaveable(job.id) { mutableStateOf(today + settings.defaultPaymentTermsDays) }
-    // New invoices start in the app language. The user can change this per invoice.
-    var languageTag by rememberSaveable(job.id) { mutableStateOf(prefs?.languageTag ?: AppLanguage.ENGLISH.tag) }
     var amountText by rememberSaveable(job.id) { mutableStateOf(moneyToInput(remaining)) }
     var notes by rememberSaveable(job.id) { mutableStateOf("") }
     var instructions by rememberSaveable(job.id) { mutableStateOf(settings.paymentInstructions) }
@@ -450,7 +444,6 @@ private fun InvoiceBuilderContent(
                     jobId = job.id,
                     invoiceDate = invoiceDate,
                     dueDate = dueDate,
-                    language = AppLanguage.fromTag(languageTag),
                     billingAmountMinor = amount,
                     notes = notes,
                     paymentInstructions = instructions,
@@ -566,14 +559,6 @@ private fun InvoiceBuilderContent(
                 )
                 if (showMore) {
                     Spacer(Modifier.height(4.dp))
-                    AppDropdown(
-                        label = stringResource(R.string.invoice_language),
-                        selectedText = languageLabel(languageTag),
-                        options = AppLanguage.entries.map { it.tag to languageLabel(it.tag) },
-                        onSelected = { languageTag = it },
-                        supportingText = stringResource(R.string.invoice_language_hint),
-                    )
-                    Spacer(Modifier.height(10.dp))
                     AppTextField(
                         label = stringResource(R.string.invoice_builder_payment_instructions),
                         value = instructions,

@@ -32,8 +32,6 @@
     <string name="invoice_builder_details_title">Invoice details</string>
     <string name="invoice_date">Invoice date</string>
     <string name="invoice_due_date">Due date</string>
-    <string name="invoice_language">Invoice language</string>
-    <string name="invoice_language_hint">The PDF and email use this language. It starts with your app language. You can change it for each invoice.</string>
     <string name="invoice_builder_amount_currency">Amount to invoice (%1$s)</string>
     <string name="invoice_builder_amount_hint">You can invoice part of the job. Maximum: %1$s</string>
     <string name="invoice_builder_payment_instructions">Payment instructions</string>

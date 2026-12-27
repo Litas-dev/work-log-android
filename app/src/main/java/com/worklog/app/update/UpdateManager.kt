@@ -15,6 +15,7 @@ import com.worklog.app.BuildConfig
 import com.worklog.app.domain.model.AppError
 import com.worklog.app.domain.model.AppException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
@@ -146,110 +147,138 @@ class UpdateManager(context: Context) {
 
     suspend fun downloadAndVerify(release: ReleaseInfo, onProgress: (Float) -> Unit = {}): File =
         withContext(Dispatchers.IO) {
-            if (release.apkUrl.isBlank() || !release.apkUrl.startsWith("https://", ignoreCase = true)) {
-                fail(AppError.UPDATE_DOWNLOAD_FAILED, detail = "Missing HTTPS APK URL")
-            }
             val expectedSha = release.sha256.trim().lowercase().removePrefix("sha256:")
             if (!SHA256_REGEX.matches(expectedSha)) {
                 fail(AppError.CHECKSUM_MISMATCH, detail = "Release has no valid SHA-256 checksum")
             }
+            val urls = ReleaseSelector.downloadCandidateUrls(release.apkUrl, release.apkName)
+            if (urls.isEmpty()) {
+                fail(AppError.UPDATE_DOWNLOAD_FAILED, detail = "Missing HTTPS APK URL")
+            }
 
-            val updateDir = File(appContext.cacheDir, UPDATES_DIR).apply { mkdirs() }
-            val target = File(updateDir, APK_NAME)
-            val part = File(updateDir, "$APK_NAME.part")
-            if (target.exists()) target.delete()
-            if (part.exists()) part.delete()
-
-            onProgress(0f)
-            var connection: HttpURLConnection? = null
-            var totalRead = 0L
-            var lastEmitted = 0f
-            val digest = MessageDigest.getInstance("SHA-256")
-
-            try {
-                val activeConnection = openFollowingRedirects(release.apkUrl, "application/octet-stream")
-                connection = activeConnection
-                val code = activeConnection.responseCode
-                if (code !in 200..299) throw IOException("HTTP $code")
-                val contentLength = activeConnection.contentLengthLong
-                val totalBytes = when {
-                    contentLength > 0L -> contentLength
-                    release.apkSizeBytes > 0L -> release.apkSizeBytes
-                    else -> -1L
-                }
-                activeConnection.inputStream.use { input ->
-                    FileOutputStream(part).use { output ->
-                        val buffer = ByteArray(64 * 1024)
-                        while (true) {
-                            val read = input.read(buffer)
-                            if (read < 0) break
-                            if (read == 0) continue
-                            output.write(buffer, 0, read)
-                            digest.update(buffer, 0, read)
-                            totalRead += read
-                            val progress = if (totalBytes > 0L) {
-                                (totalRead.toDouble() / totalBytes.toDouble()).coerceIn(0.0, 0.99).toFloat()
-                            } else {
-                                // Unknown length: advance in visible steps, then finish with 1f.
-                                (0.05f + ((totalRead / (64 * 1024)) % 18) * 0.05f).coerceAtMost(0.95f)
-                            }
-                            if (progress - lastEmitted >= 0.01f || (lastEmitted == 0f && progress > 0f)) {
-                                lastEmitted = progress
-                                onProgress(progress)
-                            }
-                        }
-                        output.fd.sync()
+            // Network and HTTP failures get a new attempt with a fresh redirect. A checksum or
+            // APK failure is final: the downloaded bytes are wrong, so another try cannot help.
+            var lastError: AppException? = null
+            for (round in 0 until DOWNLOAD_ROUNDS) {
+                if (round > 0) delay(RETRY_DELAY_MS * round)
+                for (url in urls) {
+                    try {
+                        return@withContext downloadFrom(url, release.apkSizeBytes, expectedSha, onProgress)
+                    } catch (error: AppException) {
+                        if (error.error != AppError.UPDATE_DOWNLOAD_FAILED) throw error
+                        lastError = error
+                        onProgress(0f)
                     }
                 }
-            } catch (error: AppException) {
-                part.delete()
-                fail(error.error, error, error.detail)
-            } catch (error: Exception) {
-                part.delete()
-                fail(AppError.UPDATE_DOWNLOAD_FAILED, error)
-            } finally {
-                connection?.disconnect()
             }
-
-            if (totalRead <= 0L) {
-                part.delete()
-                fail(AppError.UPDATE_DOWNLOAD_FAILED, detail = "Empty download")
-            }
-
-            val actualSha = digest.digest().joinToString("") { "%02x".format(it) }
-            if (!ReleaseSelector.checksumsMatch(expectedSha, actualSha)) {
-                part.delete()
-                target.delete()
-                fail(AppError.CHECKSUM_MISMATCH, detail = "Downloaded SHA-256 does not match release checksum")
-            }
-
-            try {
-                if (target.exists()) target.delete()
-                if (!part.renameTo(target)) {
-                    part.copyTo(target, overwrite = true)
-                    part.delete()
-                }
-            } catch (error: Exception) {
-                part.delete()
-                target.delete()
-                fail(AppError.UPDATE_DOWNLOAD_FAILED, error)
-            }
-
-            try {
-                verifyApk(target)
-            } catch (error: AppException) {
-                target.delete()
-                part.delete()
-                fail(error.error, error, error.detail)
-            } catch (error: Exception) {
-                target.delete()
-                part.delete()
-                fail(AppError.APK_INVALID, error)
-            }
-
-            onProgress(1f)
-            target
+            throw lastError ?: AppException(AppError.UPDATE_DOWNLOAD_FAILED)
         }
+
+    private fun downloadFrom(
+        url: String,
+        apkSizeBytes: Long,
+        expectedSha: String,
+        onProgress: (Float) -> Unit,
+    ): File {
+        if (!url.startsWith("https://", ignoreCase = true)) {
+            fail(AppError.UPDATE_DOWNLOAD_FAILED, detail = "Missing HTTPS APK URL")
+        }
+        val updateDir = File(appContext.cacheDir, UPDATES_DIR).apply { mkdirs() }
+        val target = File(updateDir, APK_NAME)
+        val part = File(updateDir, "$APK_NAME.part")
+        if (target.exists()) target.delete()
+        if (part.exists()) part.delete()
+
+        onProgress(0f)
+        var connection: HttpURLConnection? = null
+        var totalRead = 0L
+        var lastEmitted = 0f
+        val digest = MessageDigest.getInstance("SHA-256")
+
+        try {
+            val activeConnection = openFollowingRedirects(url, "application/octet-stream")
+            connection = activeConnection
+            val code = activeConnection.responseCode
+            if (code !in 200..299) throw IOException("HTTP $code")
+            val contentLength = activeConnection.contentLengthLong
+            val totalBytes = when {
+                contentLength > 0L -> contentLength
+                apkSizeBytes > 0L -> apkSizeBytes
+                else -> -1L
+            }
+            activeConnection.inputStream.use { input ->
+                FileOutputStream(part).use { output ->
+                    val buffer = ByteArray(64 * 1024)
+                    while (true) {
+                        val read = input.read(buffer)
+                        if (read < 0) break
+                        if (read == 0) continue
+                        output.write(buffer, 0, read)
+                        digest.update(buffer, 0, read)
+                        totalRead += read
+                        val progress = if (totalBytes > 0L) {
+                            (totalRead.toDouble() / totalBytes.toDouble()).coerceIn(0.0, 0.99).toFloat()
+                        } else {
+                            // Unknown length: advance in visible steps, then finish with 1f.
+                            (0.05f + ((totalRead / (64 * 1024)) % 18) * 0.05f).coerceAtMost(0.95f)
+                        }
+                        if (progress - lastEmitted >= 0.01f || (lastEmitted == 0f && progress > 0f)) {
+                            lastEmitted = progress
+                            onProgress(progress)
+                        }
+                    }
+                    output.fd.sync()
+                }
+            }
+        } catch (error: AppException) {
+            part.delete()
+            fail(error.error, error, error.detail)
+        } catch (error: Exception) {
+            part.delete()
+            fail(AppError.UPDATE_DOWNLOAD_FAILED, error)
+        } finally {
+            connection?.disconnect()
+        }
+
+        if (totalRead <= 0L) {
+            part.delete()
+            fail(AppError.UPDATE_DOWNLOAD_FAILED, detail = "Empty download")
+        }
+
+        val actualSha = digest.digest().joinToString("") { "%02x".format(it) }
+        if (!ReleaseSelector.checksumsMatch(expectedSha, actualSha)) {
+            part.delete()
+            target.delete()
+            fail(AppError.CHECKSUM_MISMATCH, detail = "Downloaded SHA-256 does not match release checksum")
+        }
+
+        try {
+            if (target.exists()) target.delete()
+            if (!part.renameTo(target)) {
+                part.copyTo(target, overwrite = true)
+                part.delete()
+            }
+        } catch (error: Exception) {
+            part.delete()
+            target.delete()
+            fail(AppError.UPDATE_DOWNLOAD_FAILED, error)
+        }
+
+        try {
+            verifyApk(target)
+        } catch (error: AppException) {
+            target.delete()
+            part.delete()
+            fail(error.error, error, error.detail)
+        } catch (error: Exception) {
+            target.delete()
+            part.delete()
+            fail(AppError.APK_INVALID, error)
+        }
+
+        onProgress(1f)
+        return target
+    }
 
     /**
      * Verifies package identity, version code and signing certificate of the downloaded APK
@@ -473,6 +502,9 @@ class UpdateManager(context: Context) {
         const val CONNECT_TIMEOUT_MS = 15_000
         const val READ_TIMEOUT_MS = 20_000
         const val MAX_REDIRECTS = 5
+        /** One pass over the GitHub URL and the download-page mirror; a second pass retries. */
+        const val DOWNLOAD_ROUNDS = 2
+        const val RETRY_DELAY_MS = 1_000L
         val SHA256_REGEX = Regex("^[0-9a-f]{64}$")
     }
 }

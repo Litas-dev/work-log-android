@@ -20,7 +20,6 @@ import com.worklog.app.data.repository.WorkLogRepository
 import com.worklog.app.data.repository.WorkerInput
 import com.worklog.app.domain.model.AppError
 import com.worklog.app.domain.model.AppException
-import com.worklog.app.domain.model.AppLanguage
 import com.worklog.app.domain.model.InvoiceBaseStatus
 import com.worklog.app.domain.model.JobStatus
 import com.worklog.app.domain.model.PaymentMethod
@@ -150,7 +149,6 @@ class DatabaseBackupAndMigrationInstrumentedTest {
                 jobId = jobId,
                 invoiceDate = day,
                 dueDate = day + 14,
-                language = AppLanguage.RUSSIAN,
                 billingAmountMinor = 13_000,
                 notes = "Спасибо",
                 paymentInstructions = "Оплатить переводом",

@@ -55,9 +55,9 @@ import com.worklog.app.localisation.formatDate
 import com.worklog.app.localisation.formatMoney
 import com.worklog.app.localisation.formatNumber
 import com.worklog.app.localisation.formatPercent
+import com.worklog.app.localisation.invoiceContext
+import com.worklog.app.localisation.invoiceLocale
 import com.worklog.app.localisation.invoicePdfFileName
-import com.worklog.app.localisation.localeFor
-import com.worklog.app.localisation.localizedContext
 import com.worklog.app.pdf.InvoicePrintAdapter
 import com.worklog.app.ui.components.AppTopBar
 import com.worklog.app.ui.components.BannerTone
@@ -415,9 +415,10 @@ private fun InvoicePreviewCard(item: InvoiceItem) {
     val context = LocalContext.current
     val extra = LocalWorkLogColors.current
     val invoice = item.invoice
-    val lc = remember(invoice.language) { localizedContext(context, invoice.language) }
-    val invoiceLocale = remember(invoice.language) { localeFor(invoice.language) }
-    val money = { minor: Long -> formatMoney(minor, invoice.currency, invoiceLocale) }
+    // The preview matches the PDF: invoice text and formatting are always English.
+    val lc = remember { invoiceContext(context) }
+    val previewLocale = remember { invoiceLocale() }
+    val money = { minor: Long -> formatMoney(minor, invoice.currency, previewLocale) }
 
     SectionCard(contentPadding = PaddingValues(0.dp)) {
         Box(
@@ -499,11 +500,11 @@ private fun InvoicePreviewCard(item: InvoiceItem) {
             ThinDivider()
             KeyValueRow(
                 lc.getString(R.string.pdf_invoice_date),
-                formatDate(invoice.invoiceDate, DateFormatOption.SYSTEM, invoiceLocale),
+                formatDate(invoice.invoiceDate, DateFormatOption.SYSTEM, previewLocale),
             )
             KeyValueRow(
                 lc.getString(R.string.pdf_due_date),
-                formatDate(invoice.dueDate, DateFormatOption.SYSTEM, invoiceLocale),
+                formatDate(invoice.dueDate, DateFormatOption.SYSTEM, previewLocale),
             )
             ThinDivider()
             Text(
@@ -542,7 +543,7 @@ private fun InvoicePreviewCard(item: InvoiceItem) {
                         val rate = line.unitRateMinor ?: if (isLegacyExpense) line.totalMinor else null
                         if (qty != null && rate != null) {
                             Text(
-                                text = "${formatNumber(qty, invoiceLocale, 4)} × ${money(rate)}",
+                                text = "${formatNumber(qty, previewLocale, 4)} × ${money(rate)}",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = extra.secondaryText,
                             )
@@ -561,7 +562,7 @@ private fun InvoicePreviewCard(item: InvoiceItem) {
                 KeyValueRow(lc.getString(R.string.pdf_subtotal), money(invoice.totalMinor - invoice.vatMinor))
                 KeyValueRow(
                     if (invoice.vatRatePercent > 0) {
-                        lc.getString(R.string.pdf_vat_line, formatPercent(invoice.vatRatePercent, invoiceLocale))
+                        lc.getString(R.string.pdf_vat_line, formatPercent(invoice.vatRatePercent, previewLocale))
                     } else {
                         lc.getString(R.string.pdf_vat_generic)
                     },
@@ -621,7 +622,7 @@ private fun InvoicePreviewCard(item: InvoiceItem) {
                     Row(verticalAlignment = Alignment.Top, modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
                         Column(Modifier.weight(1f)) {
                             Text(
-                                text = formatDate(payment.date, DateFormatOption.SYSTEM, invoiceLocale),
+                                text = formatDate(payment.date, DateFormatOption.SYSTEM, previewLocale),
                                 style = MaterialTheme.typography.bodySmall,
                                 fontWeight = FontWeight.Medium,
                             )

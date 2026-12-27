@@ -20,7 +20,6 @@ import com.worklog.app.data.repository.JobInput
 import com.worklog.app.data.repository.JobWorkerInput
 import com.worklog.app.data.repository.WorkLogRepository
 import com.worklog.app.data.repository.WorkerInput
-import com.worklog.app.domain.model.AppLanguage
 import com.worklog.app.domain.model.JobStatus
 import com.worklog.app.domain.model.WorkedWith
 import com.worklog.app.localisation.buildInvoiceEmailIntent
@@ -49,7 +48,7 @@ import java.time.LocalDate
 /**
  * Verifies the share/email/print hand-off on Android:
  *  - email and share intents resolve to a handler and carry the PDF as a readable content URI;
- *  - subject/body use the invoice language, not the app language;
+ *  - subject/body are always English, whatever the app language;
  *  - print adapter writes the exact PDF bytes.
  */
 @RunWith(AndroidJUnit4::class)
@@ -88,7 +87,7 @@ class InvoiceMessagingAndPrintInstrumentedTest {
         database.close()
     }
 
-    private suspend fun createRussianInvoice(): com.worklog.app.domain.model.InvoiceItem {
+    private suspend fun createInvoiceWithRussianJobText(): com.worklog.app.domain.model.InvoiceItem {
         val clientId = repo.saveClient(
             ClientInput(
                 name = "Acme Ltd",
@@ -125,17 +124,19 @@ class InvoiceMessagingAndPrintInstrumentedTest {
                 jobId = jobId,
                 invoiceDate = day,
                 dueDate = day + 14,
-                language = AppLanguage.RUSSIAN,
                 billingAmountMinor = 13_000,
                 notes = "Спасибо",
                 paymentInstructions = "Оплатите переводом",
             ),
         )
+        // Older app versions stored the chosen invoice language. Invoice output must stay English.
+        repo.dao.updateInvoice(repo.dao.getInvoice(invoiceId)!!.copy(language = "ru"))
         return repo.getInvoiceForPdf(invoiceId)
     }
 
     private fun writeInvoicePdf(item: com.worklog.app.domain.model.InvoiceItem): Pair<File, ByteArray> {
-        val pdf = InvoicePdfGenerator(context).generate(item)
+        // Generate from a Russian-configured context: the invoice PDF must still be English.
+        val pdf = InvoicePdfGenerator(localizedContext(context, "ru")).generate(item)
         val dir = File(context.cacheDir, "invoices").apply { mkdirs() }
         val file = File(dir, invoicePdfFileName(item.invoice.invoiceNumber))
         file.writeBytes(pdf)
@@ -152,18 +153,24 @@ class InvoiceMessagingAndPrintInstrumentedTest {
     }
 
     @Test
-    fun invoicePdfIsAttachedAndEmailAndShareIntentsResolveInInvoiceLanguage() = runBlocking {
-        val item = createRussianInvoice()
+    fun invoicePdfIsAttachedAndEmailAndShareIntentsResolveInEnglish() = runBlocking {
+        val item = createInvoiceWithRussianJobText()
         assertEquals("INV-001", item.invoice.invoiceNumber)
+        // A legacy stored invoice language is ignored by the PDF, email and preview.
         assertEquals("ru", item.invoice.language)
         val (file, pdfBytes) = writeInvoicePdf(item)
 
-        val lt = localizedContext(context, "ru")
-        val expectedSubject = lt.getString(R.string.email_subject, "INV-001", "Уборка и мытьё окон")
-        val expectedBody = lt.getString(R.string.email_body, "INV-001", "Jonas Jonaitis\nExample Cleaning Ltd")
+        val en = localizedContext(context, "en")
+        val ru = localizedContext(context, "ru")
+        val expectedSubject = en.getString(R.string.email_subject, "INV-001", "Уборка и мытьё окон")
+        val expectedBody = en.getString(R.string.email_body, "INV-001", "Jonas Jonaitis\nExample Cleaning Ltd")
         assertEquals(expectedSubject, invoiceEmailSubject(context, item))
         assertEquals(expectedBody, invoiceEmailBody(context, item))
-        assertFalse("Invoice email must not silently fall back to English", expectedSubject.contains("Invoice INV-001"))
+        // A Russian app context must not change the English invoice email either.
+        assertEquals(expectedSubject, invoiceEmailSubject(ru, item))
+        assertEquals(expectedBody, invoiceEmailBody(ru, item))
+        assertTrue("Invoice email subject must be English", expectedSubject.startsWith("Invoice INV-001"))
+        assertFalse("Invoice email subject must not be Russian", expectedSubject.contains("Счёт"))
         assertFalse("Private colleague name must never be in email text", expectedBody.contains("Ruth"))
         assertFalse("Email body must not contain earnings", expectedBody.contains("50%"))
 
@@ -197,7 +204,7 @@ class InvoiceMessagingAndPrintInstrumentedTest {
 
     @Test
     fun printAdapterWritesTheExactPdfBytes(): Unit = runBlocking {
-        val item = createRussianInvoice()
+        val item = createInvoiceWithRussianJobText()
         val (_, pdfBytes) = writeInvoicePdf(item)
         val adapter = InvoicePrintAdapter(context, "INV-001.pdf", pdfBytes)
         val outFile = File(context.cacheDir, "pdf-test-print.pdf").apply { delete() }

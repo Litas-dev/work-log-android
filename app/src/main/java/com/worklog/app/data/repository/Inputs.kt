@@ -1,6 +1,5 @@
 package com.worklog.app.data.repository
 
-import com.worklog.app.domain.model.AppLanguage
 import com.worklog.app.domain.model.JobStatus
 import com.worklog.app.domain.model.PaymentMethod
 import com.worklog.app.domain.model.RepeatRule
@@ -57,7 +56,6 @@ data class ClientInvoiceInput(
     val jobIds: List<Long>,
     val invoiceDate: Long,
     val dueDate: Long,
-    val language: AppLanguage,
     val notes: String = "",
     val paymentInstructions: String = "",
 )
@@ -85,7 +83,6 @@ data class InvoiceInput(
     val jobId: Long,
     val invoiceDate: Long,
     val dueDate: Long,
-    val language: AppLanguage,
     val billingAmountMinor: Long,
     val notes: String = "",
     val paymentInstructions: String = "",
@@ -100,7 +97,6 @@ data class InvoiceInput(
 data class InvoiceEditInput(
     val invoiceDate: Long,
     val dueDate: Long,
-    val language: AppLanguage,
     val billingAmountMinor: Long? = null,
     val notes: String = "",
     val paymentInstructions: String = "",

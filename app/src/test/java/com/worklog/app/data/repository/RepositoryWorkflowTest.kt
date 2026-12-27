@@ -7,7 +7,6 @@ import com.worklog.app.data.database.BusinessSettingsEntity
 import com.worklog.app.data.database.WorkLogDatabase
 import com.worklog.app.domain.model.AppError
 import com.worklog.app.domain.model.AppException
-import com.worklog.app.domain.model.AppLanguage
 import com.worklog.app.domain.model.InvoiceBaseStatus
 import com.worklog.app.domain.model.InvoiceDisplayStatus
 import com.worklog.app.domain.model.JobStatus
@@ -272,7 +271,6 @@ class RepositoryWorkflowTest {
                     jobId = scheduled,
                     invoiceDate = day,
                     dueDate = day2,
-                    language = AppLanguage.ENGLISH,
                     billingAmountMinor = 10_000,
                 ),
             )
@@ -437,7 +435,6 @@ class RepositoryWorkflowTest {
                 jobId = jobId,
                 invoiceDate = day,
                 dueDate = (day + 14),
-                language = AppLanguage.RUSSIAN,
                 billingAmountMinor = 13_000,
                 notes = "Ačiū",
                 paymentInstructions = "Mokėti pavedimu",
@@ -445,7 +442,7 @@ class RepositoryWorkflowTest {
         )
         val invoice = repo.dao.getInvoice(invoiceId)!!
         assertEquals("INV-001", invoice.invoiceNumber)
-        assertEquals("ru", invoice.language)
+        assertEquals("en", invoice.language)
         assertEquals("GBP", invoice.currency)
         assertEquals(InvoiceBaseStatus.READY.name, invoice.baseStatus)
         assertEquals(13_000L, invoice.totalMinor)
@@ -501,12 +498,12 @@ class RepositoryWorkflowTest {
         // The job is now fully billed: no accidental duplicate or additional invoice is allowed.
         expectError(AppError.INVOICE_ALREADY_EXISTS) {
             repo.createInvoice(
-                InvoiceInput(jobId, day, day2, AppLanguage.ENGLISH, 1000, allowAdditionalInvoice = false),
+                InvoiceInput(jobId, day, day2, 1000, allowAdditionalInvoice = false),
             )
         }
         expectError(AppError.INVOICE_FULLY_BILLED) {
             repo.createInvoice(
-                InvoiceInput(jobId, day, day2, AppLanguage.ENGLISH, 1000, allowAdditionalInvoice = true),
+                InvoiceInput(jobId, day, day2, 1000, allowAdditionalInvoice = true),
             )
         }
         assertEquals(1, repo.dao.getInvoicesForJob(jobId).size)
@@ -539,7 +536,6 @@ class RepositoryWorkflowTest {
                 jobId = jobId,
                 invoiceDate = day,
                 dueDate = (day + 14),
-                language = AppLanguage.ENGLISH,
                 billingAmountMinor = 5000,
                 saveAsDraft = true,
             ),
@@ -555,7 +551,6 @@ class RepositoryWorkflowTest {
                 jobId = jobId,
                 invoiceDate = day,
                 dueDate = (day + 14),
-                language = AppLanguage.RUSSIAN,
                 billingAmountMinor = 8000,
             ),
         )
@@ -564,18 +559,18 @@ class RepositoryWorkflowTest {
         assertEquals(8000L, repo.dao.getInvoiceItems(first).single().totalMinor)
         expectError(AppError.INVOICE_ALREADY_EXISTS) {
             repo.createInvoice(
-                InvoiceInput(jobId, day, (day + 14), AppLanguage.ENGLISH, 5000, allowAdditionalInvoice = false),
+                InvoiceInput(jobId, day, (day + 14), 5000, allowAdditionalInvoice = false),
             )
         }
         // Over-billing the remaining 12000 is rejected even with explicit confirmation.
         expectError(AppError.AMOUNT_EXCEEDS_UNBILLED) {
             repo.createInvoice(
-                InvoiceInput(jobId, day, (day + 14), AppLanguage.ENGLISH, 12_001, allowAdditionalInvoice = true),
+                InvoiceInput(jobId, day, (day + 14), 12_001, allowAdditionalInvoice = true),
             )
         }
         // Second staged invoice with explicit confirmation: 7000. Total billed 15000.
         val second = repo.createInvoice(
-            InvoiceInput(jobId, day, (day + 14), AppLanguage.ENGLISH, 7000, allowAdditionalInvoice = true),
+            InvoiceInput(jobId, day, (day + 14), 7000, allowAdditionalInvoice = true),
         )
         assertEquals("INV-003", repo.dao.getInvoice(second)!!.invoiceNumber)
         assertEquals(0L, repo.dao.getInvoice(second)!!.paymentsAtIssueMinor)
@@ -583,12 +578,12 @@ class RepositoryWorkflowTest {
 
         // A third invoice for the remaining 5000 is allowed, then the job is fully billed.
         val third = repo.createInvoice(
-            InvoiceInput(jobId, day, (day + 14), AppLanguage.ENGLISH, 5000, allowAdditionalInvoice = true),
+            InvoiceInput(jobId, day, (day + 14), 5000, allowAdditionalInvoice = true),
         )
         assertEquals(20_000L, listOf(first, second, third).sumOf { repo.dao.getInvoice(it)!!.totalMinor })
         expectError(AppError.INVOICE_FULLY_BILLED) {
             repo.createInvoice(
-                InvoiceInput(jobId, day, (day + 14), AppLanguage.ENGLISH, 1, allowAdditionalInvoice = true),
+                InvoiceInput(jobId, day, (day + 14), 1, allowAdditionalInvoice = true),
             )
         }
 
@@ -609,7 +604,7 @@ class RepositoryWorkflowTest {
         val frozen = repo.getInvoiceForPdf(first)
         assertEquals("Original Client", frozen.invoice.clientName)
         assertEquals("Deep clean, kitchen and stairs", frozen.invoice.jobDescription)
-        assertEquals("ru", frozen.invoice.language)
+        assertEquals("en", frozen.invoice.language)
         assertEquals(8000L, frozen.invoice.totalMinor)
         assertEquals(InvoiceDisplayStatus.READY, frozen.financials.displayStatus)
 
@@ -629,7 +624,7 @@ class RepositoryWorkflowTest {
     }
 
     @Test
-    fun invoicePrefixSequenceLanguageAndCurrencyRules_areRespected() = runBlocking {
+    fun invoicePrefixSequenceAndEnglishInvoiceLanguageRules_areRespected() = runBlocking {
         val settings = repo.getSettingsOrDefault().copy(currency = "EUR", defaultInvoicePrefix = "SASK-", nextInvoiceNumber = 7)
         repo.saveSettings(settings)
         val client = newClient()
@@ -650,25 +645,25 @@ class RepositoryWorkflowTest {
         expectError(AppError.INVALID_TERMS) { repo.saveSettings(repo.getSettingsOrDefault().copy(defaultPaymentTermsDays = 400)) }
 
         val first = repo.createInvoice(
-            InvoiceInput(jobId, day, (day + 14), AppLanguage.ENGLISH, 10_000),
+            InvoiceInput(jobId, day, (day + 14), 10_000),
         )
         assertEquals("SASK-007", repo.dao.getInvoice(first)!!.invoiceNumber)
         assertEquals("EUR", repo.dao.getInvoice(first)!!.currency)
         assertEquals(8, repo.dao.getSettings()!!.nextInvoiceNumber)
 
-        // Language of the invoice is independent of the settings/app language and can differ per invoice.
-        val ltInvoice = repo.createInvoice(
-            InvoiceInput(jobId, day, (day + 14), AppLanguage.RUSSIAN, 1000, allowAdditionalInvoice = true),
+        // Invoices are always stored in English, whatever the app language or invoice text.
+        val extraInvoice = repo.createInvoice(
+            InvoiceInput(jobId, day, (day + 14), 1000, allowAdditionalInvoice = true),
         )
-        assertEquals("SASK-008", repo.dao.getInvoice(ltInvoice)!!.invoiceNumber)
-        assertEquals("ru", repo.dao.getInvoice(ltInvoice)!!.language)
+        assertEquals("SASK-008", repo.dao.getInvoice(extraInvoice)!!.invoiceNumber)
+        assertEquals("en", repo.dao.getInvoice(extraInvoice)!!.language)
         assertEquals("en", repo.dao.getInvoice(first)!!.language)
 
         expectError(AppError.INVALID_INVOICE_DATES) {
-            repo.createInvoice(InvoiceInput(jobId, day2, day, AppLanguage.ENGLISH, 100, allowAdditionalInvoice = true))
+            repo.createInvoice(InvoiceInput(jobId, day2, day, 100, allowAdditionalInvoice = true))
         }
         expectError(AppError.INVALID_INVOICE_AMOUNT) {
-            repo.createInvoice(InvoiceInput(jobId, day, day2, AppLanguage.ENGLISH, 0, allowAdditionalInvoice = true))
+            repo.createInvoice(InvoiceInput(jobId, day, day2, 0, allowAdditionalInvoice = true))
         }
         expectError(AppError.INVALID_PAYMENT_INVOICE) {
             repo.savePayment(
@@ -683,17 +678,17 @@ class RepositoryWorkflowTest {
         val jobId = saveJob(client, workers = listOf(JobWorkerInput(ownerId(), BigDecimal("100"))))
         repo.saveSettings(repo.getSettingsOrDefault().copy(businessName = "   "))
         expectError(AppError.SELLER_NAME_REQUIRED) {
-            repo.createInvoice(InvoiceInput(jobId, day, day2, AppLanguage.ENGLISH, 1000))
+            repo.createInvoice(InvoiceInput(jobId, day, day2, 1000))
         }
         repo.saveSettings(repo.getSettingsOrDefault().copy(businessName = "Example Cleaning Ltd"))
 
         // A draft can be deleted; a ready invoice cannot.
-        val draft = repo.createInvoice(InvoiceInput(jobId, day, day2, AppLanguage.ENGLISH, 1000, saveAsDraft = true))
+        val draft = repo.createInvoice(InvoiceInput(jobId, day, day2, 1000, saveAsDraft = true))
         repo.deleteInvoice(draft)
         assertEquals(0, repo.dao.getInvoicesForJob(jobId).size)
         expectError(AppError.INVOICE_NOT_FOUND) { repo.deleteInvoice(draft) }
 
-        val id = repo.createInvoice(InvoiceInput(jobId, day, day2, AppLanguage.ENGLISH, 1000))
+        val id = repo.createInvoice(InvoiceInput(jobId, day, day2, 1000))
         assertEquals(InvoiceBaseStatus.READY.name, repo.dao.getInvoice(id)!!.baseStatus)
         expectError(AppError.INVALID_INVOICE_STATUS_CHANGE) { repo.updateInvoiceStatus(id, InvoiceBaseStatus.READY) }
         expectError(AppError.INVALID_INVOICE_STATUS_CHANGE) { repo.updateInvoiceStatus(id, InvoiceBaseStatus.DRAFT) }
@@ -715,7 +710,6 @@ class RepositoryWorkflowTest {
                 jobId = jobId,
                 invoiceDate = day,
                 dueDate = day + 14,
-                language = AppLanguage.ENGLISH,
                 billingAmountMinor = 13_000,
                 notes = "Old note",
                 paymentInstructions = "Old instructions",
@@ -733,7 +727,6 @@ class RepositoryWorkflowTest {
             InvoiceEditInput(
                 invoiceDate = day2,
                 dueDate = day3,
-                language = AppLanguage.RUSSIAN,
                 billingAmountMinor = 8000,
                 notes = "Fixed note",
                 paymentInstructions = "Pay by card",
@@ -744,7 +737,7 @@ class RepositoryWorkflowTest {
         assertEquals(InvoiceBaseStatus.READY.name, updated.baseStatus)
         assertEquals(day2, updated.invoiceDate)
         assertEquals(day3, updated.dueDate)
-        assertEquals("ru", updated.language)
+        assertEquals("en", updated.language)
         assertEquals(8000L, updated.totalMinor)
         assertEquals("Fixed note", updated.notes)
         assertEquals("Pay by card", updated.paymentInstructions)
@@ -768,7 +761,7 @@ class RepositoryWorkflowTest {
         assertEquals(5000L, jobItem.unbilledMinor)
 
         // Raising the amount to the full job value rebuilds the labour and expense lines.
-        repo.updateInvoice(invoiceId, InvoiceEditInput(day, day + 14, AppLanguage.ENGLISH, 13_000))
+        repo.updateInvoice(invoiceId, InvoiceEditInput(day, day + 14, 13_000))
         val fullItems = repo.dao.getInvoiceItems(invoiceId)
         assertEquals(listOf("LABOUR", "EXPENSES"), fullItems.map { it.kind })
         assertEquals(13_000L, fullItems.sumOf { it.totalMinor })
@@ -777,7 +770,7 @@ class RepositoryWorkflowTest {
         // After the invoice is sent it can no longer change.
         repo.updateInvoiceStatus(invoiceId, InvoiceBaseStatus.SENT)
         expectError(AppError.INVOICE_NOT_EDITABLE) {
-            repo.updateInvoice(invoiceId, InvoiceEditInput(day, day + 14, AppLanguage.ENGLISH, 1000))
+            repo.updateInvoice(invoiceId, InvoiceEditInput(day, day + 14, 1000))
         }
         assertEquals(13_000L, repo.dao.getInvoice(invoiceId)!!.totalMinor)
     }
@@ -791,23 +784,23 @@ class RepositoryWorkflowTest {
         assertEquals(24_000L, job.totalMinor)
         assertEquals(4000L, job.vatMinor)
 
-        val invoiceId = repo.createInvoice(InvoiceInput(jobId, day, day + 14, AppLanguage.ENGLISH, 24_000))
+        val invoiceId = repo.createInvoice(InvoiceInput(jobId, day, day + 14, 24_000))
         assertEquals(4000L, repo.dao.getInvoice(invoiceId)!!.vatMinor)
         assertEquals("GB123456789", repo.dao.getInvoice(invoiceId)!!.sellerVatNumber)
 
         // A part amount keeps the same VAT share as the job.
-        repo.updateInvoice(invoiceId, InvoiceEditInput(day, day + 14, AppLanguage.LITHUANIAN, 12_000))
+        repo.updateInvoice(invoiceId, InvoiceEditInput(day, day + 14, 12_000))
         val part = repo.dao.getInvoice(invoiceId)!!
         assertEquals(12_000L, part.totalMinor)
         assertEquals(2000L, part.vatMinor)
         assertEquals(20.0, part.vatRatePercent, 0.0)
-        assertEquals("lt", part.language)
+        assertEquals("en", part.language)
         val partItem = repo.dao.getInvoiceItems(invoiceId).single()
         assertEquals("PARTIAL", partItem.kind)
         assertEquals(10_000L, partItem.totalMinor)
 
         // Back to the full amount: VAT returns to the job VAT and the labour line is rebuilt.
-        repo.updateInvoice(invoiceId, InvoiceEditInput(day, day + 14, AppLanguage.ENGLISH, 24_000))
+        repo.updateInvoice(invoiceId, InvoiceEditInput(day, day + 14, 24_000))
         val full = repo.dao.getInvoice(invoiceId)!!
         assertEquals(4000L, full.vatMinor)
         assertEquals(20_000L, repo.dao.getInvoiceItems(invoiceId).single().totalMinor)
@@ -825,7 +818,6 @@ class RepositoryWorkflowTest {
                 jobIds = listOf(jobA, jobB),
                 invoiceDate = day,
                 dueDate = day + 14,
-                language = AppLanguage.ENGLISH,
                 notes = "First",
             ),
         )
@@ -838,7 +830,6 @@ class RepositoryWorkflowTest {
             InvoiceEditInput(
                 invoiceDate = day2,
                 dueDate = day3,
-                language = AppLanguage.RUSSIAN,
                 // Combined invoice amounts follow the jobs; this value is ignored.
                 billingAmountMinor = 999,
                 notes = "Fixed combined",
@@ -847,7 +838,7 @@ class RepositoryWorkflowTest {
         )
         val edited = repo.dao.getInvoice(combined)!!
         assertEquals(18_000L, edited.totalMinor)
-        assertEquals("ru", edited.language)
+        assertEquals("en", edited.language)
         assertEquals(day2, edited.invoiceDate)
         assertEquals(day3, edited.dueDate)
         assertEquals("Fixed combined", edited.notes)
@@ -860,31 +851,31 @@ class RepositoryWorkflowTest {
 
         // Staged invoices on one job cannot overlap their amounts and validate input.
         val jobC = saveJob(client, hours = "4", rateMinor = 3000, expensesMinor = 0, workers = ownerOnly)
-        val draft = repo.createInvoice(InvoiceInput(jobC, day, day + 14, AppLanguage.ENGLISH, 5000, saveAsDraft = true))
-        repo.updateInvoice(draft, InvoiceEditInput(day, day + 14, AppLanguage.ENGLISH, 4000, notes = "Draft fixed"))
+        val draft = repo.createInvoice(InvoiceInput(jobC, day, day + 14, 5000, saveAsDraft = true))
+        repo.updateInvoice(draft, InvoiceEditInput(day, day + 14, 4000, notes = "Draft fixed"))
         assertEquals(4000L, repo.dao.getInvoice(draft)!!.totalMinor)
         assertEquals(InvoiceBaseStatus.DRAFT.name, repo.dao.getInvoice(draft)!!.baseStatus)
         assertEquals("Draft fixed", repo.dao.getInvoice(draft)!!.notes)
 
-        val second = repo.createInvoice(InvoiceInput(jobC, day, day + 14, AppLanguage.ENGLISH, 5000, allowAdditionalInvoice = true))
+        val second = repo.createInvoice(InvoiceInput(jobC, day, day + 14, 5000, allowAdditionalInvoice = true))
         // Remaining for the draft: 12000 - 5000 = 7000.
         expectError(AppError.AMOUNT_EXCEEDS_UNBILLED) {
-            repo.updateInvoice(draft, InvoiceEditInput(day, day + 14, AppLanguage.ENGLISH, 7001))
+            repo.updateInvoice(draft, InvoiceEditInput(day, day + 14, 7001))
         }
         expectError(AppError.INVALID_INVOICE_AMOUNT) {
-            repo.updateInvoice(draft, InvoiceEditInput(day, day + 14, AppLanguage.ENGLISH, 0))
+            repo.updateInvoice(draft, InvoiceEditInput(day, day + 14, 0))
         }
         expectError(AppError.INVALID_INVOICE_DATES) {
-            repo.updateInvoice(draft, InvoiceEditInput(day3, day2, AppLanguage.ENGLISH, 4000))
+            repo.updateInvoice(draft, InvoiceEditInput(day3, day2, 4000))
         }
         expectError(AppError.INVOICE_NOT_FOUND) {
-            repo.updateInvoice(99_999, InvoiceEditInput(day, day + 14, AppLanguage.ENGLISH, 1000))
+            repo.updateInvoice(99_999, InvoiceEditInput(day, day + 14, 1000))
         }
-        repo.updateInvoice(draft, InvoiceEditInput(day, day + 14, AppLanguage.ENGLISH, 7000))
+        repo.updateInvoice(draft, InvoiceEditInput(day, day + 14, 7000))
         assertEquals(7000L, repo.dao.getInvoice(draft)!!.totalMinor)
         assertEquals(5000L, repo.dao.getInvoice(second)!!.totalMinor)
         expectError(AppError.AMOUNT_EXCEEDS_UNBILLED) {
-            repo.updateInvoice(second, InvoiceEditInput(day, day + 14, AppLanguage.ENGLISH, 5001))
+            repo.updateInvoice(second, InvoiceEditInput(day, day + 14, 5001))
         }
     }
 
