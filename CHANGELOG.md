@@ -2,9 +2,9 @@
 
 All notable changes to Work Log are recorded here. Versions follow semantic versioning and GitHub release tags use the `vX.Y.Z` format.
 
-## Join approval - unreleased
+## v1.4.2 - 2026-12-27 (pre-release)
 
-A person who joins a team with the invite code now waits for the owner to accept or decline the request. No release yet; versionCode stays 14. Publish `firebase/firestore.rules` from this version before you use the new join flow: the old app join is refused by the new rules.
+A person who joins a team with the invite code now waits for the owner to accept or decline the request. versionCode 15, Room schema v7. Publish `firebase/firestore.rules` from this version in Firebase Console before you use the join flow: the old app join is refused by the new rules.
 
 ### Added
 
