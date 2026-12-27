@@ -1,0 +1,25 @@
+name: Apply member approval patch
+on:
+  push:
+    branches: [member-approval]
+permissions:
+  contents: write
+jobs:
+  apply:
+    if: github.actor != 'github-actions[bot]'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: member-approval
+      - name: Apply patch
+        run: |
+          curl -fsSL https://work-log-download-bb4b47-preview.freebuff.site/mb-approval-9c1.patch.xz -o "$RUNNER_TEMP/p.xz"
+          echo "c9fa1b547c1aa92fa6c70184f95f242ee377ff54ea9971e7ca49badb04db7770  $RUNNER_TEMP/p.xz" | sha256sum -c -
+          xz -dc "$RUNNER_TEMP/p.xz" > "$RUNNER_TEMP/p.patch"
+          git apply --index "$RUNNER_TEMP/p.patch"
+          git rm -q .github/workflows/apply-member-approval.yml
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -q -m "Ask the team owner before a person joins the team" -m "Co-Authored-By: Freebuff <noreply@freebuff.com>"
+          git push origin HEAD:member-approval
