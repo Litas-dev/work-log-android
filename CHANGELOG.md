@@ -2,6 +2,19 @@
 
 All notable changes to Work Log are recorded here. Versions follow semantic versioning and GitHub release tags use the `vX.Y.Z` format.
 
+## Join approval - unreleased
+
+A person who joins a team with the invite code now waits for the owner to accept or decline the request. No release yet; versionCode stays 14. Publish `firebase/firestore.rules` from this version before you use the new join flow: the old app join is refused by the new rules.
+
+### Added
+
+- Join requests: the person who enters the invite code sends a request and sees a waiting screen with "Check again" and "Cancel request". The owner sees "Requests to join" on the Team screen and taps "Accept" or "Decline". Only accepted people become team members and see team jobs.
+- A pending requester whose account is linked to an email keeps that account when the owner declines: the next request uses the same user id, and email sign-in on a new phone keeps waiting for the answer.
+
+### Security
+
+- Rules: a new member document must be pending (`status = pending`). The owner accepts it (status active, `memberCount + 1`, `pendingCount - 1`) or declines it (request removed, `pendingCount - 1`). A pending requester can read only the team document and their own member document; the members list, jobs, entries, payments and invite stay closed. Join requests count toward the limit of 50.
+
 ## v1.4.1 - unreleased
 
 Give jobs to your team from the normal Jobs screen, and a simpler app for workers. versionCode 14, Room schema v7. The Firestore rules are the same as in v1.4.0.

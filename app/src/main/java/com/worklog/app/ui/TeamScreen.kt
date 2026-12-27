@@ -60,6 +60,7 @@ import com.worklog.app.team.TeamException
 import com.worklog.app.team.TeamJobItem
 import com.worklog.app.team.TeamJobStatus
 import com.worklog.app.team.TeamMemberDto
+import com.worklog.app.team.TeamMemberStatus
 import com.worklog.app.team.TeamSession
 import com.worklog.app.team.assignedList
 import com.worklog.app.team.outstandingCashByCurrency
@@ -173,7 +174,7 @@ fun TeamScreen(
         TeamCalendarScreen(
             title = stringResource(R.string.team_calendar_title),
             jobs = jobs.map { it.job },
-            members = members,
+            members = members.filter { it.status != TeamMemberStatus.PENDING },
             showWorkers = true,
             onBack = { showCalendar = false },
             onOpenJob = { showCalendar = false },
@@ -191,6 +192,15 @@ fun TeamScreen(
         if (currentSession == null) {
             TeamJoinContent(
                 vm = vm,
+                syncError = syncError,
+                snackbar = snackbar,
+                modifier = Modifier.fillMaxSize().padding(padding),
+            )
+        } else if (currentSession.pending) {
+            TeamPendingContent(
+                vm = vm,
+                session = currentSession,
+                syncing = syncing,
                 syncError = syncError,
                 snackbar = snackbar,
                 modifier = Modifier.fillMaxSize().padding(padding),
@@ -338,6 +348,100 @@ private fun TeamJoinContent(
     }
 }
 
+/** Shown after a worker asked to join: the owner must accept the request first. */
+@Composable
+private fun TeamPendingContent(
+    vm: WorkLogViewModel,
+    session: TeamSession,
+    syncing: Boolean,
+    syncError: TeamError?,
+    snackbar: SnackbarHostState,
+    modifier: Modifier = Modifier,
+) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val extra = LocalWorkLogColors.current
+    var confirmCancel by remember { mutableStateOf(false) }
+
+    LazyColumn(
+        modifier = modifier,
+        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 28.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        item {
+            SectionCard {
+                Text(
+                    text = stringResource(R.string.team_pending_heading),
+                    style = MaterialTheme.typography.titleLarge,
+                    fontWeight = FontWeight.Bold,
+                )
+                Spacer(Modifier.height(6.dp))
+                Text(
+                    text = if (session.teamName.isBlank()) {
+                        stringResource(R.string.team_pending_message_generic)
+                    } else {
+                        stringResource(R.string.team_pending_message, session.teamName)
+                    },
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = extra.secondaryText,
+                )
+                Spacer(Modifier.height(12.dp))
+                PrimaryButton(
+                    text = if (syncing) stringResource(R.string.team_pending_checking) else stringResource(R.string.team_pending_check),
+                    onClick = { scope.launch { vm.syncTeam() } },
+                    enabled = !syncing,
+                    loading = syncing,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                Spacer(Modifier.height(8.dp))
+                SecondaryButton(
+                    text = stringResource(R.string.team_pending_cancel),
+                    onClick = { confirmCancel = true },
+                    enabled = !syncing,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                if (syncError != null) {
+                    Spacer(Modifier.height(8.dp))
+                    Text(
+                        text = stringResource(
+                            when (syncError) {
+                                TeamError.NETWORK, TeamError.SERVER -> R.string.team_pending_offline
+                                else -> teamErrorRes(syncError)
+                            },
+                        ),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.error,
+                    )
+                }
+            }
+        }
+    }
+
+    if (confirmCancel) {
+        AlertDialog(
+            onDismissRequest = { confirmCancel = false },
+            title = { Text(stringResource(R.string.team_pending_cancel_title)) },
+            text = { Text(stringResource(R.string.team_pending_cancel_message)) },
+            confirmButton = {
+                TextButton(onClick = {
+                    confirmCancel = false
+                    scope.launch {
+                        val result = vm.leaveTeam()
+                        if (result.isFailure) {
+                            snackbar.showSnackbar(
+                                context.getString(teamErrorRes((result.exceptionOrNull() as? TeamException)?.error ?: TeamError.NETWORK)),
+                            )
+                        }
+                    }
+                }) { Text(stringResource(R.string.team_pending_cancel), color = MaterialTheme.colorScheme.error) }
+            },
+            dismissButton = {
+                TextButton(onClick = { confirmCancel = false }) { Text(stringResource(R.string.team_cancel)) }
+            },
+        )
+    }
+}
+
 @Composable
 private fun TeamHomeContent(
     vm: WorkLogViewModel,
@@ -379,6 +483,9 @@ private fun TeamHomeContent(
     val memberList = members.ifEmpty {
         listOf(TeamMemberDto(session.memberId, session.memberName, session.role))
     }
+    // People who asked to join are listed separately until the owner accepts them.
+    val activeMembers = memberList.filter { it.status != TeamMemberStatus.PENDING }
+    val pendingMembers = memberList.filter { it.status == TeamMemberStatus.PENDING }
 
     LazyColumn(
         modifier = modifier,
@@ -471,7 +578,7 @@ private fun TeamHomeContent(
         item { SectionHeading(text = stringResource(R.string.team_members_title)) }
         item {
             SectionCard {
-                memberList.forEachIndexed { index, member ->
+                activeMembers.forEachIndexed { index, member ->
                     if (index > 0) HorizontalDivider(Modifier.padding(vertical = 6.dp))
                     Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
                         Column(Modifier.weight(1f)) {
@@ -486,6 +593,44 @@ private fun TeamHomeContent(
                             TextButton(onClick = { memberToRemove = member }) {
                                 Text(stringResource(R.string.team_remove_member), color = MaterialTheme.colorScheme.error)
                             }
+                        }
+                    }
+                }
+            }
+        }
+
+        if (session.isOwner && pendingMembers.isNotEmpty()) {
+            item { SectionHeading(text = stringResource(R.string.team_requests_title)) }
+            item {
+                SectionCard {
+                    Text(
+                        text = stringResource(R.string.team_requests_hint),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = extra.secondaryText,
+                    )
+                    pendingMembers.forEachIndexed { index, member ->
+                        if (index > 0) HorizontalDivider(Modifier.padding(vertical = 6.dp))
+                        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
+                            Column(Modifier.weight(1f)) {
+                                Text(member.name, style = MaterialTheme.typography.bodyLarge)
+                                Text(
+                                    text = stringResource(R.string.team_role_member),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = extra.secondaryText,
+                                )
+                            }
+                            TextButton(onClick = {
+                                scope.launch {
+                                    val result = vm.acceptTeamMember(member.id)
+                                    if (result.isFailure) showError(result.exceptionOrNull()!!)
+                                }
+                            }) { Text(stringResource(R.string.team_accept)) }
+                            TextButton(onClick = {
+                                scope.launch {
+                                    val result = vm.declineTeamMember(member.id)
+                                    if (result.isFailure) showError(result.exceptionOrNull()!!)
+                                }
+                            }) { Text(stringResource(R.string.team_decline), color = MaterialTheme.colorScheme.error) }
                         }
                     }
                 }
@@ -526,7 +671,7 @@ private fun TeamHomeContent(
                     )
                 }
             }
-            val memberNames = memberList.associate { it.id to it.name }
+            val memberNames = activeMembers.associate { it.id to it.name }
             items(jobs, key = { it.job.id }) { item ->
                 val job = item.job
                 SectionCard {
@@ -643,7 +788,7 @@ private fun TeamHomeContent(
         TeamJobDialog(
             state = form,
             currency = currency,
-            members = memberList,
+            members = activeMembers,
             allJobs = jobs.map { it.job },
             onDismiss = { jobForm = null },
             onSave = { draft ->
@@ -1125,4 +1270,5 @@ internal fun teamErrorRes(error: TeamError): Int = when (error) {
     TeamError.EMAIL_IN_USE -> R.string.team_error_email_in_use
     TeamError.BAD_CREDENTIALS -> R.string.team_error_bad_credentials
     TeamError.NO_TEAM -> R.string.team_error_no_team
+    TeamError.REQUEST_DECLINED -> R.string.team_error_request_declined
 }

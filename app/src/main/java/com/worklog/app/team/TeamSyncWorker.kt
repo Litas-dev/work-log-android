@@ -25,15 +25,20 @@ class TeamSyncWorker(
             if (session != null) {
                 val result = repository.sync()
                 if (app.container.teamJobBridge.afterSync(result.members)) repository.sync()
-                val prefs = app.container.preferences.snapshot()
-                TeamJobAlerts.afterSync(
-                    context = applicationContext,
-                    session = session,
-                    result = result,
-                    jobs = app.container.database.workLogDao().getAllTeamJobs(session.teamId),
-                    languageTag = prefs.languageTag,
-                    hideDetails = prefs.appLock,
-                )
+                // No job alerts while the request still waits for the owner. An accepted member
+                // has an active session after the sync and gets the alerts normally.
+                val current = repository.session.first()
+                if (current != null && !current.pending) {
+                    val prefs = app.container.preferences.snapshot()
+                    TeamJobAlerts.afterSync(
+                        context = applicationContext,
+                        session = current,
+                        result = result,
+                        jobs = app.container.database.workLogDao().getAllTeamJobs(current.teamId),
+                        languageTag = prefs.languageTag,
+                        hideDetails = prefs.appLock,
+                    )
+                }
             }
             Result.success()
         } catch (error: TeamException) {

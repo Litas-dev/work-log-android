@@ -39,7 +39,8 @@ class TeamJobBridge(
         val session = ownerSession() ?: return
         // The owner is always in a complete list. Never unlink people because of a partial one.
         if (members.none { it.id == session.memberId }) return
-        val others = members.filter { it.id != session.memberId }
+        // People who only asked to join are not colleagues yet. They are linked after the owner accepts them.
+        val others = members.filter { it.id != session.memberId && it.status != TeamMemberStatus.PENDING }
         database.withTransaction {
             val now = System.currentTimeMillis()
             val ids = others.map { it.id }.toSet()

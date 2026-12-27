@@ -79,6 +79,22 @@ class TeamRepositoryIntegrationTest {
         databaseB.close()
     }
 
+    /** Joins with a code, then the owner accepts the request and the worker becomes a member. */
+    private suspend fun joinApproved(
+        ownerRepo: TeamRepository,
+        workerRepo: TeamRepository,
+        inviteCode: String,
+        name: String,
+    ): TeamSession {
+        val request = workerRepo.joinTeam(inviteCode, name)
+        assertTrue("A new member must wait for the owner", request.pending)
+        ownerRepo.acceptMember(request.memberId)
+        workerRepo.sync()
+        val active = workerRepo.session.first()!!
+        assertFalse("The member is active after the owner accepts", active.pending)
+        return active
+    }
+
     @Test
     fun twoMembersShareJobsAndHours_otherTeamCannotSeeThem_andRemovalRevokesAccess() = runBlocking {
         val owner = repoA.createTeam("Clean Team", "Anna")
@@ -86,7 +102,7 @@ class TeamRepositoryIntegrationTest {
         assertEquals("Clean Team", owner.teamName)
         assertEquals(projectId, owner.serverUrl)
 
-        val member = repoB.joinTeam(owner.inviteCode.lowercase(), "Ben")
+        val member = joinApproved(repoA, repoB, owner.inviteCode.lowercase(), "Ben")
         assertEquals(owner.teamId, member.teamId)
         assertFalse(member.isOwner)
 
@@ -193,7 +209,7 @@ class TeamRepositoryIntegrationTest {
         assertFalse(databaseA.workLogDao().getTeamJob(jobId, owner.teamId)!!.dirty)
 
         // A second device joins after the job exists. An unassigned job stays off that phone.
-        val member = repoB.joinTeam(owner.inviteCode, "Ben")
+        val member = joinApproved(repoA, repoB, owner.inviteCode, "Ben")
         repoB.sync()
         assertTrue(repoB.observeJobs(member.teamId).first().isEmpty())
         // The owner assigns the job to Ben; the next sync brings it to Ben's phone.
@@ -224,7 +240,7 @@ class TeamRepositoryIntegrationTest {
 
         repoA.sync()
         assertFalse(databaseA.workLogDao().getTeamJob(jobId, owner.teamId)!!.dirty)
-        val member = repoB.joinTeam(owner.inviteCode, "Ben")
+        val member = joinApproved(repoA, repoB, owner.inviteCode, "Ben")
         repoA.saveJob(jobId, "Changed by Anna", "", "", day, "GBP", assignedUids = listOf(member.memberId))
         repoA.sync()
         repoB.sync()
@@ -235,7 +251,7 @@ class TeamRepositoryIntegrationTest {
     fun onlyOwnerManagesTeamJobsAndReadsTheInviteCode() = runBlocking {
         val owner = repoA.createTeam("Roles Team", "Anna")
         assertTrue(owner.inviteCode.length == 8)
-        val member = repoB.joinTeam(owner.inviteCode, "Ben")
+        val member = joinApproved(repoA, repoB, owner.inviteCode, "Ben")
         assertTrue("A member never gets the invite code", member.inviteCode.isBlank())
 
         // Owner reads the code in the overview; the member gets no code.
@@ -291,14 +307,14 @@ class TeamRepositoryIntegrationTest {
         } catch (error: TeamException) {
             assertEquals(TeamError.INVITE_INVALID, error.error)
         }
-        val member = repoB.joinTeam(newCode, "Ben")
+        val member = joinApproved(repoA, repoB, newCode, "Ben")
         assertEquals(owner.teamId, member.teamId)
     }
 
     @Test
     fun removedMemberLosesAccessAndCannotReadTheInviteCode() = runBlocking {
         val owner = repoA.createTeam("Removal Team", "Anna")
-        val member = repoB.joinTeam(owner.inviteCode, "Ben")
+        val member = joinApproved(repoA, repoB, owner.inviteCode, "Ben")
         repoA.removeMember(member.memberId)
         // The backend refuses team reads for the removed member.
         try {
@@ -321,7 +337,7 @@ class TeamRepositoryIntegrationTest {
     @Test
     fun leavingDuringARefreshDoesNotBringTheSessionBack() = runBlocking {
         val owner = repoA.createTeam("Refresh Team", "Anna")
-        repoB.joinTeam(owner.inviteCode, "Ben")
+        joinApproved(repoA, repoB, owner.inviteCode, "Ben")
         TeamBackends.override = { session ->
             if (session != null) runBlocking { storeB.clear() }
             InMemoryTeamBackend(session)
@@ -359,7 +375,7 @@ class TeamRepositoryIntegrationTest {
     @Test
     fun leavingTeamRemovesSharedDataButKeepsPrivateRecords() = runBlocking {
         val owner = repoA.createTeam("Leaving Team", "Anna")
-        val member = repoB.joinTeam(owner.inviteCode, "Ben")
+        val member = joinApproved(repoA, repoB, owner.inviteCode, "Ben")
         repoA.saveJob(null, "Shared job", "", "", day, "GBP")
         repoA.sync()
         repoB.sync()
@@ -440,7 +456,7 @@ class TeamRepositoryIntegrationTest {
     @Test
     fun workerSeesOnlyAssignedJobs_andUnassignRemovesTheJobFromThePhone() = runBlocking {
         val owner = repoA.createTeam("Assigned Team", "Anna")
-        val member = repoB.joinTeam(owner.inviteCode, "Ben")
+        val member = joinApproved(repoA, repoB, owner.inviteCode, "Ben")
         val mine = repoA.saveJob(
             null, "My job", "Clean", "1 Main Street", day, "GBP",
             assignedUids = listOf(member.memberId),
@@ -485,7 +501,7 @@ class TeamRepositoryIntegrationTest {
     @Test
     fun workerStartsAndFinishesAssignedJob_andCannotChangeOtherFields() = runBlocking {
         val owner = repoA.createTeam("Status Team", "Anna")
-        val member = repoB.joinTeam(owner.inviteCode, "Ben")
+        val member = joinApproved(repoA, repoB, owner.inviteCode, "Ben")
         val jobId = repoA.saveJob(
             null, "Status job", "", "", day, "GBP",
             assignedUids = listOf(member.memberId),
@@ -551,8 +567,7 @@ class TeamRepositoryIntegrationTest {
         val otherDb = Room.inMemoryDatabaseBuilder(otherContext, WorkLogDatabase::class.java).allowMainThreadQueries().build()
         try {
             val otherRepo = TeamRepository(otherDb, otherStore, projectId, testApiKey)
-            val other = otherRepo.joinTeam(owner.inviteCode, "Chris")
-            otherRepo.sync()
+            val other = joinApproved(repoA, otherRepo, owner.inviteCode, "Chris")
             assertTrue(otherDb.workLogDao().getAllTeamJobs(other.teamId).isEmpty())
             try {
                 otherRepo.startJob(jobId)
@@ -568,7 +583,7 @@ class TeamRepositoryIntegrationTest {
     @Test
     fun syncReportsNewChangedAndCancelledJobsForTheWorker() = runBlocking {
         val owner = repoA.createTeam("Notify Team", "Anna")
-        val member = repoB.joinTeam(owner.inviteCode, "Ben")
+        val member = joinApproved(repoA, repoB, owner.inviteCode, "Ben")
         val jobId = repoA.saveJob(
             null, "Notify job", "", "", day, "GBP",
             assignedUids = listOf(member.memberId),
@@ -610,7 +625,7 @@ class TeamRepositoryIntegrationTest {
     @Test
     fun emailSignInKeepsTheSameAccount_andRestoresTheTeamOnANewPhone() = runBlocking {
         val owner = repoA.createTeam("Email Team", "Anna")
-        val member = repoB.joinTeam(owner.inviteCode, "Ben")
+        val member = joinApproved(repoA, repoB, owner.inviteCode, "Ben")
 
         // Link email and password to the existing anonymous account: same user id and team.
         assertEquals("anna@example.test", repoA.linkEmail("Anna@Example.test", "secret1"))
@@ -682,7 +697,7 @@ class TeamRepositoryIntegrationTest {
     @Test
     fun workerRecordsPaymentsAndCorrections_andOwnerMarksCashHandedOver() = runBlocking {
         val owner = repoA.createTeam("Cash Team", "Anna")
-        val member = repoB.joinTeam(owner.inviteCode, "Ben")
+        val member = joinApproved(repoA, repoB, owner.inviteCode, "Ben")
         val jobId = repoA.saveJob(
             null, "Cash job", "", "", day, "GBP",
             assignedUids = listOf(member.memberId),
@@ -757,7 +772,7 @@ class TeamRepositoryIntegrationTest {
         ).allowMainThreadQueries().build()
         try {
             val otherRepo = TeamRepository(otherDb, otherStore, projectId, testApiKey)
-            val other = otherRepo.joinTeam(owner.inviteCode, "Chris")
+            val other = joinApproved(repoA, otherRepo, owner.inviteCode, "Chris")
             repoA.sync()
             otherRepo.sync()
             databaseA.workLogDao().getTeamJob(jobId, owner.teamId)
@@ -832,7 +847,7 @@ class TeamRepositoryIntegrationTest {
     @Test
     fun leaveWarningsShowUnsyncedChangesAndCashNotHandedOver() = runBlocking {
         val owner = repoA.createTeam("Warn Team", "Anna")
-        val member = repoB.joinTeam(owner.inviteCode, "Ben")
+        val member = joinApproved(repoA, repoB, owner.inviteCode, "Ben")
         val jobId = repoA.saveJob(
             null, "Warn job", "", "", day, "GBP",
             assignedUids = listOf(member.memberId),
@@ -857,6 +872,109 @@ class TeamRepositoryIntegrationTest {
         repoA.markPaymentHandedOver(paymentId)
         repoB.sync()
         assertTrue(outstandingCashByCurrency(databaseB.workLogDao().getAllTeamPayments(member.teamId), member.memberId).isEmpty())
+    }
+
+    @Test
+    fun newMemberWaitsForApproval_andDeclinedRequestClearsThePhone() = runBlocking {
+        val owner = repoA.createTeam("Approval Team", "Anna")
+        val jobId = repoA.saveJob(null, "Owner job", "", "", day, "GBP")
+        repoA.sync()
+
+        // Joining with the code is only a request. The worker gets no team data yet.
+        val request = repoB.joinTeam(owner.inviteCode, "Ben")
+        assertTrue(request.pending)
+        assertTrue(storeB.load()!!.pending)
+        val waiting = repoB.sync()
+        assertTrue("A pending requester gets no members", waiting.members.isEmpty())
+        assertTrue(storeB.load()!!.pending)
+        assertTrue(repoB.observeJobs(request.teamId).first().isEmpty())
+        try {
+            InMemoryTeamBackend(storeB.load()).sync(0, emptyList(), emptyList())
+            fail("Expected FORBIDDEN for a pending requester syncing team data")
+        } catch (error: TeamException) {
+            assertEquals(TeamError.FORBIDDEN, error.error)
+        }
+        // The owner sees the request and can accept only as the owner.
+        val requestRow = repoA.refreshOverview().single { it.id == request.memberId }
+        assertEquals(TeamMemberStatus.PENDING, requestRow.status)
+        try {
+            repoB.acceptMember(request.memberId)
+            fail("Expected FORBIDDEN for a pending requester accepting themselves")
+        } catch (error: TeamException) {
+            assertEquals(TeamError.FORBIDDEN, error.error)
+        }
+        try {
+            repoB.declineMember(request.memberId)
+            fail("Expected FORBIDDEN for a non-owner declining a request")
+        } catch (error: TeamException) {
+            assertEquals(TeamError.FORBIDDEN, error.error)
+        }
+
+        // The requester links an email while waiting for the owner.
+        assertEquals("ben@example.test", repoB.linkEmail("ben@example.test", "secret3"))
+
+        // The owner declines: the waiting phone is released and shown the answer.
+        repoA.declineMember(request.memberId)
+        assertEquals(listOf("Anna"), repoA.refreshOverview().map { it.name })
+        try {
+            repoB.sync()
+            fail("Expected REQUEST_DECLINED")
+        } catch (error: TeamException) {
+            assertEquals(TeamError.REQUEST_DECLINED, error.error)
+        }
+        assertNull(storeB.load())
+        assertTrue(databaseB.workLogDao().getAllTeamJobs(request.teamId).isEmpty())
+
+        // The same account (with its email) can ask again; its user id stays the same.
+        val again = repoB.joinTeam(owner.inviteCode, "Ben")
+        assertTrue(again.pending)
+        assertEquals(request.memberId, again.memberId)
+        assertEquals("ben@example.test", again.email)
+        val phoneDb = Room.inMemoryDatabaseBuilder(
+            ApplicationProvider.getApplicationContext(),
+            WorkLogDatabase::class.java,
+        ).allowMainThreadQueries().build()
+        val phoneStore = MemoryTeamSessionStore()
+        try {
+            val phoneRepo = TeamRepository(phoneDb, phoneStore, projectId, testApiKey)
+            val restoredPending = phoneRepo.signInWithEmail("ben@example.test", "secret3")
+            assertTrue(restoredPending.pending)
+            phoneRepo.sync()
+            assertTrue(phoneStore.load()!!.pending)
+
+            // The owner accepts. Both phones become normal members and get an assigned job.
+            repoA.acceptMember(again.memberId)
+            val acceptedMember = repoA.sync().members.single { it.id == again.memberId }
+            assertEquals(TeamMemberStatus.ACTIVE, acceptedMember.status)
+            repoA.saveJob(jobId, "Owner job", "", "", day, "GBP", assignedUids = listOf(again.memberId))
+            repoA.sync()
+            repoB.sync()
+            phoneRepo.sync()
+            assertFalse(storeB.load()!!.pending)
+            assertFalse(phoneStore.load()!!.pending)
+            assertEquals(listOf("Owner job"), repoB.observeJobs(again.teamId).first().map { it.title })
+            assertEquals(listOf("Owner job"), phoneRepo.observeJobs(again.teamId).first().map { it.title })
+        } finally {
+            phoneDb.close()
+        }
+    }
+
+    @Test
+    fun pendingRequesterCanCancel_theRequestAndAskAgain() = runBlocking {
+        val owner = repoA.createTeam("Cancel Team", "Anna")
+        val request = repoB.joinTeam(owner.inviteCode, "Ben")
+        assertTrue(request.pending)
+        // Cancelling uses the same action as leaving a team.
+        repoB.leaveTeam()
+        assertNull(storeB.load())
+        assertEquals(listOf("Anna"), repoA.refreshOverview().map { it.name })
+        // The invite code still works for a new request, and the owner can accept it.
+        val again = repoB.joinTeam(owner.inviteCode, "Ben")
+        assertTrue(again.pending)
+        repoA.acceptMember(again.memberId)
+        assertEquals(TeamMemberStatus.ACTIVE, repoA.refreshOverview().single { it.id == again.memberId }.status)
+        repoB.sync()
+        assertFalse(storeB.load()!!.pending)
     }
 
     @Test

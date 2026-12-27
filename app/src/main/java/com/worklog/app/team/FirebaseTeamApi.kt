@@ -19,14 +19,19 @@ data class FirebaseEndpoints(
  * Team backend on Firebase: anonymous Firebase Authentication plus Cloud Firestore.
  *
  * Data layout (all access is checked by Firestore security rules):
- *   teams/{teamId}                       name, ownerUid, seq, memberCount, createdAt
+ *   teams/{teamId}                       name, ownerUid, seq, memberCount, pendingCount, createdAt
  *   teams/{teamId}/private/invite        code (owner read only)
- *   teams/{teamId}/members/{uid}         name, role, joinedAt, uid, jobsRev (+ inviteCode for new members)
+ *   teams/{teamId}/members/{uid}         name, role, joinedAt, uid, jobsRev, status (+ inviteCode for new members)
  *   teams/{teamId}/jobs/{jobId}          job fields + serverSeq
  *   teams/{teamId}/entries/{entryId}     work entry fields + serverSeq
  *   teams/{teamId}/payments/{paymentId}  collected payment or correction (write-once)
  *   users/{uid}                          teamId pointer (sign-in on a new phone)
  *   inviteCodes/{code}                   teamId, ownerUid
+ *
+ * A person who joins with the invite code first gets a pending member document (status = pending).
+ * The owner accepts or declines it. Only an active member (status missing or active) can read the
+ * team data. A pending requester can read only the team document (name, owner id, counters)
+ * and the own member document.
  *
  * The app talks to the Firebase REST API directly, so it needs no Firebase SDK or
  * google-services.json. Member IDs are the Firebase anonymous user IDs, which lets the
@@ -42,6 +47,7 @@ class FirebaseTeamApi(
 ) : TeamBackend {
     private val teamId: String? = session?.teamId?.takeIf { it.isNotBlank() }
     private val memberId: String? = session?.memberId?.takeIf { it.isNotBlank() }
+    private val pendingSession: Boolean = session?.pending == true
 
     override var refreshToken: String? = session?.token
         private set
@@ -140,13 +146,13 @@ class FirebaseTeamApi(
         val joinedTeamId = invite.str("teamId")
         if (joinedTeamId.isBlank()) throw TeamException(TeamError.INVITE_INVALID)
 
-        // Already a member (for example after a retry or a new sign-in with the same account).
+        // Already a member or a pending requester (for example after a retry or a new sign-in).
         val existingMember = getDocAllowForbidden("teams/$joinedTeamId/members/$userId")
         val memberName = existingMember?.str("name")?.ifBlank { null } ?: name
         if (existingMember == null) {
-            // The joiner cannot read the team document before joining. The rules check the
-            // invite code and the member limit, and count the new member with an atomic
-            // increment.
+            // The joiner cannot read the team document before requesting to join. The rules
+            // check the invite code and the team limit, and count the request atomically. The
+            // owner must accept the request before the member sees any team data.
             try {
                 retrying {
                     commit(
@@ -160,24 +166,43 @@ class FirebaseTeamApi(
                                     "uid" to userId,
                                     "inviteCode" to code,
                                     "jobsRev" to 0L,
+                                    "status" to TeamMemberStatus.PENDING,
                                 ),
-                                listOf("name", "role", "joinedAt", "uid", "inviteCode", "jobsRev"),
+                                listOf("name", "role", "joinedAt", "uid", "inviteCode", "jobsRev", "status"),
                                 mustNotExist = true,
                             ),
-                            writeIncrement("teams/$joinedTeamId", "memberCount", 1L),
+                            writeIncrement("teams/$joinedTeamId", "pendingCount", 1L),
                         ),
                     )
                 }
             } catch (error: TeamException) {
-                // The code is valid, so the rules refuse a join only when the team is full.
+                // The code is valid, so the rules refuse a request only when the team is full.
                 if (error.error == TeamError.FORBIDDEN) throw TeamException(TeamError.TEAM_FULL, error)
                 throw error
             }
         }
         rememberUserTeam(userId, joinedTeamId)
-        val members = listMembers(joinedTeamId)
         val team = getDoc("teams/$joinedTeamId", allowMissing = true)
             ?: throw TeamException(TeamError.UNAUTHORIZED)
+        val status = existingMember?.str("status")?.ifBlank { TeamMemberStatus.ACTIVE } ?: TeamMemberStatus.PENDING
+        if (status == TeamMemberStatus.PENDING) {
+            // A pending requester reads only the team document and the own member document.
+            return AuthResponse(
+                token = refreshToken ?: throw TeamException(TeamError.UNAUTHORIZED),
+                session = TeamInfoDto(
+                    teamId = joinedTeamId,
+                    teamName = team.str("name"),
+                    memberId = userId,
+                    memberName = memberName,
+                    role = existingMember?.str("role")?.ifBlank { "member" } ?: "member",
+                    inviteCode = "",
+                    pending = true,
+                ),
+                members = emptyList(),
+                seq = team.long("seq"),
+            )
+        }
+        val members = listMembers(joinedTeamId)
         return AuthResponse(
             token = refreshToken ?: throw TeamException(TeamError.UNAUTHORIZED),
             session = TeamInfoDto(
@@ -198,10 +223,26 @@ class FirebaseTeamApi(
         val sessionTeamId = requireTeamId()
         val userId = requireUid()
         val member = getDoc("teams/$sessionTeamId/members/$userId", allowMissing = true)
-            ?: throw TeamException(TeamError.UNAUTHORIZED)
+            ?: throw TeamException(if (pendingSession) TeamError.REQUEST_DECLINED else TeamError.UNAUTHORIZED)
         val team = getDoc("teams/$sessionTeamId", allowMissing = true)
             ?: throw TeamException(TeamError.UNAUTHORIZED)
         val role = member.str("role")
+        if (member.str("status") == TeamMemberStatus.PENDING) {
+            // Waiting for the owner: pending requesters cannot list the members.
+            return TeamInfoResponse(
+                session = TeamInfoDto(
+                    teamId = sessionTeamId,
+                    teamName = team.str("name"),
+                    memberId = userId,
+                    memberName = member.str("name"),
+                    role = role,
+                    inviteCode = "",
+                    pending = true,
+                ),
+                members = emptyList(),
+                seq = team.long("seq"),
+            )
+        }
         val owner = team.str("ownerUid") == userId
         return TeamInfoResponse(
             session = TeamInfoDto(
@@ -307,6 +348,21 @@ class FirebaseTeamApi(
         if (memberId == team.str("ownerUid")) throw TeamException(TeamError.OWNER_CANNOT_LEAVE)
         val target = getDoc("teams/$sessionTeamId/members/$memberId", allowMissing = true)
             ?: throw TeamException(TeamError.NOT_FOUND)
+        if (target.str("status") == TeamMemberStatus.PENDING) {
+            // Removing a pending request lowers pendingCount, not memberCount.
+            commit(
+                listOf(
+                    writeDelete("teams/$sessionTeamId/members/$memberId", target.updateTime),
+                    writeUpdate(
+                        "teams/$sessionTeamId",
+                        fields("pendingCount" to maxOf(0L, team.long("pendingCount") - 1L)),
+                        listOf("pendingCount"),
+                        updateTime = team.updateTime,
+                    ),
+                ),
+            )
+            return
+        }
         commit(
             listOf(
                 writeDelete("teams/$sessionTeamId/members/$memberId", target.updateTime),
@@ -314,6 +370,69 @@ class FirebaseTeamApi(
                     "teams/$sessionTeamId",
                     fields("memberCount" to maxOf(0L, team.long("memberCount") - 1L)),
                     listOf("memberCount"),
+                    updateTime = team.updateTime,
+                ),
+            ),
+        )
+    }
+
+    override fun acceptMember(memberId: String) = retrying { acceptMemberOnce(memberId) }
+
+    private fun acceptMemberOnce(memberId: String) {
+        val sessionTeamId = requireTeamId()
+        val userId = requireUid()
+        val team = getDoc("teams/$sessionTeamId", allowMissing = true)
+            ?: throw TeamException(TeamError.UNAUTHORIZED)
+        if (team.str("ownerUid") != userId) throw TeamException(TeamError.FORBIDDEN)
+        if (memberId == team.str("ownerUid")) throw TeamException(TeamError.INVALID_INPUT)
+        val path = "teams/$sessionTeamId/members/$memberId"
+        // A request cancelled while the owner looked at it is already gone: nothing to accept.
+        val target = getDoc(path, allowMissing = true) ?: return
+        if (target.str("status") != TeamMemberStatus.PENDING) return
+        val active = team.long("memberCount")
+        val pending = team.long("pendingCount")
+        if (active >= MAX_TEAM_MEMBERS) throw TeamException(TeamError.TEAM_FULL)
+        if (pending <= 0) throw TeamException(TeamError.SERVER)
+        commit(
+            listOf(
+                writeUpdate(
+                    path,
+                    fields("status" to TeamMemberStatus.ACTIVE),
+                    listOf("status"),
+                    updateTime = target.updateTime,
+                ),
+                writeUpdate(
+                    "teams/$sessionTeamId",
+                    fields("memberCount" to active + 1L, "pendingCount" to pending - 1L),
+                    listOf("memberCount", "pendingCount"),
+                    updateTime = team.updateTime,
+                ),
+            ),
+        )
+    }
+
+    override fun declineMember(memberId: String) = retrying { declineMemberOnce(memberId) }
+
+    private fun declineMemberOnce(memberId: String) {
+        val sessionTeamId = requireTeamId()
+        val userId = requireUid()
+        val team = getDoc("teams/$sessionTeamId", allowMissing = true)
+            ?: throw TeamException(TeamError.UNAUTHORIZED)
+        if (team.str("ownerUid") != userId) throw TeamException(TeamError.FORBIDDEN)
+        val path = "teams/$sessionTeamId/members/$memberId"
+        val target = getDoc(path, allowMissing = true) ?: return
+        if (target.str("role") == "owner" || target.str("status") != TeamMemberStatus.PENDING) {
+            throw TeamException(TeamError.INVALID_INPUT)
+        }
+        val pending = team.long("pendingCount")
+        if (pending <= 0) throw TeamException(TeamError.SERVER)
+        commit(
+            listOf(
+                writeDelete(path, target.updateTime),
+                writeUpdate(
+                    "teams/$sessionTeamId",
+                    fields("pendingCount" to pending - 1L),
+                    listOf("pendingCount"),
                     updateTime = team.updateTime,
                 ),
             ),
@@ -332,13 +451,17 @@ class FirebaseTeamApi(
         if (member.str("role") == "owner" || team.str("ownerUid") == userId) {
             throw TeamException(TeamError.OWNER_CANNOT_LEAVE)
         }
+        // A pending requester who cancels lowers pendingCount, not memberCount.
+        val pending = member.str("status") == TeamMemberStatus.PENDING
+        val countField = if (pending) "pendingCount" else "memberCount"
+        val before = if (pending) team.long("pendingCount") else team.long("memberCount")
         commit(
             listOf(
                 writeDelete("teams/$sessionTeamId/members/$userId", member.updateTime),
                 writeUpdate(
                     "teams/$sessionTeamId",
-                    fields("memberCount" to maxOf(0L, team.long("memberCount") - 1L)),
-                    listOf("memberCount"),
+                    fields(countField to maxOf(0L, before - 1L)),
+                    listOf(countField),
                     updateTime = team.updateTime,
                 ),
             ),
@@ -466,6 +589,7 @@ class FirebaseTeamApi(
         val team = getDoc("teams/$targetTeamId", allowMissing = true)
             ?: throw TeamException(TeamError.NO_TEAM)
         val role = member.str("role")
+        val pending = member.str("status") == TeamMemberStatus.PENDING
         val owner = team.str("ownerUid") == localId
         return AuthResponse(
             token = newRefresh,
@@ -475,10 +599,11 @@ class FirebaseTeamApi(
                 memberId = localId,
                 memberName = member.str("name"),
                 role = role,
-                inviteCode = if (owner) ownerInviteCode(targetTeamId, team) else "",
+                inviteCode = if (owner && !pending) ownerInviteCode(targetTeamId, team) else "",
                 email = clean,
+                pending = pending,
             ),
-            members = listMembers(targetTeamId),
+            members = if (pending) emptyList() else listMembers(targetTeamId),
             seq = team.long("seq"),
         )
     }
@@ -515,9 +640,11 @@ class FirebaseTeamApi(
     ): SyncResponse {
         val sessionTeamId = requireTeamId()
         val userId = requireUid()
-        // Confirm membership first; a removed member gets UNAUTHORIZED.
+        // Confirm membership first; a removed member gets UNAUTHORIZED, a pending requester
+        // cannot sync until the owner accepts.
         val me = getDoc("teams/$sessionTeamId/members/$userId", allowMissing = true)
             ?: throw TeamException(TeamError.UNAUTHORIZED)
+        if (me.str("status") == TeamMemberStatus.PENDING) throw TeamException(TeamError.FORBIDDEN)
         val myRole = me.str("role")
         val myName = me.str("name")
 
@@ -978,6 +1105,7 @@ class FirebaseTeamApi(
                     name = doc.str("name"),
                     role = doc.str("role"),
                     joinedAt = doc.long("joinedAt"),
+                    status = doc.str("status").ifBlank { TeamMemberStatus.ACTIVE },
                 )
             }
             pageToken = page.optString("nextPageToken").takeIf { it.isNotBlank() }

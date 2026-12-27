@@ -13,6 +13,12 @@ interface TeamBackend {
     fun getTeam(): TeamInfoResponse
     fun rotateInvite(): String
     fun removeMember(memberId: String)
+
+    /** Owner only: accepts a pending join request. */
+    fun acceptMember(memberId: String)
+
+    /** Owner only: declines a pending join request. An already removed request is ignored. */
+    fun declineMember(memberId: String)
     fun leaveTeam()
     fun sync(
         since: Long,

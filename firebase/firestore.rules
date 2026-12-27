@@ -1,11 +1,11 @@
 rules_version = '2';
 
-// Security rules for Work Log team sharing (Phase 1: roles).
+// Security rules for Work Log team sharing (roles and join approval).
 //
 // Data layout:
-//   teams/{teamId}                        name, ownerUid, seq, memberCount, createdAt
+//   teams/{teamId}                        name, ownerUid, seq, memberCount, pendingCount, createdAt
 //   teams/{teamId}/private/invite         code (owner only)
-//   teams/{teamId}/members/{uid}          name, role, joinedAt, uid, jobsRev (+ inviteCode for members)
+//   teams/{teamId}/members/{uid}          name, role, joinedAt, uid, jobsRev, status (+ inviteCode for members)
 //   teams/{teamId}/jobs/{jobId}           shared job + serverSeq (written by the owner only)
 //   teams/{teamId}/entries/{entryId}      shared work entry + serverSeq
 //   teams/{teamId}/payments/{paymentId}   collected payment or correction (write-once)
@@ -19,6 +19,13 @@ rules_version = '2';
 // inviteCode. The owner removes it on the first team read (migration in the app); rule
 // "1b" below allows that one field to be deleted by the owner. A join does not read the
 // team document, so the old code does not help a removed member.
+//
+// Join approval: a person who enters the invite code creates a member document with
+// status = 'pending' and raises pendingCount by one in the same commit. A pending requester
+// can read only the team document and the own member document. The owner accepts the request
+// (member status pending -> active, memberCount + 1, pendingCount - 1) or declines it
+// (member document deleted, pendingCount - 1). The requester can cancel the request.
+// Active member documents from older app versions have no status field and stay active.
 
 service cloud.firestore {
   match /databases/{database}/documents {
@@ -47,19 +54,40 @@ service cloud.firestore {
       return get(teamDoc(teamId)).data;
     }
 
+    // A member document without a status field is an active member: it was created before
+    // join approval existed, or it belongs to the owner. Only status == 'pending' waits.
+    function isActiveMember(teamId, uid) {
+      return exists(memberDoc(teamId, uid))
+        && get(memberDoc(teamId, uid)).data.get('status', 'active') == 'active';
+    }
+
     function isMember(teamId) {
-      return signedIn() && exists(memberDoc(teamId, request.auth.uid));
+      return signedIn() && isActiveMember(teamId, request.auth.uid);
+    }
+
+    // A person who asked to join and waits for the owner. Reads only the team document and
+    // the own member document; jobs, entries, payments, members and the invite stay closed.
+    function isPending(teamId) {
+      return signedIn()
+        && exists(memberDoc(teamId, request.auth.uid))
+        && get(memberDoc(teamId, request.auth.uid)).data.get('status', 'active') == 'pending';
     }
 
     function isOwner(teamId) {
       return signedIn() && teamExists(teamId) && teamData(teamId).ownerUid == request.auth.uid;
     }
 
-    // True when the new member document of auth.uid in the same commit carries a code
-    // that resolves to this team.
-    function joinedWithCurrentCode(teamId) {
+    // Open join requests of the team. Teams from older app versions have no pendingCount.
+    function pendingCountOf(teamId) {
+      return teamData(teamId).get('pendingCount', 0);
+    }
+
+    // True when the new member document of auth.uid in the same commit is a pending request
+    // that carries a code resolving to this team. A join never creates an active member.
+    function requestedWithCurrentCode(teamId) {
       return existsAfter(memberDoc(teamId, request.auth.uid))
         && getAfter(memberDoc(teamId, request.auth.uid)).data.role == 'member'
+        && getAfter(memberDoc(teamId, request.auth.uid)).data.get('status', '') == 'pending'
         && getAfter(memberDoc(teamId, request.auth.uid)).data.get('inviteCode', '') is string
         && getAfter(memberDoc(teamId, request.auth.uid)).data.get('inviteCode', '') != ''
         && exists(inviteDoc(getAfter(memberDoc(teamId, request.auth.uid)).data.inviteCode))
@@ -163,8 +191,9 @@ service cloud.firestore {
     // ------------------------------------------------------------------
 
     match /teams/{teamId} {
-      // Only members and the owner can read the team. Joining does not read it.
-      allow get: if isMember(teamId) || isOwner(teamId);
+      // Only members, the owner and pending requesters can read the team document. A pending
+      // requester reads no other team data.
+      allow get: if isMember(teamId) || isOwner(teamId) || isPending(teamId);
       allow list: if false;
 
       allow create: if signedIn()
@@ -189,25 +218,45 @@ service cloud.firestore {
             && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['inviteCode'])
             && 'inviteCode' in resource.data
             && !('inviteCode' in request.resource.data))
-          // 2. A new member joins: memberCount + 1 together with a valid invite code.
-          //    The joiner must not have a member document before the commit (an existing
-          //    member has an inviteCode field and must not raise the count).
-          || (request.resource.data.diff(resource.data).affectedKeys().hasOnly(['memberCount'])
+          // 2. A person asks to join with a valid invite code: pendingCount + 1 together
+          //    with the pending member document. This does not make an active member; the
+          //    owner accepts the request first. The joiner must not have a member document
+          //    before the commit (an existing member must not raise the count).
+          || (request.resource.data.diff(resource.data).affectedKeys().hasOnly(['pendingCount'])
+            && request.resource.data.get('pendingCount', 0) is int
+            && request.resource.data.get('pendingCount', 0) == pendingCountOf(teamId) + 1
+            && resource.data.memberCount + pendingCountOf(teamId) < 50
+            && !exists(memberDoc(teamId, request.auth.uid))
+            && requestedWithCurrentCode(teamId))
+          // 2b. The owner accepts a pending request: memberCount + 1 and pendingCount - 1.
+          //     The member update rule requires the same count change, so the counts and the
+          //     member document move together. The owner is trusted for their own team.
+          || (isOwner(teamId)
+            && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['memberCount', 'pendingCount'])
             && request.resource.data.memberCount is int
             && request.resource.data.memberCount == resource.data.memberCount + 1
-            && resource.data.memberCount < 50
-            && !exists(memberDoc(teamId, request.auth.uid))
-            && joinedWithCurrentCode(teamId))
-          // 3. The count drops by one: a member leaves (their own member document is gone
-          //    after the commit), or the owner removes a member. The owner is trusted for
-          //    their own team: rules cannot see which member document was deleted in the
-          //    same commit, so an owner-only decrement is allowed.
+            && request.resource.data.memberCount <= 50
+            && request.resource.data.get('pendingCount', 0) is int
+            && request.resource.data.get('pendingCount', 0) == pendingCountOf(teamId) - 1
+            && pendingCountOf(teamId) > 0)
+          // 2c. A pending request is declined by the owner or cancelled by the requester:
+          //     pendingCount - 1. The member delete rule requires the same count change.
+          || (request.resource.data.diff(resource.data).affectedKeys().hasOnly(['pendingCount'])
+            && request.resource.data.get('pendingCount', 0) is int
+            && request.resource.data.get('pendingCount', 0) == pendingCountOf(teamId) - 1
+            && pendingCountOf(teamId) > 0
+            && (isOwner(teamId)
+              || (isPending(teamId) && !existsAfter(memberDoc(teamId, request.auth.uid)))))
+          // 3. The count drops by one: an active member leaves (their own member document is
+          //    gone after the commit), or the owner removes a member. The owner is trusted
+          //    for their own team: rules cannot see which member document was deleted in
+          //    the same commit, so an owner-only decrement is allowed.
           || (request.resource.data.diff(resource.data).affectedKeys().hasOnly(['memberCount'])
             && request.resource.data.memberCount is int
             && request.resource.data.memberCount >= 1
             && request.resource.data.memberCount == resource.data.memberCount - 1
             && (isOwner(teamId)
-              || (exists(memberDoc(teamId, request.auth.uid))
+              || (isMember(teamId)
                 && teamData(teamId).ownerUid != request.auth.uid
                 && !existsAfter(memberDoc(teamId, request.auth.uid)))))
         );
@@ -250,29 +299,51 @@ service cloud.firestore {
             && teamExists(teamId)
             && teamData(teamId).ownerUid == uid
             && teamData(teamId).seq == 0)
-          // A member joins with a code that resolves to this team, and the team count goes
-          // up by one in the same commit.
+          // A person asks to join with a code that resolves to this team: the member document
+          // is created as pending and the team pending count goes up by one in the same
+          // commit. A joiner can never create an active member document.
           || (request.resource.data.role == 'member'
-            && request.resource.data.keys().hasOnly(['name', 'role', 'joinedAt', 'uid', 'inviteCode', 'jobsRev'])
+            && request.resource.data.keys().hasOnly(['name', 'role', 'joinedAt', 'uid', 'inviteCode', 'jobsRev', 'status'])
+            && request.resource.data.get('status', '') == 'pending'
             && request.resource.data.inviteCode is string
             && exists(inviteDoc(request.resource.data.inviteCode))
             && get(inviteDoc(request.resource.data.inviteCode)).data.teamId == teamId
-            && teamData(teamId).memberCount < 50
-            && getAfter(teamDoc(teamId)).data.memberCount == teamData(teamId).memberCount + 1)
+            && teamData(teamId).memberCount + pendingCountOf(teamId) < 50
+            && getAfter(teamDoc(teamId)).data.get('pendingCount', 0) == pendingCountOf(teamId) + 1)
         );
 
-      // Only the owner changes a member document, and only the job revision counter.
+      // Only the owner changes a member document: the job revision counter, or accepting a
+      // pending request (status pending -> active together with the team counts).
       allow update: if isOwner(teamId)
-        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['jobsRev'])
-        && request.resource.data.jobsRev is int
-        && request.resource.data.jobsRev == resource.data.get('jobsRev', 0) + 1;
+        && (
+          (request.resource.data.diff(resource.data).affectedKeys().hasOnly(['jobsRev'])
+            && request.resource.data.jobsRev is int
+            && request.resource.data.jobsRev == resource.data.get('jobsRev', 0) + 1)
+          || (request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status'])
+            && resource.data.get('status', 'active') == 'pending'
+            && request.resource.data.status == 'active'
+            && getAfter(teamDoc(teamId)).data.memberCount == teamData(teamId).memberCount + 1
+            && getAfter(teamDoc(teamId)).data.memberCount <= 50
+            && getAfter(teamDoc(teamId)).data.get('pendingCount', 0) == pendingCountOf(teamId) - 1
+            && pendingCountOf(teamId) > 0)
+        );
 
-      // A member removes themselves, or the owner removes another member. The team count
-      // must drop by one in the same commit.
+      // A member removes themselves, or the owner removes another member. The team counts
+      // must change in the same commit: pendingCount for a pending request, memberCount for
+      // an active member.
       allow delete: if signedIn()
-        && getAfter(teamDoc(teamId)).data.memberCount == teamData(teamId).memberCount - 1
-        && ((uid == request.auth.uid && teamData(teamId).ownerUid != uid)
-          || (teamData(teamId).ownerUid == request.auth.uid && uid != request.auth.uid));
+        && (
+          (resource.data.get('status', 'active') == 'pending'
+            && (uid == request.auth.uid || teamData(teamId).ownerUid == request.auth.uid)
+            && getAfter(teamDoc(teamId)).data.memberCount == teamData(teamId).memberCount
+            && getAfter(teamDoc(teamId)).data.get('pendingCount', 0) == pendingCountOf(teamId) - 1
+            && pendingCountOf(teamId) > 0)
+          || (resource.data.get('status', 'active') == 'active'
+            && getAfter(teamDoc(teamId)).data.memberCount == teamData(teamId).memberCount - 1
+            && getAfter(teamDoc(teamId)).data.get('pendingCount', 0) == pendingCountOf(teamId)
+            && ((uid == request.auth.uid && teamData(teamId).ownerUid != uid)
+              || (teamData(teamId).ownerUid == request.auth.uid && uid != request.auth.uid)))
+        );
     }
 
     // ------------------------------------------------------------------

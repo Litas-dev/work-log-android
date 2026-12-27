@@ -39,6 +39,8 @@ object InMemoryTeamStore {
 
     class Member(val uid: String, val name: String, val role: String, val joinedAt: Long) {
         var jobsRev: Long = 0
+        var status: String = TeamMemberStatus.ACTIVE
+        val isPending: Boolean get() = status == TeamMemberStatus.PENDING
     }
 
     fun reset() {
@@ -55,6 +57,7 @@ object InMemoryTeamStore {
 
 class InMemoryTeamBackend(session: TeamSession? = null) : TeamBackend {
     private val teamId: String? = session?.teamId
+    private val pendingSession: Boolean = session?.pending == true
     private var uid: String? = session?.memberId?.takeIf { it.isNotBlank() }
         ?: session?.token?.takeIf { it.startsWith("mem:") }?.removePrefix("mem:")
         ?: session?.token?.takeIf { it.startsWith("mem:") }?.removePrefix("mem:")
@@ -96,15 +99,32 @@ class InMemoryTeamBackend(session: TeamSession? = null) : TeamBackend {
         val joinedTeamId = InMemoryTeamStore.invites[code] ?: throw TeamException(TeamError.INVITE_INVALID)
         val team = InMemoryTeamStore.teams[joinedTeamId] ?: throw TeamException(TeamError.INVITE_INVALID)
         val existing = team.members[userId]
-        val memberName = if (existing != null) {
-            existing.name.ifBlank { name }
-        } else {
-            if (team.members.size >= FirebaseTeamApi.MAX_TEAM_MEMBERS) throw TeamException(TeamError.TEAM_FULL)
-            team.members[userId] = InMemoryTeamStore.Member(userId, name, "member", System.currentTimeMillis())
-            name
+        if (existing == null && team.members.size >= FirebaseTeamApi.MAX_TEAM_MEMBERS) {
+            throw TeamException(TeamError.TEAM_FULL)
         }
+        val member = existing ?: InMemoryTeamStore.Member(userId, name, "member", System.currentTimeMillis()).also {
+            it.status = TeamMemberStatus.PENDING
+            team.members[userId] = it
+        }
+        val memberName = member.name.ifBlank { name }
         InMemoryTeamStore.userTeams[userId] = joinedTeamId
-        val role = team.members.getValue(userId).role
+        if (member.isPending) {
+            // The owner must accept the request first. Only the team name is readable.
+            return@guarded AuthResponse(
+                token = refreshToken!!,
+                session = TeamInfoDto(
+                    teamId = joinedTeamId,
+                    teamName = team.name,
+                    memberId = userId,
+                    memberName = memberName,
+                    role = member.role,
+                    inviteCode = "",
+                    pending = true,
+                ),
+                members = emptyList(),
+                seq = team.seq,
+            )
+        }
         AuthResponse(
             token = refreshToken!!,
             session = TeamInfoDto(
@@ -112,7 +132,7 @@ class InMemoryTeamBackend(session: TeamSession? = null) : TeamBackend {
                 teamName = team.name,
                 memberId = userId,
                 memberName = memberName,
-                role = role,
+                role = member.role,
                 inviteCode = "",
             ),
             members = membersOf(team),
@@ -121,8 +141,26 @@ class InMemoryTeamBackend(session: TeamSession? = null) : TeamBackend {
     }
 
     override fun getTeam(): TeamInfoResponse = guarded {
-        val (team, userId) = requireMembership()
-        val me = team.members.getValue(userId)
+        val currentTeamId = teamId ?: throw TeamException(TeamError.UNAUTHORIZED)
+        val userId = requireUid()
+        val team = InMemoryTeamStore.teams[currentTeamId] ?: throw TeamException(TeamError.UNAUTHORIZED)
+        val me = team.members[userId]
+            ?: throw TeamException(if (pendingSession) TeamError.REQUEST_DECLINED else TeamError.UNAUTHORIZED)
+        if (me.isPending) {
+            return@guarded TeamInfoResponse(
+                session = TeamInfoDto(
+                    teamId = team.id,
+                    teamName = team.name,
+                    memberId = userId,
+                    memberName = me.name,
+                    role = me.role,
+                    inviteCode = "",
+                    pending = true,
+                ),
+                members = emptyList(),
+                seq = team.seq,
+            )
+        }
         TeamInfoResponse(
             session = TeamInfoDto(
                 teamId = team.id,
@@ -156,10 +194,29 @@ class InMemoryTeamBackend(session: TeamSession? = null) : TeamBackend {
         if (team.members.remove(memberId) == null) throw TeamException(TeamError.NOT_FOUND)
     }
 
+    override fun acceptMember(memberId: String) = guarded {
+        val (team, userId) = requireMembership()
+        if (team.ownerUid != userId) throw TeamException(TeamError.FORBIDDEN)
+        val target = team.members[memberId] ?: return@guarded
+        if (target.role == "owner") throw TeamException(TeamError.INVALID_INPUT)
+        if (!target.isPending) return@guarded
+        target.status = TeamMemberStatus.ACTIVE
+    }
+
+    override fun declineMember(memberId: String) = guarded {
+        val (team, userId) = requireMembership()
+        if (team.ownerUid != userId) throw TeamException(TeamError.FORBIDDEN)
+        val target = team.members[memberId] ?: return@guarded
+        if (target.role == "owner" || !target.isPending) throw TeamException(TeamError.INVALID_INPUT)
+        team.members.remove(memberId)
+    }
+
     override fun leaveTeam() {
         guarded {
-            val (team, userId) = requireMembership()
-            val me = team.members.getValue(userId)
+            val currentTeamId = teamId ?: throw TeamException(TeamError.UNAUTHORIZED)
+            val userId = requireUid()
+            val team = InMemoryTeamStore.teams[currentTeamId] ?: throw TeamException(TeamError.UNAUTHORIZED)
+            val me = team.members[userId] ?: throw TeamException(TeamError.UNAUTHORIZED)
             if (me.role == "owner" || team.ownerUid == userId) throw TeamException(TeamError.OWNER_CANNOT_LEAVE)
             team.members.remove(userId)
             Unit
@@ -200,10 +257,11 @@ class InMemoryTeamBackend(session: TeamSession? = null) : TeamBackend {
                 memberId = userId,
                 memberName = me.name,
                 role = me.role,
-                inviteCode = if (team.ownerUid == userId) InMemoryTeamStore.privateInvites[team.id].orEmpty() else "",
+                inviteCode = if (!me.isPending && team.ownerUid == userId) InMemoryTeamStore.privateInvites[team.id].orEmpty() else "",
                 email = clean,
+                pending = me.isPending,
             ),
-            members = membersOf(team),
+            members = if (me.isPending) emptyList() else membersOf(team),
             seq = team.seq,
         )
     }
@@ -431,14 +489,16 @@ class InMemoryTeamBackend(session: TeamSession? = null) : TeamBackend {
         val currentTeamId = teamId ?: throw TeamException(TeamError.UNAUTHORIZED)
         val userId = requireUid()
         val team = InMemoryTeamStore.teams[currentTeamId] ?: throw TeamException(TeamError.UNAUTHORIZED)
-        if (!team.members.containsKey(userId)) throw TeamException(TeamError.UNAUTHORIZED)
+        val me = team.members[userId] ?: throw TeamException(TeamError.UNAUTHORIZED)
+        // A pending requester has no access to team data until the owner accepts.
+        if (me.isPending) throw TeamException(TeamError.FORBIDDEN)
         return team to userId
     }
 
     private fun membersOf(team: InMemoryTeamStore.Team): List<TeamMemberDto> =
         team.members.values
             .sortedWith(compareBy({ it.joinedAt }, { it.uid }))
-            .map { TeamMemberDto(it.uid, it.name, it.role, it.joinedAt) }
+            .map { TeamMemberDto(it.uid, it.name, it.role, it.joinedAt, it.status) }
 
     private fun newInviteCode(): String {
         val alphabet = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"

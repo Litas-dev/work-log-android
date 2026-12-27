@@ -12,6 +12,7 @@
     <string name="team_email_invalid">Įveskite tinkamą el. paštą ir bent 6 simbolių slaptažodį</string>
     <string name="team_error_email_in_use">Šis el. paštas jau naudojamas kitos paskyros</string>
     <string name="team_error_bad_credentials">Neteisingas el. paštas arba slaptažodis</string>
+    <string name="team_error_request_declined">Komandos savininkas atmetė jūsų prašymą prisijungti.</string>
     <string name="team_error_no_team">Su šiuo el. paštu komanda nerasta. Prisijunkite prie komandos arba sukurkite ją žemiau. El. paštas liks susietas.</string>
 
     <string name="team_payment_record">Įrašyti mokėjimą</string>

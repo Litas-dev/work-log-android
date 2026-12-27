@@ -102,12 +102,23 @@ class FirebaseEmulatorTest {
     private suspend fun TeamRepository.job(vararg workers: String, title: String = "Job", amount: Long = 10_000): String =
         saveJob(null, title, "", "", day, "GBP", assignedUids = workers.toList(), amountToCollectMinor = amount)
 
+    /** Joins with a code, then the owner accepts and the worker syncs as an active member. */
+    private suspend fun joinApproved(ownerPhone: Phone, workerPhone: Phone, inviteCode: String, name: String): TeamSession {
+        val request = workerPhone.repo.joinTeam(inviteCode, name)
+        assertTrue("A new member must wait for the owner", request.pending)
+        ownerPhone.repo.acceptMember(request.memberId)
+        workerPhone.repo.sync()
+        val active = workerPhone.store.load()!!
+        assertFalse("The member is active after the owner accepts", active.pending)
+        return active
+    }
+
     @Test
     fun teamLifecycle() = runBlocking<Unit> {
         val anna = phone()
         val ben = phone()
         val owner = anna.repo.createTeam("Team", "Anna")
-        val worker = ben.repo.joinTeam(owner.inviteCode, "Ben")
+        val worker = joinApproved(anna, ben, owner.inviteCode, "Ben")
         assertEquals(owner.teamId, worker.teamId)
 
         // Several jobs for one worker in the same sync.
@@ -129,8 +140,11 @@ class FirebaseEmulatorTest {
         val newCode = anna.repo.rotateInvite()
         val late = phone()
         expect(TeamError.INVITE_INVALID) { late.repo.joinTeam(owner.inviteCode, "Late") }
-        late.repo.joinTeam(newCode, "Late")
+        // A pending requester can cancel the request.
+        val lateRequest = late.repo.joinTeam(newCode, "Late")
+        assertTrue(lateRequest.pending)
         late.repo.leaveTeam()
+        assertNull(late.store.load())
 
         anna.repo.removeMember(worker.memberId)
         expect(TeamError.UNAUTHORIZED) { ben.repo.sync() }
@@ -143,7 +157,7 @@ class FirebaseEmulatorTest {
         val anna = phone()
         val ben = phone()
         val owner = anna.repo.createTeam("Cash", "Anna")
-        val worker = ben.repo.joinTeam(owner.inviteCode, "Ben")
+        val worker = joinApproved(anna, ben, owner.inviteCode, "Ben")
         val job = anna.repo.job(worker.memberId)
         anna.repo.sync()
         ben.repo.sync()
@@ -171,7 +185,7 @@ class FirebaseEmulatorTest {
         val anna = phone()
         val ben = phone()
         val owner = anna.repo.createTeam("Many", "Anna")
-        val worker = ben.repo.joinTeam(owner.inviteCode, "Ben")
+        val worker = joinApproved(anna, ben, owner.inviteCode, "Ben")
         val jobs = (1..25).map { anna.repo.job(worker.memberId, title = "Job $it") }
         anna.repo.sync()
         ben.repo.sync()
@@ -192,7 +206,7 @@ class FirebaseEmulatorTest {
         val anna = phone()
         val ben = phone()
         val owner = anna.repo.createTeam("Unassign", "Anna")
-        val worker = ben.repo.joinTeam(owner.inviteCode, "Ben")
+        val worker = joinApproved(anna, ben, owner.inviteCode, "Ben")
         val taken = anna.repo.job(worker.memberId, title = "Taken away")
         val cancelled = anna.repo.job(worker.memberId, title = "Cancelled")
         anna.repo.sync()
@@ -233,7 +247,7 @@ class FirebaseEmulatorTest {
         val anna = phone()
         val ben = phone()
         val owner = anna.repo.createTeam("Mail", "Anna")
-        val worker = ben.repo.joinTeam(owner.inviteCode, "Ben")
+        val worker = joinApproved(anna, ben, owner.inviteCode, "Ben")
         assertEquals(mail, ben.repo.linkEmail(mail, "secret-1"))
         assertEquals(worker.memberId, ben.store.load()!!.memberId)
         ben.repo.sync()
@@ -249,13 +263,67 @@ class FirebaseEmulatorTest {
 
         // Ben leaves, then signs in again: there is no team, but the same account joins a new one.
         newPhone.repo.leaveTeam()
-        val other = phone().repo.createTeam("Other", "Olga")
+        val otherPhone = phone()
+        val other = otherPhone.repo.createTeam("Other", "Olga")
         expect(TeamError.NO_TEAM) { newPhone.repo.signInWithEmail(mail, "secret-1") }
         val joined = newPhone.repo.joinTeam(other.inviteCode, "Ben")
+        assertTrue(joined.pending)
         assertEquals(other.teamId, joined.teamId)
         assertEquals(worker.memberId, joined.memberId)
         assertEquals(mail, joined.email)
+        otherPhone.repo.acceptMember(joined.memberId)
+        newPhone.repo.sync()
+        assertFalse(newPhone.store.load()!!.pending)
         assertEquals(other.teamId, phone().repo.signInWithEmail(mail, "secret-1").teamId)
+    }
+
+    @Test
+    fun joinRequestNeedsOwnerApproval() = runBlocking<Unit> {
+        val anna = phone()
+        val ben = phone()
+        val owner = anna.repo.createTeam("Approval", "Anna")
+        val request = ben.repo.joinTeam(owner.inviteCode, "Ben")
+        assertTrue(request.pending)
+        val mail = "pending-${UUID.randomUUID()}@example.test"
+        assertEquals(mail, ben.repo.linkEmail(mail, "secret-1"))
+
+        // Waiting: the requester gets no members or jobs, and the owner sees the request.
+        assertTrue(ben.repo.sync().members.isEmpty())
+        assertTrue(ben.repo.observeJobs(owner.teamId).first().isEmpty())
+        val pendingRow = anna.repo.refreshOverview().single { it.id == request.memberId }
+        assertEquals(TeamMemberStatus.PENDING, pendingRow.status)
+
+        // Declined: the waiting phone clears the request and reports REQUEST_DECLINED.
+        anna.repo.declineMember(request.memberId)
+        expect(TeamError.REQUEST_DECLINED) { ben.repo.sync() }
+        assertNull(ben.store.load())
+
+        // The declined account keeps its email. Asking again uses the same user id, and a new
+        // phone can sign in while the new request waits.
+        val again = ben.repo.joinTeam(owner.inviteCode, "Ben")
+        assertTrue(again.pending)
+        assertEquals(request.memberId, again.memberId)
+        assertEquals(mail, again.email)
+        val newPhone = phone()
+        val restoredPending = newPhone.repo.signInWithEmail(mail, "secret-1")
+        assertTrue(restoredPending.pending)
+
+        // The owner accepts: both phones become normal members.
+        anna.repo.acceptMember(again.memberId)
+        assertEquals(TeamMemberStatus.ACTIVE, anna.repo.refreshOverview().single { it.id == again.memberId }.status)
+        ben.repo.sync()
+        newPhone.repo.sync()
+        assertFalse(ben.store.load()!!.pending)
+        assertFalse(newPhone.store.load()!!.pending)
+        assertEquals(setOf("Anna", "Ben"), ben.repo.refreshOverview().map { it.name }.toSet())
+
+        // The accepted member gets an assigned job; the old unassigned job stays on the owner phone.
+        anna.repo.job(title = "Owner only")
+        val assigned = anna.repo.job(again.memberId, title = "After approval")
+        anna.repo.sync()
+        ben.repo.sync()
+        assertEquals(listOf("After approval"), ben.repo.observeJobs(owner.teamId).first().map { it.title })
+        assertNotNull(assigned)
     }
 
     @Test

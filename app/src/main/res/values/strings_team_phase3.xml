@@ -14,6 +14,7 @@
     <string name="team_error_email_in_use">This email is already used by another account</string>
     <string name="team_error_bad_credentials">Wrong email or password</string>
     <string name="team_error_no_team">No team found for this email. Join or create a team below. Your email stays linked.</string>
+    <string name="team_error_request_declined">The team owner declined your request to join.</string>
 
     <string name="team_payment_record">Record payment</string>
     <string name="team_payment_correct">Correct</string>

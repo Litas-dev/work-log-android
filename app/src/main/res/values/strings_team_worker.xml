@@ -24,7 +24,7 @@
     <string name="team_money_hours_value">%1$s h</string>
     <string name="team_money_hours_jobs">My hours by job</string>
     <string name="team_join_with_code">I have an invite code</string>
-    <string name="team_join_hint">For workers. The team owner gives you the code.</string>
+    <string name="team_join_hint">For workers. The team owner gives you the code, then accepts you into the team.</string>
     <!-- Team members in the owner's own jobs -->
     <string name="job_who_title">Who will work?</string>
     <string name="job_who_hint">Tap a name. The job goes to that person’s phone.</string>

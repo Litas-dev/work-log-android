@@ -18,6 +18,8 @@ data class TeamSession(
     val lastSeq: Long = 0,
     /** Email linked to this account for sign-in on a new phone, or blank. */
     val email: String = "",
+    /** True while the owner has not accepted this join request yet. */
+    val pending: Boolean = false,
 ) {
     val isOwner: Boolean get() = role == "owner"
 }
@@ -31,7 +33,14 @@ data class TeamInfoDto(
     val role: String,
     val inviteCode: String,
     val email: String = "",
+    /** True while the owner has not accepted this join request yet. */
+    val pending: Boolean = false,
 )
+
+object TeamMemberStatus {
+    const val ACTIVE = "active"
+    const val PENDING = "pending"
+}
 
 @Serializable
 data class TeamMemberDto(
@@ -39,6 +48,8 @@ data class TeamMemberDto(
     val name: String,
     val role: String,
     val joinedAt: Long = 0,
+    /** active, or pending while the owner has not accepted the join request. */
+    val status: String = TeamMemberStatus.ACTIVE,
 )
 
 @Serializable
@@ -184,6 +195,7 @@ fun TeamInfoDto.toSession(
     inviteCode = inviteCode,
     lastSeq = lastSeq,
     email = email,
+    pending = this.pending,
 )
 
 fun TeamJobEntity.assignedList(): List<String> =
@@ -317,6 +329,8 @@ enum class TeamError {
     EMAIL_IN_USE,
     BAD_CREDENTIALS,
     NO_TEAM,
+    /** The owner declined this join request while this phone waited for an answer. */
+    REQUEST_DECLINED,
 }
 
 class TeamException(val error: TeamError, cause: Throwable? = null) : Exception(error.name, cause)

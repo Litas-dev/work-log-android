@@ -24,7 +24,7 @@
     <string name="team_money_hours_value">%1$s val.</string>
     <string name="team_money_hours_jobs">Mano valandos pagal darbus</string>
     <string name="team_join_with_code">Turiu pakvietimo kodą</string>
-    <string name="team_join_hint">Darbuotojams. Kodą duoda komandos savininkas.</string>
+    <string name="team_join_hint">Darbuotojams. Komandos savininkas duoda kodą ir tada priima jus į komandą.</string>
     <!-- Team members in the owner's own jobs -->
     <string name="job_who_title">Kas dirbs?</string>
     <string name="job_who_hint">Paspauskite vardą. Darbas atsiras to žmogaus telefone.</string>

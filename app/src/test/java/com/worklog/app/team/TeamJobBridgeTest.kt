@@ -71,7 +71,10 @@ class TeamJobBridgeTest {
         // Ruth and "ben" were added by hand in an older version.
         own.saveWorker(WorkerInput("Ruth"), null)
         own.saveWorker(WorkerInput("ben", defaultPercentage = BigDecimal("40")), null)
-        benSession = ben.joinTeam(session.inviteCode, "Ben")
+        val request = ben.joinTeam(session.inviteCode, "Ben")
+        assertTrue(request.pending)
+        owner.acceptMember(request.memberId)
+        benSession = request
         clientId = own.saveClient(ClientInput(name = "Acme", contactPerson = "Jane", phone = "+44 1"), null)
         syncOwner()
     }

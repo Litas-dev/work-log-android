@@ -88,6 +88,7 @@ const ownerMember = (uid, name = 'Owner') => ({
   jobsRev: 0,
 })
 
+// Active member from before join approval existed: no status field.
 const workerMember = (uid, code, name = 'Worker') => ({
   name,
   role: 'member',
@@ -95,6 +96,12 @@ const workerMember = (uid, code, name = 'Worker') => ({
   uid,
   inviteCode: code,
   jobsRev: 0,
+})
+
+// A join request: the member document stays pending until the owner accepts it.
+const pendingWorker = (uid, code, name = 'Worker') => ({
+  ...workerMember(uid, code, name),
+  status: 'pending',
 })
 
 const jobFields = (id, createdBy, serverSeq = 1, title = 'Office clean', extra = {}) => ({
@@ -187,12 +194,23 @@ describe('team creation and invite code privacy', () => {
     const teamSnap = await assertSucceeds(getDoc(doc(owner, 'teams', TEAM)))
     if ('inviteCode' in teamSnap.data()) throw new Error('team document must not hold the invite code')
 
-    // A worker joins: member document + memberCount + 1 in one batch.
+    // A worker asks to join: pending member document + pendingCount + 1 in one batch.
     const worker = db(WORKER)
-    const join = writeBatch(worker)
-    join.set(doc(worker, 'teams', TEAM, 'members', WORKER), workerMember(WORKER, CODE, 'Ben'))
-    join.update(doc(worker, 'teams', TEAM), { memberCount: increment(1) })
-    await assertSucceeds(join.commit())
+    const request = writeBatch(worker)
+    request.set(doc(worker, 'teams', TEAM, 'members', WORKER), pendingWorker(WORKER, CODE, 'Ben'))
+    request.update(doc(worker, 'teams', TEAM), { pendingCount: increment(1) })
+    await assertSucceeds(request.commit())
+
+    // A pending requester reads only the team document and own member document.
+    await assertSucceeds(getDoc(doc(worker, 'teams', TEAM)))
+    await assertSucceeds(getDoc(doc(worker, 'teams', TEAM, 'members', WORKER)))
+    await assertFails(getDocs(collection(worker, 'teams', TEAM, 'members')))
+
+    // The owner accepts: member status active + memberCount + 1 and pendingCount - 1.
+    const accept = writeBatch(owner)
+    accept.update(doc(owner, 'teams', TEAM, 'members', WORKER), { status: 'active' })
+    accept.update(doc(owner, 'teams', TEAM), { memberCount: increment(1), pendingCount: increment(-1) })
+    await assertSucceeds(accept.commit())
 
     // Member can read the team and members, but not the invite code.
     await assertSucceeds(getDoc(doc(worker, 'teams', TEAM)))
@@ -215,41 +233,57 @@ describe('team creation and invite code privacy', () => {
       setDoc(doc(outsider, 'teams', TEAM, 'members', OUTSIDER), workerMember(OUTSIDER, 'WRONG234', 'Chris')),
     )
     const noCodeJoin = writeBatch(outsider)
-    noCodeJoin.set(doc(outsider, 'teams', TEAM, 'members', OUTSIDER), workerMember(OUTSIDER, 'WRONG234', 'Chris'))
-    noCodeJoin.update(doc(outsider, 'teams', TEAM), { memberCount: increment(1) })
+    noCodeJoin.set(doc(outsider, 'teams', TEAM, 'members', OUTSIDER), pendingWorker(OUTSIDER, 'WRONG234', 'Chris'))
+    noCodeJoin.update(doc(outsider, 'teams', TEAM), { pendingCount: increment(1) })
     await assertFails(noCodeJoin.commit())
     // Signed-out users cannot do anything.
     await assertFails(getDoc(doc(anonymousDb(), 'inviteCodes', CODE)))
   })
 
-  it('joining needs a code that resolves to the team and adds the member in the same commit', async () => {
+  it('asking to join needs a valid code and only creates a pending request', async () => {
     await seedTeam()
     const worker = db(WORKER)
 
     // Wrong code: the member document create is rejected.
     await assertFails(
-      setDoc(doc(worker, 'teams', TEAM, 'members', WORKER), workerMember(WORKER, 'WRONG234', 'Ben')),
+      setDoc(doc(worker, 'teams', TEAM, 'members', WORKER), pendingWorker(WORKER, 'WRONG234', 'Ben')),
     )
-    // A member document without the memberCount change is rejected.
+    // A pending member document without the pendingCount change is rejected.
     await assertFails(
-      setDoc(doc(worker, 'teams', TEAM, 'members', WORKER), workerMember(WORKER, CODE, 'Ben')),
+      setDoc(doc(worker, 'teams', TEAM, 'members', WORKER), pendingWorker(WORKER, CODE, 'Ben')),
     )
-    // The memberCount + 1 alone is rejected.
-    await assertFails(updateDoc(doc(worker, 'teams', TEAM), { memberCount: increment(1) }))
-    // A member cannot be created for another user.
+    // The pendingCount + 1 alone is rejected.
+    await assertFails(updateDoc(doc(worker, 'teams', TEAM), { pendingCount: increment(1) }))
+    // A request cannot be created for another user.
     await assertFails(
-      setDoc(doc(worker, 'teams', TEAM, 'members', OUTSIDER), workerMember(OUTSIDER, CODE, 'Ben')),
+      setDoc(doc(worker, 'teams', TEAM, 'members', OUTSIDER), pendingWorker(OUTSIDER, CODE, 'Ben')),
     )
     // A joiner cannot choose the owner role.
     await assertFails(setDoc(doc(worker, 'teams', TEAM, 'members', WORKER), ownerMember(WORKER, 'Ben')))
-    // Correct code in one batch: allowed.
+
+    // A joiner can never skip approval: no status (the old join shape) and status active are both refused.
+    const oldJoin = writeBatch(worker)
+    oldJoin.set(doc(worker, 'teams', TEAM, 'members', WORKER), workerMember(WORKER, CODE, 'Ben'))
+    oldJoin.update(doc(worker, 'teams', TEAM), { pendingCount: increment(1) })
+    await assertFails(oldJoin.commit())
+    const activeJoin = writeBatch(worker)
+    activeJoin.set(doc(worker, 'teams', TEAM, 'members', WORKER), { ...pendingWorker(WORKER, CODE, 'Ben'), status: 'active' })
+    activeJoin.update(doc(worker, 'teams', TEAM), { pendingCount: increment(1) })
+    await assertFails(activeJoin.commit())
+    // A joiner cannot raise memberCount instead of pendingCount.
+    const asMember = writeBatch(worker)
+    asMember.set(doc(worker, 'teams', TEAM, 'members', WORKER), pendingWorker(WORKER, CODE, 'Ben'))
+    asMember.update(doc(worker, 'teams', TEAM), { memberCount: increment(1) })
+    await assertFails(asMember.commit())
+
+    // Correct code as a pending request in one batch: allowed.
     const join = writeBatch(worker)
-    join.set(doc(worker, 'teams', TEAM, 'members', WORKER), workerMember(WORKER, CODE, 'Ben'))
-    join.update(doc(worker, 'teams', TEAM), { memberCount: increment(1) })
+    join.set(doc(worker, 'teams', TEAM, 'members', WORKER), pendingWorker(WORKER, CODE, 'Ben'))
+    join.update(doc(worker, 'teams', TEAM), { pendingCount: increment(1) })
     await assertSucceeds(join.commit())
   })
 
-  it('rejects a join when the team already has 50 members', async () => {
+  it('rejects a join request when the team already has 50 members or requests', async () => {
     await seedTeam()
     await testEnv.withSecurityRulesDisabled(async (context) => {
       const admin = context.firestore()
@@ -257,9 +291,20 @@ describe('team creation and invite code privacy', () => {
     })
     const worker = db(WORKER)
     const join = writeBatch(worker)
-    join.set(doc(worker, 'teams', TEAM, 'members', WORKER), workerMember(WORKER, CODE, 'Ben'))
-    join.update(doc(worker, 'teams', TEAM), { memberCount: increment(1) })
+    join.set(doc(worker, 'teams', TEAM, 'members', WORKER), pendingWorker(WORKER, CODE, 'Ben'))
+    join.update(doc(worker, 'teams', TEAM), { pendingCount: increment(1) })
     await assertFails(join.commit())
+
+    // 49 active members and one open request already make 50.
+    await testEnv.withSecurityRulesDisabled(async (context) => {
+      const admin = context.firestore()
+      await updateDoc(doc(admin, 'teams', TEAM), { memberCount: 49, pendingCount: 1 })
+    })
+    const outsider = db(OUTSIDER)
+    const second = writeBatch(outsider)
+    second.set(doc(outsider, 'teams', TEAM, 'members', OUTSIDER), pendingWorker(OUTSIDER, CODE, 'Chris'))
+    second.update(doc(outsider, 'teams', TEAM), { pendingCount: increment(1) })
+    await assertFails(second.commit())
   })
 })
 
@@ -349,6 +394,187 @@ describe('memberCount changes', () => {
     await assertFails(
       updateDoc(doc(owner, 'teams', TEAM, 'members', WORKER), { jobsRev: increment(1), name: 'Other' }),
     )
+    // An active member cannot be sent back to pending or activated again.
+    await assertFails(updateDoc(doc(owner, 'teams', TEAM, 'members', WORKER), { status: 'pending' }))
+    await assertFails(updateDoc(doc(owner, 'teams', TEAM, 'members', WORKER), { status: 'active' }))
+    await assertFails(updateDoc(doc(worker, 'teams', TEAM, 'members', WORKER), { status: 'pending' }))
+  })
+})
+
+// --- join approval ----------------------------------------------------------
+
+describe('join requests need owner approval', () => {
+  async function requestToJoin(uid, name) {
+    const worker = db(uid)
+    const batch = writeBatch(worker)
+    batch.set(doc(worker, 'teams', TEAM, 'members', uid), pendingWorker(uid, CODE, name))
+    batch.update(doc(worker, 'teams', TEAM), { pendingCount: increment(1) })
+    await assertSucceeds(batch.commit())
+  }
+
+  it('a pending requester sees no team data until the owner accepts', async () => {
+    await seedTeam()
+    await seedJob('job-1', OWNER, 'Office clean', { assignedUids: [WORKER] })
+    await requestToJoin(WORKER, 'Ben')
+    const worker = db(WORKER)
+    const owner = db(OWNER)
+
+    const team = await assertSucceeds(getDoc(doc(worker, 'teams', TEAM)))
+    if (team.data().memberCount !== 1 || team.data().pendingCount !== 1) {
+      throw new Error('a join request must not raise memberCount')
+    }
+    await assertSucceeds(getDoc(doc(worker, 'teams', TEAM, 'members', WORKER)))
+    // No team data for a pending requester, also for a job that already names them.
+    await assertFails(getDocs(collection(worker, 'teams', TEAM, 'members')))
+    await assertFails(getDoc(doc(worker, 'teams', TEAM, 'jobs', 'job-1')))
+    await assertFails(
+      getDocs(query(collection(worker, 'teams', TEAM, 'jobs'), where('assignedUids', 'array-contains', WORKER))),
+    )
+    await assertFails(getDocs(collection(worker, 'teams', TEAM, 'entries')))
+    await assertFails(getDocs(collection(worker, 'teams', TEAM, 'payments')))
+    await assertFails(updateDoc(doc(worker, 'teams', TEAM), { seq: 1 }))
+    await assertFails(setDoc(doc(worker, 'teams', TEAM, 'entries', 'e-1'), entryFields('e-1', 'job-1', WORKER, 'Ben')))
+    await assertFails(setDoc(doc(worker, 'teams', TEAM, 'payments', 'p-1'), paymentFields('p-1', 'job-1', WORKER)))
+    // A pending requester cannot accept themselves or move the counts.
+    await assertFails(updateDoc(doc(worker, 'teams', TEAM, 'members', WORKER), { status: 'active' }))
+    await assertFails(updateDoc(doc(worker, 'teams', TEAM), { memberCount: increment(1), pendingCount: increment(-1) }))
+    await assertFails(updateDoc(doc(worker, 'teams', TEAM), { pendingCount: increment(1) }))
+    // The owner sees the request in the member list.
+    const members = await assertSucceeds(getDocs(collection(owner, 'teams', TEAM, 'members')))
+    const request = members.docs.find((d) => d.id === WORKER)?.data()
+    if (!request || request.status !== 'pending') throw new Error('the owner must see the pending request')
+
+    // The owner accepts: member status + both counts in one commit.
+    const accept = writeBatch(owner)
+    accept.update(doc(owner, 'teams', TEAM, 'members', WORKER), { status: 'active' })
+    accept.update(doc(owner, 'teams', TEAM), { memberCount: increment(1), pendingCount: increment(-1) })
+    await assertSucceeds(accept.commit())
+
+    const after = await assertSucceeds(getDoc(doc(owner, 'teams', TEAM)))
+    if (after.data().memberCount !== 2 || after.data().pendingCount !== 0) {
+      throw new Error('accepting must move memberCount and pendingCount')
+    }
+    await assertSucceeds(getDoc(doc(worker, 'teams', TEAM)))
+    await assertSucceeds(getDocs(collection(worker, 'teams', TEAM, 'members')))
+    await assertSucceeds(getDoc(doc(worker, 'teams', TEAM, 'jobs', 'job-1')))
+    await assertSucceeds(setDoc(doc(worker, 'teams', TEAM, 'entries', 'e-1'), entryFields('e-1', 'job-1', WORKER, 'Ben')))
+  })
+
+  it('accepting needs both the member change and the count change', async () => {
+    await seedTeam()
+    await requestToJoin(WORKER, 'Ben')
+    const owner = db(OWNER)
+    // Activating the member alone is rejected.
+    await assertFails(updateDoc(doc(owner, 'teams', TEAM, 'members', WORKER), { status: 'active' }))
+    // The counts alone do not activate the member.
+    const countsOnly = writeBatch(owner)
+    countsOnly.update(doc(owner, 'teams', TEAM), { memberCount: increment(1), pendingCount: increment(-1) })
+    await assertSucceeds(countsOnly.commit())
+    await assertFails(updateDoc(doc(owner, 'teams', TEAM, 'members', WORKER), { status: 'active' }))
+
+    // A second request on a fresh team: the counts must move with the member.
+    await testEnv.withSecurityRulesDisabled(async (context) => {
+      const admin = context.firestore()
+      await updateDoc(doc(admin, 'teams', TEAM), { memberCount: 1, pendingCount: 1 })
+    })
+    const wrong = writeBatch(owner)
+    wrong.update(doc(owner, 'teams', TEAM, 'members', WORKER), { status: 'active' })
+    wrong.update(doc(owner, 'teams', TEAM), { memberCount: increment(1) })
+    await assertFails(wrong.commit())
+    const other = writeBatch(owner)
+    other.update(doc(owner, 'teams', TEAM, 'members', WORKER), { status: 'active' })
+    other.update(doc(owner, 'teams', TEAM), { memberCount: increment(1), pendingCount: increment(-1) })
+    await assertSucceeds(other.commit())
+
+    // An active member cannot be changed back to pending or edited with the status.
+    await assertFails(updateDoc(doc(owner, 'teams', TEAM, 'members', WORKER), { status: 'pending' }))
+    await assertFails(updateDoc(doc(owner, 'teams', TEAM, 'members', WORKER), { status: 'active', name: 'Other' }))
+  })
+
+  it('the owner declines a request and the requester can cancel one', async () => {
+    await seedTeam()
+    await requestToJoin(WORKER, 'Ben')
+    await requestToJoin(OUTSIDER, 'Chris')
+    const owner = db(OWNER)
+    const worker = db(WORKER)
+    const outsider = db(OUTSIDER)
+
+    // Another signed-in user cannot decline or cancel the request.
+    const other = db('other-dan')
+    const steal = writeBatch(other)
+    steal.delete(doc(other, 'teams', TEAM, 'members', WORKER))
+    steal.update(doc(other, 'teams', TEAM), { pendingCount: increment(-1) })
+    await assertFails(steal.commit())
+    // A delete without the count change, and a count change without the delete, are rejected.
+    await assertFails(deleteDocSimple(owner, 'teams', TEAM, 'members', WORKER))
+    await assertFails(updateDoc(doc(worker, 'teams', TEAM), { pendingCount: increment(-1) }))
+
+    // The owner declines: delete the pending member + pendingCount - 1.
+    const decline = writeBatch(owner)
+    decline.delete(doc(owner, 'teams', TEAM, 'members', WORKER))
+    decline.update(doc(owner, 'teams', TEAM), { pendingCount: increment(-1) })
+    await assertSucceeds(decline.commit())
+    await assertFails(getDoc(doc(worker, 'teams', TEAM)))
+    await assertFails(getDocs(collection(worker, 'teams', TEAM, 'members')))
+
+    // A declined person can ask again with the same valid code; the owner can remove that request too.
+    await requestToJoin(WORKER, 'Ben')
+    const removeRequest = writeBatch(owner)
+    removeRequest.delete(doc(owner, 'teams', TEAM, 'members', WORKER))
+    removeRequest.update(doc(owner, 'teams', TEAM), { pendingCount: increment(-1) })
+    await assertSucceeds(removeRequest.commit())
+
+    // The requester cancels: own member document deleted + pendingCount - 1.
+    const cancel = writeBatch(outsider)
+    cancel.delete(doc(outsider, 'teams', TEAM, 'members', OUTSIDER))
+    cancel.update(doc(outsider, 'teams', TEAM), { pendingCount: increment(-1) })
+    await assertSucceeds(cancel.commit())
+    await assertFails(getDoc(doc(outsider, 'teams', TEAM)))
+    const team = await assertSucceeds(getDoc(doc(owner, 'teams', TEAM)))
+    if (team.data().pendingCount !== 0 || team.data().memberCount !== 1) {
+      throw new Error('counts after decline and cancel')
+    }
+  })
+
+  it('pending and active removals use the right counter', async () => {
+    await seedTeam()
+    await seedMember('worker-dan', 'Dan')
+    await requestToJoin(WORKER, 'Ben')
+    const owner = db(OWNER)
+
+    // Deleting the pending request with memberCount - 1 is rejected.
+    const wrongPending = writeBatch(owner)
+    wrongPending.delete(doc(owner, 'teams', TEAM, 'members', WORKER))
+    wrongPending.update(doc(owner, 'teams', TEAM), { memberCount: increment(-1) })
+    await assertFails(wrongPending.commit())
+    // Deleting the active member with pendingCount - 1 is rejected.
+    const wrongActive = writeBatch(owner)
+    wrongActive.delete(doc(owner, 'teams', TEAM, 'members', 'worker-dan'))
+    wrongActive.update(doc(owner, 'teams', TEAM), { pendingCount: increment(-1) })
+    await assertFails(wrongActive.commit())
+
+    // Correct: decline the pending request, then remove the active member.
+    const decline = writeBatch(owner)
+    decline.delete(doc(owner, 'teams', TEAM, 'members', WORKER))
+    decline.update(doc(owner, 'teams', TEAM), { pendingCount: increment(-1) })
+    await assertSucceeds(decline.commit())
+    const remove = writeBatch(owner)
+    remove.delete(doc(owner, 'teams', TEAM, 'members', 'worker-dan'))
+    remove.update(doc(owner, 'teams', TEAM), { memberCount: increment(-1) })
+    await assertSucceeds(remove.commit())
+    const team = await assertSucceeds(getDoc(doc(owner, 'teams', TEAM)))
+    if (team.data().memberCount !== 1 || team.data().pendingCount !== 0) {
+      throw new Error('counts after removing one pending and one active member')
+    }
+  })
+
+  it('a pending requester can store the account pointer for email sign-in', async () => {
+    await seedTeam()
+    await requestToJoin(WORKER, 'Ben')
+    const worker = db(WORKER)
+    await assertSucceeds(setDoc(doc(worker, 'users', WORKER), { teamId: TEAM }))
+    await assertSucceeds(getDoc(doc(worker, 'users', WORKER)))
+    await assertFails(getDoc(doc(db(OUTSIDER), 'users', WORKER)))
   })
 })
 
@@ -393,8 +619,8 @@ describe('invite code rotation', () => {
     })
     const removed = db('removed-dan')
     const staleJoin = writeBatch(removed)
-    staleJoin.set(doc(removed, 'teams', TEAM, 'members', 'removed-dan'), workerMember('removed-dan', CODE, 'Dan'))
-    staleJoin.update(doc(removed, 'teams', TEAM), { memberCount: increment(1) })
+    staleJoin.set(doc(removed, 'teams', TEAM, 'members', 'removed-dan'), pendingWorker('removed-dan', CODE, 'Dan'))
+    staleJoin.update(doc(removed, 'teams', TEAM), { pendingCount: increment(1) })
     await assertFails(staleJoin.commit())
   })
 

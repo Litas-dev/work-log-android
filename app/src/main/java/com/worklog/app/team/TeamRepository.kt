@@ -198,6 +198,7 @@ class TeamRepository(
                 role = info.session.role,
                 // Only the owner reads the invite code; a member never keeps one.
                 inviteCode = if (info.session.role == "owner") info.session.inviteCode else "",
+                pending = info.session.pending,
                 token = api.refreshToken ?: it.token,
             )
         }
@@ -232,13 +233,70 @@ class TeamRepository(
         saveIfStillMember(current) { it.copy(token = api.refreshToken ?: it.token) }
     }
 
+    /** Owner accepts a person who asked to join with the invite code. */
+    suspend fun acceptMember(memberId: String) {
+        val current = requireSession()
+        if (!current.isOwner) throw TeamException(TeamError.FORBIDDEN)
+        val api = backend(current)
+        withContext(Dispatchers.IO) { api.acceptMember(memberId) }
+        saveIfStillMember(current) { it.copy(token = api.refreshToken ?: it.token) }
+    }
+
+    /** Owner declines a join request. The person loses the pending request at once. */
+    suspend fun declineMember(memberId: String) {
+        val current = requireSession()
+        if (!current.isOwner) throw TeamException(TeamError.FORBIDDEN)
+        val api = backend(current)
+        withContext(Dispatchers.IO) { api.declineMember(memberId) }
+        saveIfStillMember(current) { it.copy(token = api.refreshToken ?: it.token) }
+    }
+
     /**
      * Pushes local changes, pulls server changes since the last cursor, and clears the dirty
      * mark only for records that were actually part of this sync. A local edit made during
      * the network call stays dirty for the next sync.
+     *
+     * A pending join request is not synced. This call only asks whether the owner accepted it;
+     * an accepted member becomes a normal member and syncs in the same call. When the owner
+     * declined the request, the pending session is removed and REQUEST_DECLINED is thrown.
      */
     suspend fun sync(): TeamSyncResult = syncMutex.withLock {
-        val current = currentSessionLocked() ?: return@withLock TeamSyncResult()
+        var current = currentSessionLocked() ?: return@withLock TeamSyncResult()
+        if (current.pending) {
+            val pendingApi = backend(current)
+            val info = try {
+                withContext(Dispatchers.IO) { pendingApi.getTeam() }
+            } catch (error: TeamException) {
+                if (error.error == TeamError.REQUEST_DECLINED || error.error == TeamError.UNAUTHORIZED) {
+                    runCatching { forgetTeamLocked() }
+                    // Keep a linked email account after a decline, like leaveTeam() does, so a
+                    // new request uses the same user id and email sign-in still works.
+                    if (error.error == TeamError.REQUEST_DECLINED && current.email.isNotBlank()) {
+                        teamlessAccount = accountOnly(current.token, current.email)
+                    }
+                }
+                throw error
+            }
+            if (info.session.pending) {
+                store.save(
+                    current.copy(
+                        teamName = info.session.teamName.ifBlank { current.teamName },
+                        token = pendingApi.refreshToken ?: current.token,
+                    ),
+                )
+                return@withLock TeamSyncResult(members = emptyList())
+            }
+            // The owner accepted the request. Keep the same membership as a normal member.
+            current = current.copy(
+                teamName = info.session.teamName.ifBlank { current.teamName },
+                memberName = info.session.memberName.ifBlank { current.memberName },
+                role = info.session.role.ifBlank { current.role },
+                token = pendingApi.refreshToken ?: current.token,
+                pending = false,
+                lastSeq = 0,
+            )
+            store.save(current)
+        }
         val dirtyJobs = dao.getDirtyTeamJobs(current.teamId)
         val dirtyEntries = dao.getDirtyTeamEntries(current.teamId)
         val dirtyPayments = dao.getDirtyTeamPayments(current.teamId)
