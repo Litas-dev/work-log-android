@@ -30,6 +30,7 @@
     <string name="team_job_finish">Baigti darbą</string>
     <string name="team_job_overlap_warning">Įspėjimas: %1$s šiuo metu turi kitą darbą</string>
     <string name="team_job_overlap_warning_generic">Įspėjimas: paskirtas darbuotojas šiuo metu turi kitą darbą</string>
+    <string name="team_job_dayoff_warning">Įspėjimas: %1$s šią dieną yra laisvas</string>
     <string name="team_job_invalid_time">Įveskite laiką kaip HH:MM</string>
     <string name="team_job_invalid_range">Pabaigos laikas turi būti vėlesnis už pradžios laiką</string>
     <string name="team_job_invalid_amount">Įveskite tinkamą sumą</string>

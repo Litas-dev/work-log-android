@@ -327,6 +327,37 @@ class FirebaseEmulatorTest {
     }
 
     @Test
+    fun workerDaysOffReachTheOwnerAndRemovalLeavesBothPhones() = runBlocking<Unit> {
+        val anna = phone()
+        val ben = phone()
+        val owner = anna.repo.createTeam("Days off", "Anna")
+        val worker = joinApproved(anna, ben, owner.inviteCode, "Ben")
+        val secondDay = day + 1
+
+        // Ben marks two days off offline; marking the same day again adds no row.
+        ben.repo.markDayOff(day)
+        ben.repo.markDayOff(secondDay)
+        ben.repo.markDayOff(day)
+        assertEquals(2, ben.repo.unsyncedCount())
+        ben.repo.sync()
+        assertEquals(0, ben.repo.unsyncedCount())
+        anna.repo.sync()
+        assertEquals(setOf(day, secondDay), anna.repo.observeDaysOff(owner.teamId).first().map { it.workDate }.toSet())
+
+        // Ben removes one day off; the removal reaches the owner and stays on Ben's phone.
+        ben.repo.unmarkDayOff(day)
+        ben.repo.sync()
+        anna.repo.sync()
+        assertEquals(listOf(secondDay), anna.repo.observeDaysOff(owner.teamId).first().map { it.workDate })
+        assertEquals(listOf(secondDay), ben.repo.observeDaysOff(owner.teamId).first().map { it.workDate })
+        assertEquals(worker.memberId, anna.repo.observeDaysOff(owner.teamId).first().single().memberId)
+        assertNotNull(ben.dao.getTeamDayOff(dayOffId(worker.memberId, day), owner.teamId))
+
+        // The owner cannot mark a day off (workers only).
+        expect(TeamError.FORBIDDEN) { anna.repo.markDayOff(secondDay + 1) }
+    }
+
+    @Test
     fun aRejectedKeyOrClosedRulesNeverDeleteTeamDataOnThePhone() = runBlocking<Unit> {
         val anna = phone()
         val owner = anna.repo.createTeam("Safe", "Anna")

@@ -7,7 +7,7 @@ import androidx.room.RoomDatabase
 import androidx.room.migration.Migration
 import androidx.sqlite.db.SupportSQLiteDatabase
 
-const val WORKLOG_DATABASE_VERSION = 7
+const val WORKLOG_DATABASE_VERSION = 8
 
 @Database(
     entities = [
@@ -22,6 +22,7 @@ const val WORKLOG_DATABASE_VERSION = 7
         TeamJobEntity::class,
         TeamWorkEntryEntity::class,
         TeamPaymentEntity::class,
+        TeamDayOffEntity::class,
         JobSeriesEntity::class,
         JobPhotoEntity::class,
     ],
@@ -164,6 +165,24 @@ abstract class WorkLogDatabase : RoomDatabase() {
             }
         }
 
+        /**
+         * v7 -> v8: phone-local copies of workers' days off (days when a worker cannot work).
+         * Existing team jobs, entries and payments keep their data. Private tables are not changed.
+         */
+        val MIGRATION_7_8 = object : Migration(7, 8) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    "CREATE TABLE IF NOT EXISTS `team_days_off` (" +
+                        "`id` TEXT NOT NULL, `teamId` TEXT NOT NULL, `memberId` TEXT NOT NULL, " +
+                        "`memberName` TEXT NOT NULL, `workDate` INTEGER NOT NULL, `updatedAt` INTEGER NOT NULL, " +
+                        "`deleted` INTEGER NOT NULL, `dirty` INTEGER NOT NULL, PRIMARY KEY(`id`))",
+                )
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_team_days_off_teamId` ON `team_days_off` (`teamId`)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_team_days_off_memberId` ON `team_days_off` (`memberId`)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_team_days_off_workDate` ON `team_days_off` (`workDate`)")
+            }
+        }
+
         private val seedCallback = object : Callback() {
             override fun onCreate(db: SupportSQLiteDatabase) {
                 super.onCreate(db)
@@ -213,7 +232,7 @@ abstract class WorkLogDatabase : RoomDatabase() {
 
         fun create(context: Context): WorkLogDatabase =
             Room.databaseBuilder(context.applicationContext, WorkLogDatabase::class.java, DATABASE_NAME)
-                .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7)
+                .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8)
                 .addCallback(seedCallback)
                 .build()
     }

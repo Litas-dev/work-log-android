@@ -25,6 +25,7 @@ interface TeamBackend {
         jobs: List<TeamJobDto>,
         entries: List<TeamEntryDto>,
         payments: List<TeamPaymentDto> = emptyList(),
+        daysOff: List<TeamDayOffDto> = emptyList(),
     ): SyncResponse
 
     /** Links an email and password to the current account (same user id). Returns the email. */

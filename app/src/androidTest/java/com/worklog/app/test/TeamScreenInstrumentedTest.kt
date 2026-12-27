@@ -87,6 +87,7 @@ class TeamScreenInstrumentedTest {
             dao.clearAllTeamEntries()
             dao.clearAllTeamJobs()
             dao.clearAllTeamPayments()
+            dao.clearAllTeamDaysOff()
         }
         dao.upsertSettings(BusinessSettingsEntity(autoCheckUpdates = false))
         app.container.preferences.clearTeamSession()
@@ -120,6 +121,7 @@ class TeamScreenInstrumentedTest {
                     dao.clearAllTeamEntries()
                     dao.clearAllTeamJobs()
                     dao.clearAllTeamPayments()
+                    dao.clearAllTeamDaysOff()
                 }
             }
         }

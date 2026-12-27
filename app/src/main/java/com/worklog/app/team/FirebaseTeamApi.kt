@@ -637,6 +637,7 @@ class FirebaseTeamApi(
         jobs: List<TeamJobDto>,
         entries: List<TeamEntryDto>,
         payments: List<TeamPaymentDto>,
+        daysOff: List<TeamDayOffDto>,
     ): SyncResponse {
         val sessionTeamId = requireTeamId()
         val userId = requireUid()
@@ -652,9 +653,9 @@ class FirebaseTeamApi(
         // jobs assigned to them. The owner pushes and pulls all jobs.
         return retrying {
             if (myRole == "owner") {
-                syncOnce(sessionTeamId, userId, myRole, myName, since, jobs, entries, payments)
+                syncOnce(sessionTeamId, userId, myRole, myName, since, jobs, entries, payments, daysOff)
             } else {
-                syncWorker(sessionTeamId, userId, myName, since, jobs, entries, payments)
+                syncWorker(sessionTeamId, userId, myName, since, jobs, entries, payments, daysOff)
             }
         }
     }
@@ -721,6 +722,7 @@ class FirebaseTeamApi(
         jobs: List<TeamJobDto>,
         entries: List<TeamEntryDto>,
         payments: List<TeamPaymentDto>,
+        daysOff: List<TeamDayOffDto>,
     ): SyncResponse {
         // No read/write transaction: every write is guarded by an updateTime precondition. A
         // concurrent change makes the commit fail with FAILED_PRECONDITION and the caller
@@ -789,6 +791,8 @@ class FirebaseTeamApi(
 
         // Payments are written by workers only; the owner marks them handed over separately.
         if (payments.isNotEmpty()) throw TeamException(TeamError.FORBIDDEN)
+        // Days off are marked by workers only; the owner reads them to warn before assigning.
+        if (daysOff.isNotEmpty()) throw TeamException(TeamError.FORBIDDEN)
 
         for (input in entries) {
             validateEntry(input)
@@ -846,6 +850,10 @@ class FirebaseTeamApi(
             val (entry, _) = entryFromDoc(doc)
             entry.id to entry
         }
+        val pulledDaysOff = queryServerSeqGt(sessionTeamId, "daysOff", since).associate { doc ->
+            val dayOff = dayOffFromDoc(doc)
+            dayOff.id to dayOff
+        }
         val mergedJobs = LinkedHashMap<String, TeamJobDto>().apply {
             putAll(pulledJobs)
             putAll(finalJobs)
@@ -860,6 +868,7 @@ class FirebaseTeamApi(
             entries = mergedEntries.values.toList(),
             members = listMembers(sessionTeamId),
             payments = listPayments(sessionTeamId),
+            daysOff = pulledDaysOff.values.toList(),
         )
     }
 
@@ -875,6 +884,7 @@ class FirebaseTeamApi(
         jobs: List<TeamJobDto>,
         entries: List<TeamEntryDto>,
         payments: List<TeamPaymentDto>,
+        daysOff: List<TeamDayOffDto>,
     ): SyncResponse {
         val team = getDoc("teams/$sessionTeamId", allowMissing = true)
             ?: throw TeamException(TeamError.UNAUTHORIZED)
@@ -943,6 +953,31 @@ class FirebaseTeamApi(
             finalEntries[input.id] = stored
         }
 
+        // Days off: a worker marks own days when they cannot work; the owner reads all of them.
+        for (input in daysOff) {
+            validateDayOff(input)
+            val path = "teams/$sessionTeamId/daysOff/${input.id}"
+            val existing = getDoc(path, allowMissing = true)
+            if (existing != null && existing.str("memberId") != userId) throw TeamException(TeamError.FORBIDDEN)
+            val existingDayOff = existing?.let { dayOffFromDoc(it) }
+            if (existingDayOff != null && existingDayOff.updatedAt >= input.updatedAt) continue
+            val seq = writer.nextSeq()
+            val stored = input.copy(
+                memberId = existing?.str("memberId")?.ifBlank { null } ?: userId,
+                memberName = existing?.str("memberName")?.ifBlank { null } ?: myName,
+                deleted = input.deleted,
+            )
+            val fields = dayOffFields(stored, seq)
+            val keys = fields.keys().asSequence().toList()
+            writer.add(
+                if (existing == null) {
+                    writeUpdate(path, fields, keys, mustNotExist = true)
+                } else {
+                    writeUpdate(path, fields, keys, updateTime = existing.updateTime)
+                },
+            )
+        }
+
         writer.flush()
 
         // Collected payments are write-once: the document id is the local UUID, so a retry
@@ -986,6 +1021,8 @@ class FirebaseTeamApi(
             members = listMembers(sessionTeamId),
             jobsFullReplace = true,
             payments = queryPaymentsForWorker(sessionTeamId, userId),
+            daysOff = queryDaysOffForWorker(sessionTeamId, userId),
+            daysOffFullReplace = true,
         )
     }
 
@@ -1045,6 +1082,14 @@ class FirebaseTeamApi(
             }
             else -> throw TeamException(TeamError.INVALID_INPUT)
         }
+    }
+
+    private fun validateDayOff(dayOff: TeamDayOffDto) {
+        if (dayOff.id.isBlank() || dayOff.id.length > 160) throw TeamException(TeamError.INVALID_INPUT)
+        if (dayOff.memberId.isBlank() || dayOff.memberId.length > 128) throw TeamException(TeamError.INVALID_INPUT)
+        if (dayOff.memberName.length > 80) throw TeamException(TeamError.INVALID_INPUT)
+        if (dayOff.workDate < 0 || dayOff.workDate > 3_000_000) throw TeamException(TeamError.INVALID_INPUT)
+        if (dayOff.updatedAt < 0) throw TeamException(TeamError.INVALID_INPUT)
     }
 
     private fun validateEntry(entry: TeamEntryDto) {
@@ -1201,6 +1246,42 @@ class FirebaseTeamApi(
                 out += paymentFromDoc(FirestoreDoc(doc))
             }
             if (response.length() < pageSize) break
+            offset += pageSize
+        }
+        return out
+    }
+
+    /** Worker: own days off (matches the rules filter on memberId), including removed days. */
+    private fun queryDaysOffForWorker(sessionTeamId: String, uid: String): List<TeamDayOffDto> {
+        val out = mutableListOf<TeamDayOffDto>()
+        var offset = 0
+        val pageSize = 300
+        var guard = 0
+        while (guard++ < 30) {
+            val structured = JSONObject()
+                .put("from", JSONArray().put(JSONObject().put("collectionId", "daysOff")))
+                .put(
+                    "where",
+                    JSONObject().put(
+                        "fieldFilter",
+                        JSONObject()
+                            .put("field", JSONObject().put("fieldPath", "memberId"))
+                            .put("op", "EQUAL")
+                            .put("value", JSONObject().put("stringValue", uid)),
+                    ),
+                )
+                .put("limit", pageSize)
+                .put("offset", offset)
+            val body = JSONObject().put("structuredQuery", structured)
+            val response = firestoreRawArray("POST", "/teams/$sessionTeamId:runQuery", body)
+            var count = 0
+            for (index in 0 until response.length()) {
+                val item = response.optJSONObject(index) ?: continue
+                val doc = item.optJSONObject("document") ?: continue
+                out += dayOffFromDoc(FirestoreDoc(doc))
+                count += 1
+            }
+            if (count < pageSize) break
             offset += pageSize
         }
         return out
@@ -1492,6 +1573,25 @@ class FirebaseTeamApi(
         amountToCollectMinor = doc.long("amountToCollectMinor"),
         status = doc.str("status").ifBlank { TeamJobStatus.PLANNED },
     ) to doc.long("serverSeq")
+
+    private fun dayOffFields(dayOff: TeamDayOffDto, serverSeq: Long): JSONObject = fields(
+        "id" to dayOff.id,
+        "memberId" to dayOff.memberId,
+        "memberName" to dayOff.memberName.trim(),
+        "workDate" to dayOff.workDate,
+        "updatedAt" to dayOff.updatedAt,
+        "deleted" to dayOff.deleted,
+        "serverSeq" to serverSeq,
+    )
+
+    private fun dayOffFromDoc(doc: FirestoreDoc): TeamDayOffDto = TeamDayOffDto(
+        id = doc.str("id").ifBlank { doc.id },
+        memberId = doc.str("memberId"),
+        memberName = doc.str("memberName"),
+        workDate = doc.long("workDate"),
+        updatedAt = doc.long("updatedAt"),
+        deleted = doc.bool("deleted"),
+    )
 
     private fun paymentFields(payment: TeamPaymentDto): JSONObject = fields(
         "id" to payment.id,

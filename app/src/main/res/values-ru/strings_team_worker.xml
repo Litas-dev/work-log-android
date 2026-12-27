@@ -3,6 +3,11 @@
     <!-- Simple worker mode: My jobs, My money, finish step -->
     <string name="nav_my_jobs">Мои работы</string>
     <string name="nav_my_money">Мои деньги</string>
+    <string name="nav_days_off">Нерабочие дни</string>
+    <string name="team_days_off_hint">Нажмите на дату, когда вы не можете работать. Владелец увидит это при назначении работ.</string>
+    <string name="team_days_off_add">Добавить нерабочий день</string>
+    <string name="team_days_off_mine">Мои нерабочие дни</string>
+    <string name="team_days_off_empty">Нерабочих дней пока нет</string>
     <string name="team_jobs_now">Сейчас</string>
     <string name="team_jobs_unfinished">Раньше, не завершены</string>
     <string name="team_jobs_next_days">Ближайшие дни</string>

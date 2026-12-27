@@ -31,6 +31,7 @@
     <string name="team_job_finish">Finish job</string>
     <string name="team_job_overlap_warning">Warning: %1$s has another job at this time</string>
     <string name="team_job_overlap_warning_generic">Warning: an assigned worker has another job at this time</string>
+    <string name="team_job_dayoff_warning">Warning: %1$s has a day off on this date</string>
     <string name="team_job_invalid_time">Enter a time as HH:MM</string>
     <string name="team_job_invalid_range">End time must be after start time</string>
     <string name="team_job_invalid_amount">Enter a valid amount</string>

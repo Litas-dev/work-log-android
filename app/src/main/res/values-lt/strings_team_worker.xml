@@ -3,6 +3,11 @@
     <!-- Simple worker mode: My jobs, My money, finish step -->
     <string name="nav_my_jobs">Mano darbai</string>
     <string name="nav_my_money">Mano pinigai</string>
+    <string name="nav_days_off">Laisvos dienos</string>
+    <string name="team_days_off_hint">Paspauskite datą, kai negalite dirbti. Savininkas tai matys, kai skirs darbus.</string>
+    <string name="team_days_off_add">Pridėti laisvą dieną</string>
+    <string name="team_days_off_mine">Mano laisvos dienos</string>
+    <string name="team_days_off_empty">Laisvų dienų dar nėra</string>
     <string name="team_jobs_now">Dabar</string>
     <string name="team_jobs_unfinished">Ankstesni, nebaigti</string>
     <string name="team_jobs_next_days">Artimiausios dienos</string>

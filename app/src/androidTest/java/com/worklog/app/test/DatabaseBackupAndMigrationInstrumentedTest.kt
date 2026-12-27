@@ -7,6 +7,7 @@ import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.worklog.app.backup.BackupService
+import com.worklog.app.data.database.TeamDayOffEntity
 import com.worklog.app.data.database.TeamPaymentEntity
 import com.worklog.app.data.database.WorkLogDatabase
 import com.worklog.app.data.repository.AppPreferences
@@ -81,6 +82,7 @@ class DatabaseBackupAndMigrationInstrumentedTest {
                 WorkLogDatabase.MIGRATION_4_5,
                 WorkLogDatabase.MIGRATION_5_6,
                 WorkLogDatabase.MIGRATION_6_7,
+                WorkLogDatabase.MIGRATION_7_8,
             )
             .build()
         openDatabases += db
@@ -205,6 +207,7 @@ class DatabaseBackupAndMigrationInstrumentedTest {
                 WorkLogDatabase.MIGRATION_4_5,
                 WorkLogDatabase.MIGRATION_5_6,
                 WorkLogDatabase.MIGRATION_6_7,
+                WorkLogDatabase.MIGRATION_7_8,
             )
             .build()
         openDatabases += db
@@ -223,7 +226,7 @@ class DatabaseBackupAndMigrationInstrumentedTest {
         val json = backup.exportBackupJson("1.0.0", 1)
         val root = JSONObject(json)
         assertEquals(2, root.getInt("formatVersion"))
-        assertEquals(7, root.getInt("databaseSchemaVersion"))
+        assertEquals(8, root.getInt("databaseSchemaVersion"))
         assertEquals(1, root.getJSONArray("clients").length())
         assertEquals(1, root.getJSONArray("jobs").length())
         assertEquals(2, root.getJSONArray("jobWorkers").length())
@@ -451,7 +454,7 @@ class DatabaseBackupAndMigrationInstrumentedTest {
         val repo = WorkLogRepository(db)
         repo.initialize()
         val sqlite = db.openHelper.readableDatabase
-        assertEquals(7, sqlite.version)
+        assertEquals(8, sqlite.version)
 
         // The new v6 team payments table works after the migration.
         db.workLogDao().upsertTeamPayments(
@@ -468,6 +471,21 @@ class DatabaseBackupAndMigrationInstrumentedTest {
             ),
         )
         assertEquals(500L, db.workLogDao().getTeamPayment("migrated-payment", "team-1")!!.amountMinor)
+
+        // The new v8 team days-off table works after the migration.
+        db.workLogDao().upsertTeamDaysOff(
+            listOf(
+                TeamDayOffEntity(
+                    id = "worker-1_20000",
+                    teamId = "team-1",
+                    memberId = "worker-1",
+                    memberName = "Ben",
+                    workDate = 20000,
+                    updatedAt = 10,
+                ),
+            ),
+        )
+        assertEquals(20000L, db.workLogDao().getTeamDayOff("worker-1_20000", "team-1")!!.workDate)
 
         // Existing v1 rows survive the migration.
         val client = db.workLogDao().getClient(1)!!

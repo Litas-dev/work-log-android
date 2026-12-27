@@ -52,6 +52,7 @@ import com.worklog.app.team.TeamException
 import com.worklog.app.team.TeamJobDetails
 import com.worklog.app.team.TeamJobItem
 import com.worklog.app.team.TeamJobStatus
+import com.worklog.app.data.database.TeamDayOffEntity
 import com.worklog.app.data.database.TeamPaymentEntity
 import com.worklog.app.team.TeamMemberDto
 import com.worklog.app.team.TeamPaymentMethod
@@ -196,6 +197,13 @@ class WorkLogViewModel(application: Application) : AndroidViewModel(application)
     val teamPayments: StateFlow<List<TeamPaymentEntity>> = teamRepo.session
         .flatMapLatest { session ->
             if (session == null) flowOf(emptyList()) else teamRepo.observePayments(session.teamId)
+        }
+        .stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    val teamDaysOff: StateFlow<List<TeamDayOffEntity>> = teamRepo.session
+        .flatMapLatest { session ->
+            if (session == null) flowOf(emptyList()) else teamRepo.observeDaysOff(session.teamId)
         }
         .stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
 
@@ -480,6 +488,18 @@ class WorkLogViewModel(application: Application) : AndroidViewModel(application)
         )
         viewModelScope.launch { syncTeamInternal() }
         id
+    }
+
+    /** Worker marks a day when they cannot work (offline first; syncs at once when possible). */
+    suspend fun markTeamDayOff(workDate: Long): Result<Unit> = teamResult {
+        teamRepo.markDayOff(workDate)
+        viewModelScope.launch { syncTeamInternal() }
+    }
+
+    /** Worker removes a day off, for example when plans change. */
+    suspend fun unmarkTeamDayOff(workDate: Long): Result<Unit> = teamResult {
+        teamRepo.unmarkDayOff(workDate)
+        viewModelScope.launch { syncTeamInternal() }
     }
 
     /** Worker starts an assigned job (offline first; syncs at once when possible). */

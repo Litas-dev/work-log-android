@@ -19,12 +19,17 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.DatePicker
+import androidx.compose.material3.DatePickerDialog
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SelectableDates
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.rememberDatePickerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -41,16 +46,19 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import com.worklog.app.R
+import com.worklog.app.data.database.TeamDayOffEntity
 import com.worklog.app.data.database.TeamJobEntity
 import com.worklog.app.data.database.TeamPaymentEntity
 import com.worklog.app.domain.model.DateFormatOption
 import com.worklog.app.localisation.decimalToInput
+import com.worklog.app.localisation.epochDayToPickerMillis
 import com.worklog.app.localisation.formatDate
 import com.worklog.app.localisation.formatMoney
 import com.worklog.app.localisation.formatNumber
 import com.worklog.app.localisation.moneyToInput
 import com.worklog.app.localisation.parseHours
 import com.worklog.app.localisation.parseMoneyToMinor
+import com.worklog.app.localisation.pickerMillisToEpochDay
 import com.worklog.app.localisation.todayEpochDay
 import com.worklog.app.team.FirebaseTeamApi
 import com.worklog.app.team.TeamError
@@ -439,6 +447,121 @@ private fun WorkerFinishDialog(
             TextButton(onClick = onDismiss, enabled = !busy) { Text(stringResource(R.string.team_cancel)) }
         },
     )
+}
+
+// ---------------------------------------------------------------------------
+// Days off
+// ---------------------------------------------------------------------------
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+internal fun WorkerDaysOffScreen(
+    vm: WorkLogViewModel,
+    daysOff: List<TeamDayOffEntity>,
+    syncError: TeamError?,
+    onOpenSettings: () -> Unit,
+) {
+    val extra = LocalWorkLogColors.current
+    val locale = LocalConfiguration.current.locales[0]
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val snackbar = LocalWorkerSnackbar.current
+    var showPicker by remember { mutableStateOf(false) }
+    val today = todayEpochDay()
+    // Today and future days only: old days off are history and need no removal button.
+    val marked = daysOff.filter { !it.deleted && it.workDate >= today }.sortedBy { it.workDate }
+
+    fun showError(error: Throwable) {
+        scope.launch {
+            snackbar.showSnackbar(context.getString(teamErrorOf(error)))
+        }
+    }
+
+    Scaffold(
+        modifier = Modifier.fillMaxSize(),
+        containerColor = extra.background,
+        contentWindowInsets = WindowInsets(0, 0, 0, 0),
+        topBar = { AppTopBar(title = stringResource(R.string.nav_days_off), actions = { SettingsIcon(onOpenSettings) }) },
+    ) { padding ->
+        LazyColumn(
+            modifier = Modifier.fillMaxSize().padding(padding),
+            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 28.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            if (syncError != null) {
+                item { InfoBanner(text = stringResource(R.string.team_offline_banner), tone = BannerTone.WARNING) }
+            }
+            item {
+                SectionCard {
+                    Text(stringResource(R.string.team_days_off_hint), style = MaterialTheme.typography.bodyMedium, color = extra.secondaryText)
+                    Spacer(Modifier.height(10.dp))
+                    PrimaryButton(
+                        text = stringResource(R.string.team_days_off_add),
+                        onClick = { showPicker = true },
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                }
+            }
+            item { SectionHeading(text = stringResource(R.string.team_days_off_mine)) }
+            if (marked.isEmpty()) {
+                item {
+                    SectionCard {
+                        Text(stringResource(R.string.team_days_off_empty), style = MaterialTheme.typography.bodyMedium, color = extra.secondaryText)
+                    }
+                }
+            } else {
+                items(marked, key = { it.id }) { day ->
+                    SectionCard {
+                        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
+                            Text(
+                                text = formatDate(day.workDate, DateFormatOption.SYSTEM, locale),
+                                style = MaterialTheme.typography.bodyLarge,
+                                fontWeight = FontWeight.SemiBold,
+                                modifier = Modifier.weight(1f),
+                            )
+                            TextButton(onClick = {
+                                scope.launch {
+                                    val result = vm.unmarkTeamDayOff(day.workDate)
+                                    if (result.isFailure) showError(result.exceptionOrNull()!!)
+                                }
+                            }) {
+                                Text(stringResource(R.string.team_delete), color = MaterialTheme.colorScheme.error)
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    if (showPicker) {
+        val pickerState = rememberDatePickerState(
+            initialSelectedDateMillis = epochDayToPickerMillis(today),
+            selectableDates = object : SelectableDates {
+                override fun isSelectableDate(utcTimeMillis: Long): Boolean = pickerMillisToEpochDay(utcTimeMillis) >= today
+            },
+        )
+        DatePickerDialog(
+            onDismissRequest = { showPicker = false },
+            confirmButton = {
+                TextButton(onClick = {
+                    pickerState.selectedDateMillis?.let { millis ->
+                        val picked = pickerMillisToEpochDay(millis)
+                        scope.launch {
+                            val result = vm.markTeamDayOff(picked)
+                            if (result.isFailure) showError(result.exceptionOrNull()!!)
+                        }
+                    }
+                    showPicker = false
+                }) { Text(stringResource(R.string.action_ok)) }
+            },
+            dismissButton = {
+                TextButton(onClick = { showPicker = false }) { Text(stringResource(R.string.action_cancel)) }
+            },
+        ) {
+            DatePicker(state = pickerState, showModeToggle = false)
+        }
+    }
 }
 
 // ---------------------------------------------------------------------------

@@ -1074,3 +1074,121 @@ describe('collected payments', () => {
     if (snap.data().cashHandedOverAt !== 9000) throw new Error('worker must see the handed-over time')
   })
 })
+
+// --- days off (workers mark when they cannot work) --------------------------
+
+const dayOffFields = (id, memberId, workDate = 20000, serverSeq = 1, extra = {}) => ({
+  id,
+  memberId,
+  memberName: 'Ben',
+  workDate,
+  updatedAt: 1000 + serverSeq,
+  deleted: false,
+  serverSeq,
+  ...extra,
+})
+
+describe('days off', () => {
+  it('a worker marks and removes own days off; the owner reads all and others cannot write', async () => {
+    await seedTeam()
+    await seedMember(WORKER, 'Ben')
+    await seedMember('worker-dan', 'Dan')
+    const worker = db(WORKER)
+    const owner = db(OWNER)
+    const dan = db('worker-dan')
+    const outsider = db(OUTSIDER)
+    const id = `${WORKER}_20000`
+
+    // The app checks that no day-off document exists before the first write.
+    await assertSucceeds(getDoc(doc(worker, 'teams', TEAM, 'daysOff', id)))
+    await assertSucceeds(setDoc(doc(worker, 'teams', TEAM, 'daysOff', id), dayOffFields(id, WORKER)))
+    // The document id must match the id field, and the author must be the worker (a bad shape is refused).
+    await assertFails(setDoc(doc(worker, 'teams', TEAM, 'daysOff', 'other-id'), dayOffFields('different-id', WORKER, 20001)))
+    await assertFails(
+      setDoc(doc(worker, 'teams', TEAM, 'daysOff', `${WORKER}_20002`), dayOffFields(`${WORKER}_20002`, 'worker-dan', 20002)),
+    )
+    await assertFails(
+      setDoc(doc(worker, 'teams', TEAM, 'daysOff', `${WORKER}_20003`), dayOffFields(`${WORKER}_20003`, WORKER, 20003, 1, { deleted: 'no' })),
+    )
+    await assertFails(
+      setDoc(doc(worker, 'teams', TEAM, 'daysOff', `${WORKER}_20004`), dayOffFields(`${WORKER}_20004`, WORKER, -1)),
+    )
+    await assertFails(
+      setDoc(doc(worker, 'teams', TEAM, 'daysOff', `${WORKER}_20005`), dayOffFields(`${WORKER}_20005`, WORKER, 20005, 1, { extra: true })),
+    )
+    // A sequence step beyond the window is refused.
+    await assertFails(
+      setDoc(doc(worker, 'teams', TEAM, 'daysOff', `${WORKER}_20006`), dayOffFields(`${WORKER}_20006`, WORKER, 20006, 1001)),
+    )
+
+    // The owner reads every day off, but cannot mark one (workers only).
+    await assertFails(
+      setDoc(doc(owner, 'teams', TEAM, 'daysOff', `${OWNER}_20000`), dayOffFields(`${OWNER}_20000`, OWNER)),
+    )
+    await assertSucceeds(getDoc(doc(owner, 'teams', TEAM, 'daysOff', id)))
+    await assertSucceeds(getDocs(collection(owner, 'teams', TEAM, 'daysOff')))
+
+    // A worker reads only own days; the list query must filter by memberId.
+    await assertSucceeds(getDoc(doc(worker, 'teams', TEAM, 'daysOff', id)))
+    await assertFails(getDoc(doc(dan, 'teams', TEAM, 'daysOff', id)))
+    await assertFails(getDocs(collection(worker, 'teams', TEAM, 'daysOff')))
+    const ownList = await assertSucceeds(
+      getDocs(query(collection(worker, 'teams', TEAM, 'daysOff'), where('memberId', '==', WORKER))),
+    )
+    if (ownList.docs.length !== 1 || ownList.docs[0].id !== id) throw new Error('worker must see own day off')
+    await assertSucceeds(
+      setDoc(doc(dan, 'teams', TEAM, 'daysOff', 'worker-dan_20000'), dayOffFields('worker-dan_20000', 'worker-dan', 20000)),
+    )
+
+    // Another worker and the owner cannot change Ben's day off.
+    await assertFails(updateDoc(doc(dan, 'teams', TEAM, 'daysOff', id), { deleted: true, updatedAt: 5000, serverSeq: 3 }))
+    await assertFails(updateDoc(doc(owner, 'teams', TEAM, 'daysOff', id), { deleted: true, updatedAt: 5000, serverSeq: 3 }))
+
+    // Ben removes own day (soft delete). Member, day and name never change.
+    await assertFails(
+      updateDoc(doc(worker, 'teams', TEAM, 'daysOff', id), { deleted: true, workDate: 20001, updatedAt: 5000, serverSeq: 3 }),
+    )
+    await assertFails(
+      updateDoc(doc(worker, 'teams', TEAM, 'daysOff', id), { deleted: true, memberName: 'Other', updatedAt: 5000, serverSeq: 3 }),
+    )
+    await assertFails(
+      updateDoc(doc(worker, 'teams', TEAM, 'daysOff', id), { deleted: true, updatedAt: 900, serverSeq: 3 }),
+    )
+    await assertFails(
+      updateDoc(doc(worker, 'teams', TEAM, 'daysOff', id), { deleted: true, updatedAt: 5000, serverSeq: 1 }),
+    )
+    await assertSucceeds(
+      updateDoc(doc(worker, 'teams', TEAM, 'daysOff', id), { deleted: true, updatedAt: 5000, serverSeq: 3 }),
+    )
+    // Plans changed back: the same day can be marked again with a newer timestamp.
+    await assertSucceeds(
+      updateDoc(doc(worker, 'teams', TEAM, 'daysOff', id), { deleted: false, updatedAt: 6000, serverSeq: 4 }),
+    )
+
+    // Nobody deletes the document; outsiders and signed-out users have no access.
+    await assertFails(deleteDocSimple(worker, 'teams', TEAM, 'daysOff', id))
+    await assertFails(deleteDocSimple(owner, 'teams', TEAM, 'daysOff', id))
+    await assertFails(getDoc(doc(outsider, 'teams', TEAM, 'daysOff', id)))
+    await assertFails(getDocs(collection(outsider, 'teams', TEAM, 'daysOff')))
+    await assertFails(
+      setDoc(doc(outsider, 'teams', TEAM, 'daysOff', `${OUTSIDER}_20000`), dayOffFields(`${OUTSIDER}_20000`, OUTSIDER)),
+    )
+    await assertFails(getDoc(doc(anonymousDb(), 'teams', TEAM, 'daysOff', id)))
+  })
+
+  it('a pending requester cannot read or write days off', async () => {
+    await seedTeam()
+    await seedMember(WORKER, 'Ben')
+    await testEnv.withSecurityRulesDisabled(async (context) => {
+      const admin = context.firestore()
+      await setDoc(doc(admin, 'teams', TEAM, 'members', 'worker-pending'), pendingWorker('worker-pending', CODE, 'Pat'))
+      await setDoc(doc(admin, 'teams', TEAM, 'daysOff', `${WORKER}_20000`), dayOffFields(`${WORKER}_20000`, WORKER))
+    })
+    const pending = db('worker-pending')
+    await assertFails(getDoc(doc(pending, 'teams', TEAM, 'daysOff', `${WORKER}_20000`)))
+    await assertFails(getDocs(collection(pending, 'teams', TEAM, 'daysOff')))
+    await assertFails(
+      setDoc(doc(pending, 'teams', TEAM, 'daysOff', 'worker-pending_20000'), dayOffFields('worker-pending_20000', 'worker-pending')),
+    )
+  })
+})

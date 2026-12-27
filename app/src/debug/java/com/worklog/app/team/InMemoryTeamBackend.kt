@@ -35,6 +35,8 @@ object InMemoryTeamStore {
         val entries = linkedMapOf<String, TeamEntryDto>()
         val entrySeqs = mutableMapOf<String, Long>()
         val payments = linkedMapOf<String, TeamPaymentDto>()
+        val daysOff = linkedMapOf<String, TeamDayOffDto>()
+        val dayOffSeqs = mutableMapOf<String, Long>()
     }
 
     class Member(val uid: String, val name: String, val role: String, val joinedAt: Long) {
@@ -279,11 +281,12 @@ class InMemoryTeamBackend(session: TeamSession? = null) : TeamBackend {
         jobs: List<TeamJobDto>,
         entries: List<TeamEntryDto>,
         payments: List<TeamPaymentDto>,
+        daysOff: List<TeamDayOffDto>,
     ): SyncResponse = guarded {
         val (team, userId) = requireMembership()
         val me = team.members.getValue(userId)
-        if (me.role == "owner") return@guarded syncOwner(team, me, userId, since, jobs, entries, payments)
-        return@guarded syncWorker(team, me, userId, since, jobs, entries, payments)
+        if (me.role == "owner") return@guarded syncOwner(team, me, userId, since, jobs, entries, payments, daysOff)
+        return@guarded syncWorker(team, me, userId, since, jobs, entries, payments, daysOff)
     }
 
     /** Owner: push every job and entry change, pull everything changed since the cursor. */
@@ -295,6 +298,7 @@ class InMemoryTeamBackend(session: TeamSession? = null) : TeamBackend {
         jobs: List<TeamJobDto>,
         entries: List<TeamEntryDto>,
         payments: List<TeamPaymentDto>,
+        daysOff: List<TeamDayOffDto>,
     ): SyncResponse {
         var seq = team.seq
         val finalJobs = linkedMapOf<String, TeamJobDto>()
@@ -330,6 +334,8 @@ class InMemoryTeamBackend(session: TeamSession? = null) : TeamBackend {
         }
 
         if (payments.isNotEmpty()) throw TeamException(TeamError.FORBIDDEN)
+        // Days off are marked by workers only; the owner reads them.
+        if (daysOff.isNotEmpty()) throw TeamException(TeamError.FORBIDDEN)
 
         for (input in entries) {
             validateEntry(input)
@@ -359,6 +365,7 @@ class InMemoryTeamBackend(session: TeamSession? = null) : TeamBackend {
 
         val pulledJobs = team.jobs.filter { (team.jobSeqs[it.key] ?: 0L) > since }
         val pulledEntries = team.entries.filter { (team.entrySeqs[it.key] ?: 0L) > since }
+        val pulledDaysOff = team.daysOff.filter { (team.dayOffSeqs[it.key] ?: 0L) > since }
         return SyncResponse(
             seq = seq,
             jobs = LinkedHashMap<String, TeamJobDto>().apply {
@@ -371,6 +378,7 @@ class InMemoryTeamBackend(session: TeamSession? = null) : TeamBackend {
             }.values.toList(),
             members = membersOf(team),
             payments = team.payments.values.toList(),
+            daysOff = pulledDaysOff.values.toList(),
         )
     }
 
@@ -383,6 +391,7 @@ class InMemoryTeamBackend(session: TeamSession? = null) : TeamBackend {
         jobs: List<TeamJobDto>,
         entries: List<TeamEntryDto>,
         payments: List<TeamPaymentDto>,
+        daysOff: List<TeamDayOffDto>,
     ): SyncResponse {
         var seq = team.seq
         val finalEntries = linkedMapOf<String, TeamEntryDto>()
@@ -425,6 +434,22 @@ class InMemoryTeamBackend(session: TeamSession? = null) : TeamBackend {
             finalEntries[input.id] = stored
         }
 
+        // Days off: a worker marks own days when they cannot work.
+        for (input in daysOff) {
+            validateDayOff(input)
+            val existing = team.daysOff[input.id]
+            if (existing != null && existing.memberId != userId) throw TeamException(TeamError.FORBIDDEN)
+            if (existing != null && existing.updatedAt >= input.updatedAt) continue
+            seq += 1
+            val stored = input.copy(
+                memberId = existing?.memberId?.ifBlank { null } ?: userId,
+                memberName = existing?.memberName?.ifBlank { null } ?: me.name,
+                deleted = input.deleted,
+            )
+            team.daysOff[input.id] = stored
+            team.dayOffSeqs[input.id] = seq
+        }
+
         // Payments are write-once: an existing document never changes and a retry is a no-op.
         for (input in payments.sortedBy { it.kind == TeamPaymentKind.CORRECTION }) {
             validatePayment(input)
@@ -465,6 +490,8 @@ class InMemoryTeamBackend(session: TeamSession? = null) : TeamBackend {
             members = membersOf(team),
             jobsFullReplace = true,
             payments = team.payments.values.filter { it.workerUid == userId },
+            daysOff = team.daysOff.values.filter { it.memberId == userId },
+            daysOffFullReplace = true,
         )
     }
 
@@ -552,6 +579,14 @@ class InMemoryTeamBackend(session: TeamSession? = null) : TeamBackend {
             }
             else -> throw TeamException(TeamError.INVALID_INPUT)
         }
+    }
+
+    private fun validateDayOff(dayOff: TeamDayOffDto) {
+        if (dayOff.id.isBlank() || dayOff.id.length > 160) throw TeamException(TeamError.INVALID_INPUT)
+        if (dayOff.memberId.isBlank() || dayOff.memberId.length > 128) throw TeamException(TeamError.INVALID_INPUT)
+        if (dayOff.memberName.length > 80) throw TeamException(TeamError.INVALID_INPUT)
+        if (dayOff.workDate < 0 || dayOff.workDate > 3_000_000) throw TeamException(TeamError.INVALID_INPUT)
+        if (dayOff.updatedAt < 0) throw TeamException(TeamError.INVALID_INPUT)
     }
 
     private fun validateEntry(entry: TeamEntryDto) {

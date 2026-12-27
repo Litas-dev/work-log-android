@@ -361,9 +361,10 @@ class TeamRepositoryIntegrationTest {
                     jobs: List<TeamJobDto>,
                     entries: List<TeamEntryDto>,
                     payments: List<TeamPaymentDto>,
+                    daysOff: List<TeamDayOffDto>,
                 ): SyncResponse {
                     rotations += 1
-                    return delegate.sync(since, jobs, entries, payments)
+                    return delegate.sync(since, jobs, entries, payments, daysOff)
                 }
             }
         }
@@ -985,5 +986,101 @@ class TeamRepositoryIntegrationTest {
         val job = databaseA.workLogDao().getTeamJob(jobId, owner.teamId)!!
         assertTrue(doneJobHasNoPayment(job, emptyList()))
         assertFalse(jobAmountDiffers(job, emptyList()))
+    }
+
+    @Test
+    fun workerDaysOffReachTheOwner_andRemovalLeavesBothPhones() = runBlocking {
+        val owner = repoA.createTeam("Days Off Team", "Anna")
+        val member = joinApproved(repoA, repoB, owner.inviteCode, "Ben")
+        val secondDay = day + 1
+
+        // A worker marks days off offline; the rows are dirty until sync.
+        InMemoryTeamStore.networkDown = true
+        repoB.markDayOff(day)
+        repoB.markDayOff(secondDay)
+        repoB.markDayOff(day)
+        assertEquals("Marking the same day again adds no row", 2, repoB.unsyncedCount())
+        InMemoryTeamStore.networkDown = false
+        repoB.sync()
+        assertEquals(0, repoB.unsyncedCount())
+        assertEquals(listOf(day, secondDay), repoB.observeDaysOff(member.teamId).first().map { it.workDate })
+
+        // The owner sees the days off after sync, with the worker's name.
+        repoA.sync()
+        val ownerDays = repoA.observeDaysOff(owner.teamId).first()
+        assertEquals(listOf(day, secondDay), ownerDays.map { it.workDate })
+        assertEquals(listOf("Ben", "Ben"), ownerDays.map { it.memberName })
+
+        // The worker removes one day; the owner sees the removal at the next sync.
+        repoB.unmarkDayOff(day)
+        assertEquals(1, repoB.unsyncedCount())
+        repoB.sync()
+        repoA.sync()
+        assertEquals(listOf(secondDay), repoB.observeDaysOff(member.teamId).first().map { it.workDate })
+        assertEquals(listOf(secondDay), repoA.observeDaysOff(owner.teamId).first().map { it.workDate })
+        assertTrue(databaseB.workLogDao().getTeamDayOff(dayOffId(member.memberId, day), member.teamId)!!.deleted)
+
+        // The owner cannot mark a day off (workers only).
+        try {
+            repoA.markDayOff(secondDay + 1)
+            fail("Expected FORBIDDEN for the owner marking a day off")
+        } catch (error: TeamException) {
+            assertEquals(TeamError.FORBIDDEN, error.error)
+        }
+
+        // The backend refuses day-off writes from the owner, also when called directly.
+        try {
+            InMemoryTeamBackend(owner).sync(
+                since = 0,
+                jobs = emptyList(),
+                entries = emptyList(),
+                daysOff = listOf(
+                    TeamDayOffDto(
+                        id = dayOffId(owner.memberId, secondDay + 1),
+                        memberId = owner.memberId,
+                        workDate = secondDay + 1,
+                        updatedAt = System.currentTimeMillis(),
+                    ),
+                ),
+            )
+            fail("Expected FORBIDDEN for the owner writing a day off")
+        } catch (error: TeamException) {
+            assertEquals(TeamError.FORBIDDEN, error.error)
+        }
+        // The backend always stores a worker's own member id and name, not the request's.
+        InMemoryTeamBackend(member).sync(
+            since = 0,
+            jobs = emptyList(),
+            entries = emptyList(),
+            daysOff = listOf(
+                TeamDayOffDto(
+                    id = dayOffId(member.memberId, secondDay + 1),
+                    memberId = "someone-else",
+                    memberName = "Other",
+                    workDate = secondDay + 1,
+                    updatedAt = System.currentTimeMillis(),
+                ),
+            ),
+        )
+        repoA.sync()
+        val ownerDaysNow = repoA.observeDaysOff(owner.teamId).first()
+        assertEquals(listOf(secondDay, secondDay + 1), ownerDaysNow.map { it.workDate })
+        assertEquals(listOf("Ben", "Ben"), ownerDaysNow.map { it.memberName })
+    }
+
+    @Test
+    fun leavingTeamRemovesDaysOffToo() = runBlocking {
+        val owner = repoA.createTeam("Days Off Leave Team", "Anna")
+        val member = joinApproved(repoA, repoB, owner.inviteCode, "Ben")
+        repoB.markDayOff(day)
+        repoB.sync()
+        repoA.sync()
+        assertEquals(listOf(day), repoA.observeDaysOff(owner.teamId).first().map { it.workDate })
+        repoB.leaveTeam()
+        assertTrue(databaseB.workLogDao().getAllTeamDaysOff(member.teamId).isEmpty())
+        assertNull(storeB.load())
+        // The owner's next sync drops the days off of the member who left.
+        repoA.sync()
+        assertTrue(repoA.observeDaysOff(owner.teamId).first().isEmpty())
     }
 }

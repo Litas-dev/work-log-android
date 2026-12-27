@@ -63,6 +63,7 @@ import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import com.worklog.app.R
+import com.worklog.app.data.database.TeamDayOffEntity
 import com.worklog.app.data.database.TeamJobEntity
 import com.worklog.app.data.database.TeamPaymentEntity
 import com.worklog.app.data.database.TeamWorkEntryEntity
@@ -79,6 +80,7 @@ import com.worklog.app.localisation.todayEpochDay
 import com.worklog.app.team.TeamJobItem
 import com.worklog.app.team.TeamJobStatus
 import com.worklog.app.team.TeamMemberDto
+import com.worklog.app.team.TeamMemberStatus
 import com.worklog.app.team.TeamPaymentKind
 import com.worklog.app.team.TeamSession
 import com.worklog.app.team.assignedList
@@ -177,6 +179,29 @@ internal fun overlappingWorkerNames(
     val busyUids = busy.flatMap { it.assignedList() }.toSet()
     return selectedUids.filter { it in busyUids }.map { uid ->
         members.firstOrNull { it.id == uid }?.name ?: ""
+    }
+}
+
+/**
+ * Names of assigned workers who marked the job date as a day off (for the owner's warning while
+ * editing). Empty when nobody is off.
+ */
+internal fun offWorkerNames(
+    workDate: Long,
+    selectedUids: List<String>,
+    daysOff: List<TeamDayOffEntity>,
+    members: List<TeamMemberDto>,
+): List<String> {
+    if (selectedUids.isEmpty()) return emptyList()
+    // Only active team members count: a removed member's old day off is not a warning.
+    val active = members.filter { it.status != TeamMemberStatus.PENDING }.associateBy { it.id }
+    val offUids = daysOff
+        .filter { !it.deleted && it.workDate == workDate && it.memberId in active }
+        .map { it.memberId }
+        .toSet()
+    if (offUids.isEmpty()) return emptyList()
+    return selectedUids.filter { it in offUids }.mapNotNull { uid ->
+        active[uid]?.name?.takeIf { it.isNotBlank() }
     }
 }
 
@@ -358,6 +383,7 @@ fun WorkerTeamApp(vm: WorkLogViewModel) {
     val session by vm.teamSession.collectAsStateWithLifecycle()
     val jobs by vm.teamJobs.collectAsStateWithLifecycle()
     val teamPayments by vm.teamPayments.collectAsStateWithLifecycle()
+    val daysOff by vm.teamDaysOff.collectAsStateWithLifecycle()
     val members by vm.teamMembers.collectAsStateWithLifecycle()
     val syncing by vm.teamSyncing.collectAsStateWithLifecycle()
     val syncError by vm.teamSyncError.collectAsStateWithLifecycle()
@@ -384,7 +410,7 @@ fun WorkerTeamApp(vm: WorkLogViewModel) {
         }
     }
 
-    val topLevel = route == WJOBS || route == WMONEY
+    val topLevel = route == WJOBS || route == WMONEY || route == WDAYSOFF
     val snackbar = remember { SnackbarHostState() }
     Scaffold(
         modifier = Modifier.fillMaxSize(),
@@ -396,6 +422,7 @@ fun WorkerTeamApp(vm: WorkLogViewModel) {
                 val items = listOf(
                     Triple(WJOBS, R.string.nav_my_jobs, rememberVectorPainter(Icons.Default.Home)),
                     Triple(WMONEY, R.string.nav_my_money, rememberVectorPainter(Icons.Default.List)),
+                    Triple(WDAYSOFF, R.string.nav_days_off, rememberVectorPainter(Icons.Default.DateRange)),
                 )
                 NavigationBar(containerColor = extra.card, tonalElevation = 0.dp) {
                     items.forEach { (target, labelRes, icon) ->
@@ -464,6 +491,16 @@ fun WorkerTeamApp(vm: WorkLogViewModel) {
                     onOpenSettings = { navController.navigate(WSETTINGS) { launchSingleTop = true } },
                 )
             }
+            composable(WDAYSOFF) {
+                androidx.compose.runtime.CompositionLocalProvider(LocalWorkerSnackbar provides snackbar) {
+                    WorkerDaysOffScreen(
+                        vm = vm,
+                        daysOff = daysOff,
+                        syncError = syncError,
+                        onOpenSettings = { navController.navigate(WSETTINGS) { launchSingleTop = true } },
+                    )
+                }
+            }
             composable(WSETTINGS) {
                 WorkerTeamSettingsScreen(vm = vm, session = current, onBack = { navController.popBackStack() })
             }
@@ -473,6 +510,7 @@ fun WorkerTeamApp(vm: WorkLogViewModel) {
 
 private const val WJOBS = "wjobs"
 private const val WMONEY = "wmoney"
+private const val WDAYSOFF = "wdaysoff"
 private const val WSETTINGS = "wsettings"
 
 /** The worker app host provides one snackbar for all worker screens. */

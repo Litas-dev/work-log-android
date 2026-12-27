@@ -44,6 +44,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.worklog.app.R
+import com.worklog.app.data.database.TeamDayOffEntity
 import com.worklog.app.data.database.TeamJobEntity
 import com.worklog.app.data.database.TeamWorkEntryEntity
 import com.worklog.app.domain.model.DateFormatOption
@@ -115,6 +116,7 @@ fun TeamScreen(
     val session by vm.teamSession.collectAsStateWithLifecycle()
     val jobs by vm.teamJobs.collectAsStateWithLifecycle()
     val teamPayments by vm.teamPayments.collectAsStateWithLifecycle()
+    val daysOff by vm.teamDaysOff.collectAsStateWithLifecycle()
     val privatePayments by vm.payments.collectAsStateWithLifecycle()
     val members by vm.teamMembers.collectAsStateWithLifecycle()
     val syncing by vm.teamSyncing.collectAsStateWithLifecycle()
@@ -213,6 +215,7 @@ fun TeamScreen(
                 payments = teamPayments,
                 privatePayments = privatePayments,
                 members = members,
+                daysOff = daysOff,
                 syncing = syncing,
                 syncError = syncError,
                 currency = settings.currency,
@@ -450,6 +453,7 @@ private fun TeamHomeContent(
     payments: List<com.worklog.app.data.database.TeamPaymentEntity>,
     privatePayments: List<com.worklog.app.data.database.PaymentEntity>,
     members: List<TeamMemberDto>,
+    daysOff: List<TeamDayOffEntity>,
     syncing: Boolean,
     syncError: TeamError?,
     currency: String,
@@ -789,6 +793,7 @@ private fun TeamHomeContent(
             state = form,
             currency = currency,
             members = activeMembers,
+            daysOff = daysOff,
             allJobs = jobs.map { it.job },
             onDismiss = { jobForm = null },
             onSave = { draft ->
@@ -959,6 +964,7 @@ private fun TeamJobDialog(
     state: TeamJobFormState,
     currency: String,
     members: List<TeamMemberDto>,
+    daysOff: List<TeamDayOffEntity>,
     allJobs: List<TeamJobEntity>,
     onDismiss: () -> Unit,
     onSave: (TeamJobDraft) -> Unit,
@@ -984,6 +990,11 @@ private fun TeamJobDialog(
         overlappingWorkerNames(state.id, workDate, startMinute, endMinute, status, assigned.toList(), allJobs, members)
     } else {
         emptyList()
+    }
+    val offNames = if (status == TeamJobStatus.CANCELLED) {
+        emptyList()
+    } else {
+        offWorkerNames(workDate, assigned.toList(), daysOff, members)
     }
 
     AlertDialog(
@@ -1091,6 +1102,14 @@ private fun TeamJobDialog(
                     Spacer(Modifier.height(6.dp))
                     Text(
                         text = stringResource(R.string.team_job_overlap_warning_generic),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.error,
+                    )
+                }
+                if (offNames.isNotEmpty()) {
+                    Spacer(Modifier.height(6.dp))
+                    Text(
+                        text = stringResource(R.string.team_job_dayoff_warning, offNames.joinToString(", ")),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.error,
                     )

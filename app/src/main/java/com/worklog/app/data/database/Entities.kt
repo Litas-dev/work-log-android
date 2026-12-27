@@ -369,6 +369,22 @@ data class TeamPaymentEntity(
     @ColumnInfo(defaultValue = "NULL") val linkedPaymentId: Long? = null,
 )
 
+@Entity(
+    tableName = "team_days_off",
+    indices = [Index("teamId"), Index("memberId"), Index("workDate")],
+)
+data class TeamDayOffEntity(
+    @PrimaryKey val id: String,
+    val teamId: String,
+    val memberId: String,
+    val memberName: String = "",
+    /** Epoch day the worker cannot work. */
+    val workDate: Long,
+    val updatedAt: Long,
+    val deleted: Boolean = false,
+    val dirty: Boolean = false,
+)
+
 data class JobWithWorkersAndPayments(
     @Embedded val job: JobEntity,
     @Relation(parentColumn = "id", entityColumn = "jobId") val workers: List<JobWorkerEntity>,

@@ -84,6 +84,7 @@ import com.worklog.app.localisation.parseMoneyToMinor
 import com.worklog.app.localisation.parsePercentage
 import com.worklog.app.localisation.todayEpochDay
 import com.worklog.app.team.TeamJobDetails
+import com.worklog.app.team.TeamMemberDto
 import com.worklog.app.ui.components.AppDateField
 import com.worklog.app.ui.components.AppDropdown
 import com.worklog.app.ui.components.AppTextField
@@ -254,6 +255,7 @@ private fun JobFormContent(
     // Team: the people with an account in the app. The worker gets the job on the phone.
     val session by vm.teamSession.collectAsStateWithLifecycle()
     val teamJobs by vm.teamJobs.collectAsStateWithLifecycle()
+    val teamDaysOff by vm.teamDaysOff.collectAsStateWithLifecycle()
     val hasTeam = session?.isOwner == true
     val sharedJob = existing?.job?.teamJobId?.let { id -> teamJobs.firstOrNull { it.job.id == id }?.job }
     var startText by rememberSaveable { mutableStateOf(sharedJob?.startMinute?.takeIf { it >= 0 }?.let { formatClock(it) }.orEmpty()) }
@@ -336,6 +338,17 @@ private fun JobFormContent(
         !worker.isOwner && worker !in teamWorkers && rows.any { it.workerId == worker.id }
     }
     val sendsToTeam = hasTeam && teamWorkers.any { worker -> rows.any { it.workerId == worker.id } }
+    // Team workers chosen for this job who marked the job date as a day off.
+    val dayOffNames = if (hasTeam && status != JobStatus.CANCELLED.name) {
+        offWorkerNames(
+            workDate = jobDate,
+            selectedUids = teamWorkers.filter { worker -> rows.any { it.workerId == worker.id } }.map { it.teamUid },
+            daysOff = teamDaysOff,
+            members = teamWorkers.map { TeamMemberDto(it.teamUid, it.name, "member") },
+        )
+    } else {
+        emptyList()
+    }
     val sharesMoney = rows.any { it.workerId != owner?.id && parsePercentage(it.percentageText)?.signum() != 0 }
 
     /** Adds [delta] percent to the owner's share, so the shares still add up to 100. */
@@ -594,6 +607,14 @@ private fun JobFormContent(
                             )
                         }
                     }
+                }
+                if (dayOffNames.isNotEmpty()) {
+                    Spacer(Modifier.height(6.dp))
+                    Text(
+                        text = stringResource(R.string.team_job_dayoff_warning, dayOffNames.joinToString(", ")),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.error,
+                    )
                 }
                 if (teamWorkers.isEmpty()) {
                     Spacer(Modifier.height(8.dp))

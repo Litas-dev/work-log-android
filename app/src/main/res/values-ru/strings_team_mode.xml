@@ -30,6 +30,7 @@
     <string name="team_job_finish">Завершить работу</string>
     <string name="team_job_overlap_warning">Внимание: у %1$s в это время другая работа</string>
     <string name="team_job_overlap_warning_generic">Внимание: у назначенного работника в это время другая работа</string>
+    <string name="team_job_dayoff_warning">Внимание: %1$s в этот день не работает</string>
     <string name="team_job_invalid_time">Введите время как ЧЧ:ММ</string>
     <string name="team_job_invalid_range">Время окончания должно быть позже времени начала</string>
     <string name="team_job_invalid_amount">Введите корректную сумму</string>

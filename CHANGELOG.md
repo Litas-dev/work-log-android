@@ -2,6 +2,26 @@
 
 All notable changes to Work Log are recorded here. Versions follow semantic versioning and GitHub release tags use the `vX.Y.Z` format.
 
+## v1.4.4 - 2026-12-27 (pre-release)
+
+Workers can mark days when they cannot work, and the owner gets a warning before assigning a job on that day. versionCode 17, Room schema v8 (new `team_days_off` table; migration 7→8). Backup format v2 is unchanged; team data is not in backups. Publish `firebase/firestore.rules` from this version in Firebase Console before you use days off in a team: the rules add the `daysOff` collection, and app and rules must go live together.
+
+### Added
+
+- Worker app: a new "Days off" tab. A worker taps "Add a day off", chooses today or a future date in the picker, and marks a day when they cannot work; marked days are listed and can be removed. The phone shows an offline banner when sync fails. Changes save offline and sync with the team.
+- Owner warning: in the team job editor ("Assigned workers") and in the owner's own job form ("Who will work?"), a red warning names each assigned worker who marked the job date as a day off (not for cancelled jobs). The owner can still save the job.
+- Sync and storage: `teams/{teamId}/daysOff/{docId}` in Firestore and the phone-local `team_days_off` table. A worker pushes own days off and pulls the full list of own days; the owner pulls every day off changed since the last sync. Removal is a soft delete, so both phones see it.
+- Rules: a worker (active member with role `member`) creates and updates only own day-off documents; the owner reads all and cannot write; members read and list only own days off; pending requesters and outsiders are refused.
+
+### Changed
+
+- Database schema v8: migration 7→8 adds `team_days_off`. Backup export marks schema version 8; older backups still restore. The migration instrumented test now goes v1→v8.
+- Tests: new integration tests for worker days off, leave cleanup and the owner warning helper; a new Firebase emulator test and new Firestore rules tests for days off.
+
+### Known limits
+
+- Days off belong to the member account and date. The owner's phone drops a departed member's days off at the next sync. If a removed member joins the same team again with the same account, their earlier days off can come back.
+
 ## v1.4.3 - 2026-12-27 (pre-release)
 
 Invoices are always in English, and the app update download is more reliable. versionCode 16. No database schema change (Room schema v7). Backup format v2 is unchanged.

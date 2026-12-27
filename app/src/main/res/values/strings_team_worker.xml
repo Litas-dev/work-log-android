@@ -3,6 +3,11 @@
     <!-- Simple worker mode: My jobs, My money, finish step -->
     <string name="nav_my_jobs">My jobs</string>
     <string name="nav_my_money">My money</string>
+    <string name="nav_days_off">Days off</string>
+    <string name="team_days_off_hint">Tap a date when you cannot work. Your owner sees it when they assign jobs.</string>
+    <string name="team_days_off_add">Add a day off</string>
+    <string name="team_days_off_mine">My days off</string>
+    <string name="team_days_off_empty">No days off marked</string>
     <string name="team_jobs_now">Now</string>
     <string name="team_jobs_unfinished">Earlier, not finished</string>
     <string name="team_jobs_next_days">Next days</string>

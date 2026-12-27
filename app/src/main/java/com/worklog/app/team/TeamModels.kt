@@ -1,5 +1,6 @@
 package com.worklog.app.team
 
+import com.worklog.app.data.database.TeamDayOffEntity
 import com.worklog.app.data.database.TeamJobEntity
 import com.worklog.app.data.database.TeamPaymentEntity
 import com.worklog.app.data.database.TeamWorkEntryEntity
@@ -145,6 +146,17 @@ data class TeamPaymentDto(
     val ownerConfirmed: Boolean = false,
 )
 
+@Serializable
+data class TeamDayOffDto(
+    val id: String,
+    val memberId: String = "",
+    val memberName: String = "",
+    /** Epoch day the worker cannot work. */
+    val workDate: Long,
+    val updatedAt: Long,
+    val deleted: Boolean = false,
+)
+
 object TeamPaymentMethod {
     const val CASH = "cash"
     const val CARD = "card"
@@ -174,6 +186,10 @@ data class SyncResponse(
     val jobsFullReplace: Boolean = false,
     /** Payments visible to this member: all for the owner, own records for a worker. */
     val payments: List<TeamPaymentDto> = emptyList(),
+    /** Days off visible to this member: all for the owner, own days for a worker. */
+    val daysOff: List<TeamDayOffDto> = emptyList(),
+    /** True when [daysOff] is the complete list of days off of this worker (full replace). */
+    val daysOffFullReplace: Boolean = false,
 )
 
 @Serializable
@@ -203,6 +219,9 @@ fun TeamJobEntity.assignedList(): List<String> =
 
 fun encodeAssignedUids(uids: List<String>): String =
     uids.map { it.trim() }.filter { it.isNotEmpty() }.distinct().joinToString(",")
+
+/** One day-off document per member and day, so marking the same day again updates that row. */
+fun dayOffId(memberId: String, workDate: Long): String = "${memberId}_$workDate"
 
 fun TeamJobEntity.toDto() = TeamJobDto(
     id = id,
@@ -314,6 +333,26 @@ fun TeamPaymentDto.toEntity(
     updatedAt = updatedAt,
     dirty = dirty,
     linkedPaymentId = linkedPaymentId,
+)
+
+fun TeamDayOffEntity.toDto() = TeamDayOffDto(
+    id = id,
+    memberId = memberId,
+    memberName = memberName,
+    workDate = workDate,
+    updatedAt = updatedAt,
+    deleted = deleted,
+)
+
+fun TeamDayOffDto.toEntity(teamId: String, dirty: Boolean = false) = TeamDayOffEntity(
+    id = id,
+    teamId = teamId,
+    memberId = memberId,
+    memberName = memberName,
+    workDate = workDate,
+    updatedAt = updatedAt,
+    deleted = deleted,
+    dirty = dirty,
 )
 
 enum class TeamError {

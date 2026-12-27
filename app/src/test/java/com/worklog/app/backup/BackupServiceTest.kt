@@ -214,7 +214,7 @@ class BackupServiceTest {
         assertEquals(2, root.getInt("formatVersion"))
         assertEquals("1.0.0", root.getString("appVersion"))
         assertEquals(1, root.getInt("appVersionCode"))
-        assertEquals(7, root.getInt("databaseSchemaVersion"))
+        assertEquals(8, root.getInt("databaseSchemaVersion"))
         assertTrue(root.getString("createdAt").endsWith("Z"))
         assertEquals(2, root.getJSONObject("counts").getInt("clients"))
         assertEquals(2, root.getJSONObject("counts").getInt("workers"))

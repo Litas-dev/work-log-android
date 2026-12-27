@@ -3,6 +3,7 @@ package com.worklog.app.team
 import android.content.Context
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
+import com.worklog.app.data.database.TeamDayOffEntity
 import com.worklog.app.data.database.TeamJobEntity
 import com.worklog.app.data.database.WorkLogDatabase
 import com.worklog.app.data.repository.ClientInput
@@ -14,6 +15,7 @@ import com.worklog.app.domain.model.JobStatus
 import com.worklog.app.domain.model.RepeatRule
 import com.worklog.app.domain.model.WorkedWith
 import com.worklog.app.ui.groupWorkerJobs
+import com.worklog.app.ui.offWorkerNames
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.runBlocking
@@ -250,5 +252,32 @@ class TeamJobBridgeTest {
         val withStarted = groupWorkerJobs(jobs + job("now", 100, "started", 900), "ben", 100)
         assertEquals("now", withStarted.main!!.job.id)
         assertTrue(groupWorkerJobs(jobs, "other", 100).isEmpty)
+    }
+
+    @Test
+    fun ownerWarningNamesAssignedWorkersWhoAreOffOnTheJobDate() {
+        val members = listOf(
+            TeamMemberDto("ben", "Ben", "member"),
+            TeamMemberDto("dan", "Dan", "member"),
+            TeamMemberDto("anna", "Anna", "owner"),
+        )
+        fun off(memberId: String, day: Long, deleted: Boolean = false) = TeamDayOffEntity(
+            id = dayOffId(memberId, day),
+            teamId = "t",
+            memberId = memberId,
+            workDate = day,
+            updatedAt = 1,
+            deleted = deleted,
+        )
+        val daysOff = listOf(off("ben", 100), off("dan", 101), off("dan", 100, deleted = true))
+        assertEquals(listOf("Ben"), offWorkerNames(100, listOf("ben", "dan"), daysOff, members))
+        assertEquals(listOf("Dan"), offWorkerNames(101, listOf("ben", "dan"), daysOff, members))
+        assertTrue(offWorkerNames(100, listOf("dan"), daysOff, members).isEmpty())
+        assertTrue(offWorkerNames(102, listOf("ben"), daysOff, members).isEmpty())
+        assertTrue(offWorkerNames(100, emptyList(), daysOff, members).isEmpty())
+        // A removed member or a pending person is not active: no warning.
+        assertTrue(offWorkerNames(100, listOf("gone"), listOf(off("gone", 100)), members).isEmpty())
+        val withPending = members + TeamMemberDto("pat", "Pat", "member", status = TeamMemberStatus.PENDING)
+        assertTrue(offWorkerNames(100, listOf("pat"), listOf(off("pat", 100)), withPending).isEmpty())
     }
 }

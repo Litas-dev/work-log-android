@@ -390,4 +390,29 @@ interface WorkLogDao {
 
     @Query("DELETE FROM team_payments")
     suspend fun clearAllTeamPayments()
+
+    // ---- Shared team days off (days when a worker cannot work) ----
+    @Query("SELECT * FROM team_days_off WHERE teamId = :teamId AND deleted = 0 ORDER BY workDate ASC")
+    fun observeTeamDaysOff(teamId: String): Flow<List<TeamDayOffEntity>>
+
+    @Query("SELECT * FROM team_days_off WHERE teamId = :teamId")
+    suspend fun getAllTeamDaysOff(teamId: String): List<TeamDayOffEntity>
+
+    @Query("SELECT * FROM team_days_off WHERE teamId = :teamId AND dirty = 1")
+    suspend fun getDirtyTeamDaysOff(teamId: String): List<TeamDayOffEntity>
+
+    @Query("SELECT * FROM team_days_off WHERE id = :id AND teamId = :teamId")
+    suspend fun getTeamDayOff(id: String, teamId: String): TeamDayOffEntity?
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertTeamDaysOff(rows: List<TeamDayOffEntity>)
+
+    @Query("DELETE FROM team_days_off WHERE id = :id AND teamId = :teamId")
+    suspend fun deleteTeamDayOffRow(id: String, teamId: String)
+
+    @Query("DELETE FROM team_days_off WHERE teamId = :teamId")
+    suspend fun clearTeamDaysOff(teamId: String)
+
+    @Query("DELETE FROM team_days_off")
+    suspend fun clearAllTeamDaysOff()
 }

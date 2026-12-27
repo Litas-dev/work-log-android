@@ -1,6 +1,7 @@
 package com.worklog.app.team
 
 import androidx.room.withTransaction
+import com.worklog.app.data.database.TeamDayOffEntity
 import com.worklog.app.data.database.TeamJobEntity
 import com.worklog.app.data.database.TeamPaymentEntity
 import com.worklog.app.data.database.TeamWorkEntryEntity
@@ -55,6 +56,7 @@ class TeamRepository(
     fun observeJobs(teamId: String): Flow<List<TeamJobEntity>> = dao.observeTeamJobs(teamId)
     fun observeEntries(teamId: String): Flow<List<TeamWorkEntryEntity>> = dao.observeTeamEntries(teamId)
     fun observePayments(teamId: String): Flow<List<TeamPaymentEntity>> = dao.observeTeamPayments(teamId)
+    fun observeDaysOff(teamId: String): Flow<List<TeamDayOffEntity>> = dao.observeTeamDaysOff(teamId)
 
     suspend fun hasSession(): Boolean = store.load() != null
 
@@ -183,6 +185,7 @@ class TeamRepository(
             dao.clearTeamEntries(current.teamId)
             dao.clearTeamJobs(current.teamId)
             dao.clearTeamPayments(current.teamId)
+            dao.clearTeamDaysOff(current.teamId)
         }
         store.clear()
     }
@@ -300,12 +303,20 @@ class TeamRepository(
         val dirtyJobs = dao.getDirtyTeamJobs(current.teamId)
         val dirtyEntries = dao.getDirtyTeamEntries(current.teamId)
         val dirtyPayments = dao.getDirtyTeamPayments(current.teamId)
+        val dirtyDaysOff = dao.getDirtyTeamDaysOff(current.teamId)
         val sentJobTimes = dirtyJobs.associate { it.id to it.updatedAt }
         val sentEntryTimes = dirtyEntries.associate { it.id to it.updatedAt }
+        val sentDayOffTimes = dirtyDaysOff.associate { it.id to it.updatedAt }
         val api = backend(current)
         val response = try {
             withContext(Dispatchers.IO) {
-                api.sync(current.lastSeq, dirtyJobs.map { it.toDto() }, dirtyEntries.map { it.toDto() }, dirtyPayments.map { it.toDto() })
+                api.sync(
+                    current.lastSeq,
+                    dirtyJobs.map { it.toDto() },
+                    dirtyEntries.map { it.toDto() },
+                    dirtyPayments.map { it.toDto() },
+                    dirtyDaysOff.map { it.toDto() },
+                )
             }
         } catch (error: TeamException) {
             if (error.error == TeamError.UNAUTHORIZED) runCatching { forgetTeamLocked() }
@@ -361,6 +372,30 @@ class TeamRepository(
                 )
             }
             if (paymentsToSave.isNotEmpty()) dao.upsertTeamPayments(paymentsToSave)
+
+            // Days off: the owner gets every change since the cursor; a worker gets the complete
+            // list of own days (including removed ones), so a day removed elsewhere leaves too.
+            val localDaysOff = dao.getAllTeamDaysOff(current.teamId).associateBy { it.id }
+            val daysOffToSave = response.daysOff.mapNotNull { remote ->
+                val local = localDaysOff[remote.id]
+                val sentAt = sentDayOffTimes[remote.id]
+                if (local != null && local.dirty && (sentAt == null || local.updatedAt > sentAt)) null
+                else remote.toEntity(current.teamId, dirty = false)
+            }
+            if (daysOffToSave.isNotEmpty()) dao.upsertTeamDaysOff(daysOffToSave)
+            if (response.daysOffFullReplace) {
+                val remoteIds = response.daysOff.map { it.id }.toSet()
+                localDaysOff.values
+                    .filter { it.id !in remoteIds && !it.dirty }
+                    .forEach { dao.deleteTeamDayOffRow(it.id, current.teamId) }
+            }
+            // Days off of people who are no longer in the team leave this phone too.
+            val memberIds = response.members.map { it.id }.toSet()
+            if (memberIds.isNotEmpty()) {
+                dao.getAllTeamDaysOff(current.teamId)
+                    .filter { it.memberId !in memberIds && !it.dirty }
+                    .forEach { dao.deleteTeamDayOffRow(it.id, current.teamId) }
+            }
         }
         // What changed on the server, for job notifications.
         val newJobs = response.jobs.filter { it.id !in beforeJobs && !it.deleted }
@@ -665,12 +700,48 @@ class TeamRepository(
         dao.upsertTeamPayments(listOf(existing.copy(linkedPaymentId = privatePaymentId)))
     }
 
+    /** A worker marks a day when they cannot work. Works offline; the owner sees it at sync. */
+    suspend fun markDayOff(workDate: Long) {
+        setDayOff(workDate, deleted = false)
+    }
+
+    /** A worker removes a day off, for example when plans change. Works offline. */
+    suspend fun unmarkDayOff(workDate: Long) {
+        setDayOff(workDate, deleted = true)
+    }
+
+    private suspend fun setDayOff(workDate: Long, deleted: Boolean) {
+        val current = requireSession()
+        if (current.isOwner) throw TeamException(TeamError.FORBIDDEN)
+        if (workDate < 0 || workDate > 3_000_000) throw TeamException(TeamError.INVALID_INPUT)
+        val id = dayOffId(current.memberId, workDate)
+        val existing = dao.getTeamDayOff(id, current.teamId)
+        if (existing != null && existing.deleted == deleted) return
+        if (existing == null && deleted) return
+        val row = existing?.copy(
+            deleted = deleted,
+            dirty = true,
+            updatedAt = nextTimestamp(existing.updatedAt),
+        ) ?: TeamDayOffEntity(
+            id = id,
+            teamId = current.teamId,
+            memberId = current.memberId,
+            memberName = current.memberName,
+            workDate = workDate,
+            updatedAt = nextTimestamp(null),
+            deleted = deleted,
+            dirty = true,
+        )
+        dao.upsertTeamDaysOff(listOf(row))
+    }
+
     /** Number of local team changes that are not on the server yet. */
     suspend fun unsyncedCount(): Int {
         val current = store.load() ?: return 0
         return dao.getDirtyTeamJobs(current.teamId).size +
             dao.getDirtyTeamEntries(current.teamId).size +
-            dao.getDirtyTeamPayments(current.teamId).size
+            dao.getDirtyTeamPayments(current.teamId).size +
+            dao.getDirtyTeamDaysOff(current.teamId).size
     }
 
     /** Clears a stale session from the old team server. The caller must hold syncMutex. */
@@ -700,6 +771,7 @@ class TeamRepository(
             dao.clearAllTeamEntries()
             dao.clearAllTeamJobs()
             dao.clearAllTeamPayments()
+            dao.clearAllTeamDaysOff()
         }
     }
 

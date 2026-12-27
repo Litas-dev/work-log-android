@@ -9,6 +9,7 @@ rules_version = '2';
 //   teams/{teamId}/jobs/{jobId}           shared job + serverSeq (written by the owner only)
 //   teams/{teamId}/entries/{entryId}      shared work entry + serverSeq
 //   teams/{teamId}/payments/{paymentId}   collected payment or correction (write-once)
+//   teams/{teamId}/daysOff/{docId}        a worker's day off (memberId + epoch day)
 //   users/{uid}                           teamId pointer for email sign-in (self only)
 //   inviteCodes/{code}                    teamId, ownerUid
 //
@@ -63,6 +64,11 @@ service cloud.firestore {
 
     function isMember(teamId) {
       return signedIn() && isActiveMember(teamId, request.auth.uid);
+    }
+
+    // A worker is an active member who is not the owner (role == 'member').
+    function isWorker(teamId) {
+      return isMember(teamId) && get(memberDoc(teamId, request.auth.uid)).data.role == 'member';
     }
 
     // A person who asked to join and waits for the owner. Reads only the team document and
@@ -170,6 +176,18 @@ service cloud.firestore {
           (d.kind == 'payment' && d.amountMinor > 0 && d.correctsId == '')
           || d.kind == 'correction'
         );
+    }
+
+    function validDayOff(d) {
+      return d.keys().hasAll(['id', 'memberId', 'memberName', 'workDate', 'updatedAt', 'deleted', 'serverSeq'])
+        && d.keys().hasOnly(['id', 'memberId', 'memberName', 'workDate', 'updatedAt', 'deleted', 'serverSeq'])
+        && d.id is string && d.id.size() > 0 && d.id.size() <= 160
+        && d.memberId is string && d.memberId.size() > 0 && d.memberId.size() <= 128
+        && d.memberName is string && d.memberName.size() <= 80
+        && d.workDate is int && d.workDate >= 0 && d.workDate <= 3000000
+        && d.updatedAt is int && d.updatedAt >= 0
+        && d.deleted is bool
+        && d.serverSeq is int && d.serverSeq > 0;
     }
 
     // Sequence numbers move in small steps, so a member cannot push the counter to the end of
@@ -473,6 +491,40 @@ service cloud.firestore {
         && request.resource.data.cashHandedOverAt is int
         && request.resource.data.cashHandedOverAt > 0
         && request.resource.data.ownerConfirmed == true;
+
+      allow delete: if false;
+    }
+
+    // ------------------------------------------------------------------
+    // Days off (a worker marks own days when they cannot work; the owner reads all)
+    // ------------------------------------------------------------------
+
+    match /teams/{teamId}/daysOff/{dayOffId} {
+      // The owner reads every day off to warn before assigning a job. A worker reads only own
+      // days, also in lists. A missing document can be checked by a worker before the first write.
+      allow get: if isOwner(teamId)
+        || (isWorker(teamId) && (resource == null || resource.data.memberId == request.auth.uid));
+      allow list: if isOwner(teamId)
+        || (isWorker(teamId) && resource.data.memberId == request.auth.uid);
+
+      // Only a worker creates a day off for themselves.
+      allow create: if isWorker(teamId)
+        && request.resource.data.id == dayOffId
+        && request.resource.data.memberId == request.auth.uid
+        && validDayOff(request.resource.data)
+        && validSeqStep(teamId, request.resource.data.serverSeq);
+
+      // The worker marks and removes own days; the member, day and name never change.
+      allow update: if isWorker(teamId)
+        && validDayOff(request.resource.data)
+        && request.resource.data.id == resource.data.id
+        && request.resource.data.memberId == resource.data.memberId
+        && resource.data.memberId == request.auth.uid
+        && request.resource.data.workDate == resource.data.workDate
+        && request.resource.data.memberName == resource.data.memberName
+        && request.resource.data.updatedAt > resource.data.updatedAt
+        && request.resource.data.serverSeq > resource.data.serverSeq
+        && validSeqStep(teamId, request.resource.data.serverSeq);
 
       allow delete: if false;
     }
