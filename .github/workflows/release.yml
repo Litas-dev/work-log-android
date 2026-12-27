@@ -156,12 +156,15 @@ jobs:
           - Optional team work on Firebase: the owner assigns jobs, workers see only their own jobs, start and finish them, and add hours. Each team is protected by server rules.
           - Team join approval: a person who enters the invite code sends a request and waits. The owner taps Accept or Decline on the Team screen. A pending person sees no team data.
           - Workers record collected money (cash, card or transfer). The owner sees Cash to collect and marks cash as handed over.
+          - Days off: workers mark days when they cannot work in the new Days off tab. The owner sees a warning when assigning a worker on a marked day, and can still assign the job.
           - Email sign-in opens the same team on a new phone, with a password reset.
           - Additional expenses invoice lines now show quantity 1 and the expense amount in the QTY / HRS and RATE columns.
           - Versioned JSON backup and restore, including Google Drive save/restore shortcuts through Android's file picker, plus CSV/PDF earnings reports.
           - Settings → Demo data: load sample records, then remove them again without deleting real records.
           - Bottom navigation reliably opens the selected tab after longer job or invoice flows.
           - In-app GitHub update checker with SHA-256, package, version and signing-certificate checks. A failed download is retried, and if GitHub stays unreachable the app downloads the same APK from the download page's mirror with the same checks. The download page serves the APK through its own site, so the phone browser does not open a GitHub link.
+
+          Before you use teams, publish \`firebase/firestore.rules\` from this version in Firebase Console (Firestore Database → Rules). The app and the rules must go live together.
 
           ## Download and installation
 
