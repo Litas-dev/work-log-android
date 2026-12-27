@@ -12,6 +12,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Assert.fail
@@ -80,10 +81,18 @@ class FirebaseLiveTest {
         assertEquals("kostas-coding-ai", owner.serverUrl)
         assertTrue(owner.token.isNotBlank())
 
-        val member = repoB.joinTeam(owner.inviteCode, "Ben")
+        val request = repoB.joinTeam(owner.inviteCode, "Ben")
+        assertTrue(request.pending)
+        repoA.acceptMember(request.memberId)
+        repoB.sync()
+        val member = repoB.session.first()!!
+        assertFalse(member.pending)
         assertEquals(owner.teamId, member.teamId)
 
-        val jobId = repoA.saveJob(null, "Office clean", "Kitchen", "1 Main Street", day, "GBP")
+        val jobId = repoA.saveJob(
+            null, "Office clean", "Kitchen", "1 Main Street", day, "GBP",
+            assignedUids = listOf(member.memberId),
+        )
         repoA.sync()
         repoB.sync()
         assertEquals(listOf("Office clean"), repoB.observeJobs(member.teamId).first().map { it.title })

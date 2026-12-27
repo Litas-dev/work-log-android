@@ -62,6 +62,7 @@ import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.activity.compose.BackHandler
 import com.worklog.app.domain.model.AppLanguage
+import com.worklog.app.team.TeamError
 import com.worklog.app.ui.components.AppDropdown
 import com.worklog.app.ui.components.LoadingScreen
 import com.worklog.app.ui.components.languageLabel
@@ -159,7 +160,10 @@ fun WorkLogApp(vm: WorkLogViewModel, lockRequired: Boolean = false, onUnlock: ()
                 } else {
                     val teamSession by vm.teamSession.collectAsStateWithLifecycle()
                     val session = teamSession
-                    if (session != null && !session.isOwner) {
+                    if (session != null && session.pending) {
+                        // Waiting for the team owner to accept the join request.
+                        TeamScreen(vm = vm)
+                    } else if (session != null && !session.isOwner) {
                         WorkerTeamApp(vm)
                     } else {
                         MainScaffold(vm)
@@ -301,6 +305,18 @@ private fun MainScaffold(vm: WorkLogViewModel) {
     val extra = LocalWorkLogColors.current
     val topLevel = isTopLevelRoute(currentRoute)
     val openInvoicesRequest by vm.openInvoicesRequest.collectAsStateWithLifecycle()
+    val teamSyncError by vm.teamSyncError.collectAsStateWithLifecycle()
+
+    // A declined join request leaves the waiting screen. Open the Team tab, where the join form
+    // shows the owner's answer, instead of dropping the person on an unrelated Home screen.
+    LaunchedEffect(teamSyncError) {
+        if (teamSyncError == TeamError.REQUEST_DECLINED) {
+            navController.navigate(Routes.TEAM) {
+                popUpTo(Routes.DASHBOARD)
+                launchSingleTop = true
+            }
+        }
+    }
 
     LaunchedEffect(openInvoicesRequest) {
         if (openInvoicesRequest) {

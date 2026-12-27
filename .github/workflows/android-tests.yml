@@ -156,7 +156,7 @@ jobs:
           chmod +x ./gradlew
           cd firebase
           npx --yes firebase-tools@14 emulators:exec --only auth,firestore --project demo-worklog "cd .. && ./gradlew --no-daemon --console=plain :app:testDebugUnitTest --tests '*FirebaseEmulatorTest*'"
-          grep -q 'tests="6" skipped="0" failures="0" errors="0"' ../app/build/test-results/testDebugUnitTest/TEST-com.worklog.app.team.FirebaseEmulatorTest.xml
+          grep -q 'tests="7" skipped="0" failures="0" errors="0"' ../app/build/test-results/testDebugUnitTest/TEST-com.worklog.app.team.FirebaseEmulatorTest.xml
 
   instrumented:
     name: Instrumented tests on Android 14 emulator

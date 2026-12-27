@@ -24,7 +24,7 @@
     <string name="team_money_hours_value">%1$s ч</string>
     <string name="team_money_hours_jobs">Мои часы по работам</string>
     <string name="team_join_with_code">У меня есть код приглашения</string>
-    <string name="team_join_hint">Для работников. Код даёт владелец команды.</string>
+    <string name="team_join_hint">Для работников. Владелец команды даёт код, а затем принимает вас в команду.</string>
     <!-- Team members in the owner's own jobs -->
     <string name="job_who_title">Кто будет работать?</string>
     <string name="job_who_hint">Нажмите на имя. Работа появится в телефоне этого человека.</string>

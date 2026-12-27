@@ -391,7 +391,7 @@ class WorkLogViewModel(application: Application) : AndroidViewModel(application)
             _teamSyncError.value = null
             if (teamBridge.afterSync(result.members)) teamRepo.sync()
             val session = teamRepo.session.first()
-            if (session != null) {
+            if (session != null && !session.pending) {
                 val prefs = preferences.value
                 TeamJobAlerts.afterSync(
                     context = app,
@@ -404,7 +404,9 @@ class WorkLogViewModel(application: Application) : AndroidViewModel(application)
             }
         } catch (error: TeamException) {
             _teamSyncError.value = error.error
-            if (error.error == TeamError.UNAUTHORIZED) _teamMembers.value = emptyList()
+            if (error.error == TeamError.UNAUTHORIZED || error.error == TeamError.REQUEST_DECLINED) {
+                _teamMembers.value = emptyList()
+            }
         } finally {
             if (!silent) _teamSyncing.value = false
         }
@@ -423,10 +425,10 @@ class WorkLogViewModel(application: Application) : AndroidViewModel(application)
     }
 
     suspend fun joinTeam(inviteCode: String, memberName: String): Result<TeamSession> = teamResult {
+        _teamSyncError.value = null
         val session = teamRepo.joinTeam(inviteCode, memberName)
         TeamSyncScheduler.apply(app, true)
-        _teamMembers.value = listOf(TeamMemberDto(session.memberId, session.memberName, session.role))
-        _teamSyncError.value = null
+        _teamMembers.value = if (session.pending) emptyList() else listOf(TeamMemberDto(session.memberId, session.memberName, session.role))
         session
     }
 
@@ -442,6 +444,18 @@ class WorkLogViewModel(application: Application) : AndroidViewModel(application)
 
     suspend fun removeTeamMember(memberId: String): Result<Unit> = teamResult {
         teamRepo.removeMember(memberId)
+        syncTeamInternal()
+    }
+
+    /** Owner accepts a join request. */
+    suspend fun acceptTeamMember(memberId: String): Result<Unit> = teamResult {
+        teamRepo.acceptMember(memberId)
+        syncTeamInternal()
+    }
+
+    /** Owner declines a join request. */
+    suspend fun declineTeamMember(memberId: String): Result<Unit> = teamResult {
+        teamRepo.declineMember(memberId)
         syncTeamInternal()
     }
 
@@ -530,7 +544,7 @@ class WorkLogViewModel(application: Application) : AndroidViewModel(application)
     suspend fun signInTeamEmail(email: String, password: String): Result<TeamSession> = teamResult {
         val session = teamRepo.signInWithEmail(email, password)
         TeamSyncScheduler.apply(app, true)
-        _teamMembers.value = listOf(TeamMemberDto(session.memberId, session.memberName, session.role))
+        _teamMembers.value = if (session.pending) emptyList() else listOf(TeamMemberDto(session.memberId, session.memberName, session.role))
         _teamSyncError.value = null
         session
     }

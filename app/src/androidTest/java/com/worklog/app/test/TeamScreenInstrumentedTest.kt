@@ -38,6 +38,7 @@ import com.worklog.app.team.InMemoryTeamBackend
 import com.worklog.app.team.InMemoryTeamStore
 import com.worklog.app.team.TeamBackends
 import com.worklog.app.team.TeamJobDto
+import com.worklog.app.team.TeamSession
 import com.worklog.app.team.toSession
 import com.worklog.app.team.TeamSyncScheduler
 import com.worklog.app.team.TeamSyncWorker
@@ -249,12 +250,49 @@ class TeamScreenInstrumentedTest {
         waitForText(text(R.string.team_sync_now))
         clickButton(text(R.string.team_sync_now))
 
-        // A second member joins through the backend and sees the owner's UI changes.
-        val benAuth = InMemoryTeamBackend().joinTeam(owner.inviteCode, "Ben")
-        val benSession = benAuth.session.toSession(BuildConfig.FIREBASE_PROJECT_ID, benAuth.token)
+        // Ben asks to join through the backend. The owner declines this first request.
+        val benRequest = InMemoryTeamBackend().joinTeam(owner.inviteCode, "Ben")
+        assertTrue(benRequest.session.pending)
+        val benId = benRequest.session.memberId
+        val benToken = benRequest.token
+        scrollListTo(text(R.string.team_sync_now))
+        waitForText(text(R.string.team_sync_now))
+        clickButton(text(R.string.team_sync_now))
+        scrollListTo(text(R.string.team_requests_title))
+        waitForText(text(R.string.team_requests_title))
+        // The heading and the buttons are separate list items: bring the button itself on screen.
+        scrollListTo(text(R.string.team_decline))
+        waitForText(text(R.string.team_decline))
+        clickButton(text(R.string.team_decline))
+        composeRule.waitUntil(timeoutMillis = 15_000) {
+            composeRule.onAllNodesWithText(text(R.string.team_requests_title)).fetchSemanticsNodes().isEmpty()
+        }
+        composeRule.waitForIdle()
+
+        // Ben asks again with the same account. The owner accepts this request in the Team screen.
+        val benAgain = InMemoryTeamBackend(
+            TeamSession(
+                serverUrl = "", teamId = "", teamName = "", memberId = benId, memberName = "Ben",
+                role = "member", token = benToken, inviteCode = "",
+            ),
+        ).joinTeam(owner.inviteCode, "Ben")
+        assertTrue(benAgain.session.pending)
+        val benSession = benAgain.session.toSession(BuildConfig.FIREBASE_PROJECT_ID, benAgain.token)
         val benApi = InMemoryTeamBackend(benSession)
         // Only the owner creates jobs; the owner phone's own backend is used for the background job.
         val ownerApi = InMemoryTeamBackend(owner)
+        scrollListTo(text(R.string.team_sync_now))
+        waitForText(text(R.string.team_sync_now))
+        clickButton(text(R.string.team_sync_now))
+        scrollListTo(text(R.string.team_requests_title))
+        waitForText(text(R.string.team_requests_title))
+        scrollListTo(text(R.string.team_accept))
+        waitForText(text(R.string.team_accept))
+        clickButton(text(R.string.team_accept))
+        composeRule.waitUntil(timeoutMillis = 15_000) {
+            composeRule.onAllNodesWithText(text(R.string.team_requests_title)).fetchSemanticsNodes().isEmpty()
+        }
+        composeRule.waitForIdle()
         // A worker sees only assigned jobs: the owner assigns the job to Ben.
         val officeJob = runBlocking {
             app.container.database.workLogDao().getAllTeamJobs(owner.teamId).first { it.title == "Office clean" }
@@ -346,6 +384,9 @@ class TeamScreenInstrumentedTest {
             val owner = app.container.teamRepository.createTeam("Bright Clean", "Anna")
             app.container.repository.saveClient(com.worklog.app.data.repository.ClientInput(name = "Acme Studio", phone = "+44 1"), null)
             val joined = InMemoryTeamBackend().joinTeam(owner.inviteCode, "Ben")
+            assertTrue(joined.session.pending)
+            // The owner accepts the request, so Ben can get a job in the normal job form.
+            InMemoryTeamBackend(owner).acceptMember(joined.session.memberId)
             joined.session.toSession(BuildConfig.FIREBASE_PROJECT_ID, joined.token)
         }
         composeRule.onNodeWithContentDescription(text(R.string.nav_jobs), useUnmergedTree = true).performClick()
@@ -400,13 +441,16 @@ class TeamScreenInstrumentedTest {
         runBlocking {
             val joined = InMemoryTeamBackend().createTeam("Bright Clean", "Anna")
             val anna = joined.session.toSession(BuildConfig.FIREBASE_PROJECT_ID, joined.token)
-            val worker = app.container.teamRepository.joinTeam(anna.inviteCode, "Ben")
+            val request = app.container.teamRepository.joinTeam(anna.inviteCode, "Ben")
+            assertTrue(request.pending)
+            // The owner accepts the request; the worker phone learns the answer at the next sync.
+            InMemoryTeamBackend(anna).acceptMember(request.memberId)
             InMemoryTeamBackend(anna).sync(
                 0,
                 listOf(
                     TeamJobDto(
                         id = "job-1", title = "Office clean", workDate = today, updatedAt = System.currentTimeMillis(),
-                        assignedUids = listOf(worker.memberId), startMinute = 540, endMinute = 660, amountToCollectMinor = 12_000,
+                        assignedUids = listOf(request.memberId), startMinute = 540, endMinute = 660, amountToCollectMinor = 12_000,
                     ),
                 ),
                 emptyList(),

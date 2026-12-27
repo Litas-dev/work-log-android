@@ -12,6 +12,7 @@
     <string name="team_email_invalid">Введите правильный email и пароль от 6 символов</string>
     <string name="team_error_email_in_use">Этот email уже занят другой учётной записью</string>
     <string name="team_error_bad_credentials">Неверный email или пароль</string>
+    <string name="team_error_request_declined">Владелец команды отклонил ваш запрос на вступление.</string>
     <string name="team_error_no_team">Для этой почты команда не найдена. Присоединитесь к команде или создайте её ниже. Почта останется привязанной.</string>
 
     <string name="team_payment_record">Записать платёж</string>
