@@ -5,21 +5,21 @@ Offline-first Android app for self-employed workers, independent contractors, tr
 **Repository:** https://github.com/Litas-dev/work-log-android  
 **Latest release:** https://github.com/Litas-dev/work-log-android/releases/latest
 
-Version 1.2.2 · Android 8.0+ (API 26) · English, Lithuanian and Russian
+Version 1.4.4 · Android 8.0+ (API 26) · English, Lithuanian and Russian
 
-> **Release status: pre-release, not acceptance-ready.** v1.2.2 is the current pre-release: it fixes dropdown menus that opened too low (below the helper text), on top of the full Russian language, language dropdowns and invoice editing of v1.2.1, and the repeating jobs, one invoice for several jobs, week planner, richer client page, optional VAT, mileage, job photos and app lock of v1.2.0. The release workflow runs all automated tests before it publishes the signed APK, but real-device acceptance checks are still pending. See [TESTING.md](TESTING.md) and [CHANGELOG.md](CHANGELOG.md).
+> **Release status: pre-release, not acceptance-ready.** v1.4.4 is the current pre-release: it adds days off (a worker marks days when they cannot work in the new Days off tab, and the owner gets a red warning before assigning a job on that date), on top of join approval (v1.4.2), English-only invoices and the more reliable update download (v1.4.3), the staff app with worker mode, email sign-in and collected payments (v1.4.0), and team sharing on Firebase (v1.3.0). Automated tests pass and the Firestore rules are live in the production project; real-device acceptance checks are still pending. See [TESTING.md](TESTING.md) and [CHANGELOG.md](CHANGELOG.md).
 
 ---
 
 ## Download and install (users)
 
-1. Open [Releases](https://github.com/Litas-dev/work-log-android/releases) on your Android phone. The current v1.2.2 item is a pre-release; do not treat it as the accepted production build.
-2. Download `work-log-1.2.2.apk` (testers/pre-release only).
-3. Optionally verify the file against the `SHA-256` value in the release notes or the `work-log-1.2.2.apk.sha256` asset.
+1. Open [Releases](https://github.com/Litas-dev/work-log-android/releases) on your Android phone. The current v1.4.4 item is a pre-release; do not treat it as the accepted production build.
+2. Download `work-log-1.4.4.apk` (testers/pre-release only). You can also download it from the download page: https://work-log-download-bb4b47.freebuff.site
+3. Optionally verify the file against the `SHA-256` value in the release notes or the `work-log-1.4.4.apk.sha256` asset.
 4. Open the downloaded APK. Android will ask you to allow installing apps from your browser or file manager the first time. Allow it for that app, then confirm the installation.
-5. Open **Work Log**, choose **English** or **Lietuvių**, and start adding clients and jobs.
+5. Open **Work Log**, choose **English**, **Lietuvių** or **Русский**, and start adding clients and jobs.
 
-The app works fully offline. Internet is used only when you check for updates or send/share an invoice through your email app.
+The app works fully offline. Without a team, internet is used only when you check for updates or send/share an invoice through your email app. Team sync is optional and uses Firebase.
 
 ### Update installation
 
@@ -34,6 +34,15 @@ Updates are distributed only through GitHub Releases. In the app, open **Setting
 Android may ask you to allow **Install unknown apps** for Work Log. This is Android's standard permission for APKs distributed outside Google Play; Work Log never bypasses it.
 
 **Important:** every release is signed with the same private key. Keep using the same keystore for all future versions. A new key would make Android reject the update as a different app.
+
+v1.4.4 pre-release facts:
+
+- Status: **pre-release** on GitHub Releases until the manual device checklist in [TESTING.md](TESTING.md) passes.
+- Release: https://github.com/Litas-dev/work-log-android/releases/tag/v1.4.4 (published 2026-12-27 by the tag-driven signed release workflow, run 52150181700)
+- APK: `work-log-1.4.4.apk` (12,242,536 bytes)
+- SHA-256: `944f673372a21167da1eaac6e575dcb328c9a435e2b1d4cfb1c0b79ddc3b0120`
+- Package: `com.worklog.app`, versionCode 17, Room schema v8
+- Firestore rules: live in the Firebase project `kostas-coding-ai` since 2026-12-27; the live copy matches `firebase/firestore.rules`
 
 Earlier v1.0.5 pre-release facts:
 
@@ -67,7 +76,7 @@ Earlier v1.0.5 pre-release facts:
 
 ### Privacy and money rules
 
-- Private data is stored locally in a Room database. No analytics, ads or third-party SDKs. Shared team jobs, work entries and collected payments sync only after you create or join a team, and only to the Firebase project `kostas-coding-ai` (anonymous Firebase sign-in; adding an email and password is optional and used only to sign in on a new phone). Team data is not part of the JSON backup.
+- Private data is stored locally in a Room database. No analytics, ads or third-party SDKs. Shared team jobs, work entries, collected payments and days off sync only after you create or join a team, and only to the Firebase project `kostas-coding-ai` (anonymous Firebase sign-in; adding an email and password is optional and used only to sign in on a new phone). Team data is not part of the JSON backup.
 - Android cloud backup is disabled for the app (`allowBackup=false`) so financial data is not copied to Google backups without the user's action. Use the built-in backup export, including Google Drive through Android's file picker.
 - Work Log has no account and does not use Google Sign-In or a Google Drive SDK. A Drive backup is copied only when the user chooses Google Drive in the system file picker.
 - Money is stored as integer minor units plus its currency code; hours and percentages use `BigDecimal`. No floating-point money arithmetic is used. VAT is computed on the net amount (HALF_UP), added on top, and kept out of the earnings split. Each job and invoice keeps the VAT rate it was created with. Job distances are stored as plain numbers in the chosen unit (miles or kilometres) and converted when the unit changes.
@@ -107,6 +116,7 @@ app/src/main/java/com/worklog/app/
 │   ├── model/                   Models, error codes, enums, reporting
 │   └── usecase/                 BuildEarningsReportUseCase
 ├── localisation/                Locale formatters, invoice email/share intents
+├── notifications/               Worker job alerts and reminder notifications
 ├── pdf/                         Invoice/report PDF generators, print adapter, layout
 ├── backup/                      Versioned JSON backup/restore, CSV exporter
 ├── update/                      GitHub Releases manager, selector, cache, WorkManager worker
@@ -124,7 +134,8 @@ app/src/main/res/
 └── xml/                         FileProvider paths, locale config
 app/src/test/                    JVM + Robolectric tests
 app/src/androidTest/             Instrumented tests (PDF, DB/backup, intents/print, UI E2E, live update)
-.github/workflows/android-tests.yml  Unit tests + Android 14 emulator instrumented tests
+firebase/                        Firestore rules, emulator config, Node rules tests
+.github/workflows/android-tests.yml  Unit tests, rules tests + Firebase emulator tests, Android 14 emulator instrumented tests
 .github/workflows/release.yml    Tag-driven signed release pipeline (requires android-tests)
 ```
 
@@ -163,17 +174,17 @@ users/{uid}                           teamId (self only)
 inviteCodes/{code}                    teamId, ownerUid
 ```
 
-The security rules are in [firebase/firestore.rules](firebase/firestore.rules) with [firebase/firebase.json](firebase/firebase.json). Paste the rules in Firebase Console → Firestore Database → Rules, or run `firebase deploy --only firestore:rules` from the `firebase` folder. The app needs these rules: the default test rules allow only short-lived access and do not enforce membership.
+The security rules are in [firebase/firestore.rules](firebase/firestore.rules) with [firebase/firebase.json](firebase/firebase.json). The v1.4.4 rules (554 lines) are live in the production project `kostas-coding-ai` since 2026-12-27, and the live copy matches the repository file. To publish a later change, paste the rules in Firebase Console → Firestore Database → Rules, or run `firebase deploy --only firestore:rules` from the `firebase` folder. The app needs these rules: the default test rules allow only short-lived access and do not enforce membership. Publish app and rules together.
 
 Access rules (enforced in the rules, not only in the UI):
 
 - The invite code is stored only in the owner-only `teams/{teamId}/private/invite` document. Only the owner can read it. A joiner resolves `inviteCodes/{code}` without reading the team document, so a removed member cannot read the code again. Invite codes cannot be listed.
 - A member document is active when `status` is `active` or missing (members from older app versions). Only active members and the owner read team data. A join request has `status = pending`: that person can read only the team document (name, owner id, counters) and their own member document, and cannot read the members list, jobs, entries, payments or the invite document.
-- Team documents are readable by active members, the owner and pending requesters (team document only; no other team data). Only the owner can create, edit or delete shared jobs. A worker reads only jobs assigned to them (the app queries with `assignedUids array-contains uid`); a plain list of all jobs is refused for a worker. An assigned worker may change only the job status (planned → started → done, forward only) and the two counters; the owner can change every field, including `cancelled`. Work entries: a member writes only their own entries; the owner can edit every entry. Nobody deletes jobs or entries (a delete is a tombstone update). Payments: a worker creates write-once payment records (positive) and corrections (negative, linked to their own original payment of the same job, and not larger than it). The job must exist, but the assignment is not checked, so money collected before the owner changed the job still reaches the owner; a worker reads only own payment records, the owner reads all; only the owner can mark cash handed over and confirm a payment, once, and no other field can change. Days off: a worker (active member with role `member`) creates and updates only own day-off documents (`memberId == auth.uid`); the member, day and name never change, removal is a soft delete, and nobody deletes the document. The owner reads all days off but cannot write them; a worker reads and lists only own days off; pending requesters and outsiders are refused. `users/{uid}` holds only the team id of that account and is readable and writable by the same user only. Rule and app versions must be published together: the Phase 2 rules require the new job fields, so an older app build cannot write team jobs after the new rules are live.
+- Team documents are readable by active members, the owner and pending requesters (team document only; no other team data). Only the owner can create, edit or delete shared jobs. A worker reads only jobs assigned to them (the app queries with `assignedUids array-contains uid`); a plain list of all jobs is refused for a worker. An assigned worker may change only the job status (planned → started → done, forward only) and the two counters; the owner can change every field, including `cancelled`. Work entries: a member writes only their own entries; the owner can edit every entry. Nobody deletes jobs or entries (a delete is a tombstone update). Payments: a worker creates write-once payment records (positive) and corrections (negative, linked to their own original payment of the same job, and not larger than it). The job must exist, but the assignment is not checked, so money collected before the owner changed the job still reaches the owner; a worker reads only own payment records, the owner reads all; only the owner can mark cash handed over and confirm a payment, once, and no other field can change. Days off: a worker (active member with role `member`) creates and updates only own day-off documents (`memberId == auth.uid`); the member, day and name never change, removal is a soft delete, and nobody deletes the document. The owner reads all days off but cannot write them; a worker reads and lists only own days off; pending requesters and outsiders are refused. `users/{uid}` holds only the team id of that account and is readable and writable by the same user only. Rule and app versions must be published together: the new rules require the newer job fields (and the join request and days-off shapes), so an older app build cannot write team data after the new rules are live.
 - A join creates a **pending** member document (`status = pending`) and increases `pendingCount` in one atomic commit, with an invite code that resolves to this team. A join can never create an active member; the old direct join shape is refused. The owner accepts a request by setting the member to `active`, with `memberCount + 1` and `pendingCount - 1` in the same commit. The owner declines a request, or the requester cancels it, by deleting the pending member document with `pendingCount - 1`. `memberCount` can decrease only when an active member deletes their own member document in the same commit, or when the owner removes another member. The owner cannot leave their own team. Rules cannot see which member document the owner changed or deleted in the same commit, so an owner-only decrement of `memberCount` or `pendingCount` is allowed (documented limit). A declined or cancelled request removes the pending member document and lowers `pendingCount` in the same commit; the owner's phone does this. The team limit of 50 counts active members plus open requests.
 - Teams created by app version 1.3.0 still have an `inviteCode` field in the team document. The owner moves it to `private/invite` and removes the field on the first team refresh or invite rotation.
 
-The rules have automated tests in [firebase/rules-test](firebase/rules-test/rules.test.mjs) that run on the Firestore emulator (owner, worker, removed member, outsider). See TESTING.md.
+The rules have 24 automated tests in [firebase/rules-test](firebase/rules-test/rules.test.mjs) that run on the Firestore emulator (owner, worker, pending requester, removed member, outsider, days off). See TESTING.md.
 
 What is shared: team jobs (title, description, address, date, currency, assigned workers, start and end time, contact name and phone, amount to collect, status), work entries (member, date, hours, expense, note), collected payments and days off (member, date). Private clients, payments, invoices, business details, settings and backups stay on the phone. The owner creates shared jobs; only the owner or the entry author can edit an entry, and the author of an entry never changes. Newest edit time wins on the same record; separate entries are never merged. A sync writes small atomic commits with `updateTime` preconditions, and an interrupted sync continues safely; a concurrent change makes the commit fail and the app retries with fresh data.
 
@@ -260,7 +271,7 @@ Do **not** create a new keystore for later versions of the same application.
 
 ## GitHub Actions release pipeline
 
-`.github/workflows/android-tests.yml` runs on pushes to `main`/`master`, pull requests and manual dispatch. It runs the 66 JVM/Robolectric unit tests and an Android 14 (`google_apis`, x86_64) emulator job that installs the debug and test APKs, grants the `REQUEST_INSTALL_PACKAGES` app-op required by the live update test, and runs all instrumented tests. The job fails unless the output contains `OK (` and no `FAILURES!!!`.
+`.github/workflows/android-tests.yml` runs on pushes to `main`/`master`, pull requests and manual dispatch. It has three jobs: the 134 JVM/Robolectric unit tests; the 24 Firestore rules tests and the 8 Firebase end-to-end tests on local Auth and Firestore emulators; and an Android 14 (`google_apis`, x86_64) emulator job that installs the debug and test APKs, grants the `REQUEST_INSTALL_PACKAGES` app-op required by the live update test, and runs the 13 instrumented tests. The emulator job fails unless the output contains `OK (` and no `FAILURES!!!`.
 
 `.github/workflows/release.yml` runs when a tag matching `v*.*.*` is pushed. It calls `android-tests.yml` as a required job first, then:
 
@@ -280,6 +291,7 @@ Configure these in **GitHub → repository → Settings → Secrets and variable
 
 | Secret | Value |
 | --- | --- |
+| `FIREBASE_API_KEY` | Firebase Web API key for project `kostas-coding-ai` (needed by release builds) |
 | `RELEASE_KEYSTORE_BASE64` | `base64 -w0 .signing/worklog-release.jks` (single line) |
 | `RELEASE_STORE_PASSWORD` | Keystore password |
 | `RELEASE_KEY_ALIAS` | Key alias, e.g. `worklog-release` |
@@ -301,6 +313,7 @@ git push origin v1.0.4
 
 5. Watch the **Release signed APK** workflow. When it succeeds, the new APK is attached to the GitHub Release, and users' in-app update check finds it through the public GitHub Releases API.
 6. To publish a prerelease instead, create a release marked as prerelease from a tag such as `v1.1.0-beta.1`. The app ignores it unless "Include prerelease updates" is enabled and never installs it automatically.
+7. Update the download page copy (version, size, SHA-256, notes). The page streams the APK from the GitHub Release for that version (`/download/work-log-<version>.apk`), so no file copy is needed. If `firebase/firestore.rules` changed, publish the rules in Firebase Console together with the app.
 
 The release asset must keep the `work-log-*.apk` naming so the app prefers it, and `work-log-<version>.apk.sha256` should contain the SHA-256 hex digest.
 
@@ -349,17 +362,17 @@ The resource files and PDF font support cover Latin-extended and Cyrillic (compl
 
 ## Backup format
 
-Backups are UTF-8 JSON produced by `BackupService`, with `formatVersion: 2` and `databaseSchemaVersion: 4`. Format version 1 files (from 1.1.x) still restore; their new fields get safe defaults (no series, no VAT, no distance). The file is documented by its version and validated strictly before restore.
+Backups are UTF-8 JSON produced by `BackupService`, with `formatVersion: 2` and the current database schema version (8 in app 1.4.4). Format version 1 files (from 1.1.x) still restore; their new fields get safe defaults (no series, no VAT, no distance). The file is documented by its version and validated strictly before restore.
 
 Top-level structure:
 
 ```json
 {
   "formatVersion": 2,
-  "appVersion": "1.2.2",
-  "appVersionCode": 11,
-  "databaseSchemaVersion": 4,
-  "createdAt": "2026-12-26T11:45:00Z",
+  "appVersion": "1.4.4",
+  "appVersionCode": 17,
+  "databaseSchemaVersion": 8,
+  "createdAt": "2026-12-27T12:00:00Z",
   "counts": { "clients": 1, "workers": 2, "jobs": 1, "jobWorkers": 2, "payments": 1, "invoices": 1, "invoiceItems": 2, "jobSeries": 0 },
   "settings": { "...": "business settings row" },
   "preferences": { "languageTag": "en", "themeKey": "system", "onboardingComplete": true },
@@ -374,7 +387,7 @@ Top-level structure:
 }
 ```
 
-- All tables are exported with their original IDs, timestamps, currency snapshots, invoice snapshots and links. New in v2: repeating series, job VAT rate/amount and distance, VAT rate/amount on invoices, and the job link on each invoice item (used by one invoice for several jobs). Photos are device files and are not exported.
+- All private tables are exported with their original IDs, timestamps, currency snapshots, invoice snapshots and links. New in v2: repeating series, job VAT rate/amount and distance, VAT rate/amount on invoices, and the job link on each invoice item (used by one invoice for several jobs). Photos are device files and are not exported. Team data (shared jobs, entries, collected payments and days off) is not in the backup.
 - Restore checks the format version, schema version, required fields, counts, enums, money/percentage ranges, worker percentages totaling 100, recomputed job totals/earnings, share allocations, invoice totals/items/payment links and foreign keys.
 - If any check fails, nothing is changed. If all checks pass, the current tables and preferences are replaced inside one Room transaction, and the backup's IDs are reused.
 - Backups are **not encrypted**. Store them securely. The file picker is used for export/restore via the Storage Access Framework. Google Drive is one of the locations the picker can offer when the Google Drive app is installed and signed in.
@@ -383,27 +396,33 @@ Top-level structure:
 
 ## Security and reliability
 
-- No API keys, tokens or secrets are compiled into the app or stored in the repository; GitHub release checks are unauthenticated against the public repository.
+- No signing keys, tokens or server secrets are stored in the repository; GitHub release checks are unauthenticated against the public repository. The Firebase Web API key is compiled into the app (it is not a server secret) and comes from the environment or the CI secret; it is not committed.
 - APK verification before installation: SHA-256 checksum (constant-time compare), ZIP/APK parsing, package name equals `com.worklog.app`, version code strictly greater than installed, and signing-certificate set equals the installed app's certificate set. The download is written to a `.part` file and renamed only after verification.
-- Cleartext traffic is disabled; only HTTPS GitHub URLs are used.
+- Cleartext traffic is disabled; only HTTPS URLs are used (GitHub Releases, the download-page mirror and Firebase).
 - Update installation opens Android's package installer through FileProvider; the app does not attempt to bypass Android security.
 - Job photos live in the app's private files folder; the camera receives a FileProvider URI for one temporary file and copies are scaled down.
 - With the app lock on, the app window sets `FLAG_SECURE` (no screenshots or recent-apps preview) and reminder notifications show only neutral text (no client, invoice number or amount).
 - Errors use stable `AppError` codes mapped to localised messages in the UI, while repository/domain code stays free of Android dependencies.
-- Database schema is exported and migrations are explicit; `MIGRATION_1_2` preserves existing rows.
+- Database schema is exported and migrations are explicit; `MIGRATION_1_2` through `MIGRATION_7_8` preserve existing rows.
 - Release keystore and signing properties are ignored by Git; CI signing material exists only as encrypted GitHub Actions secrets and a temporary file removed after the build.
 
 ---
 
 ## Testing
 
-See [TESTING.md](TESTING.md) for the full status matrix (tested / partial / not verified), how to run both test suites, and the manual device checklist that must pass before a release is promoted from pre-release.
+See [TESTING.md](TESTING.md) for the full status matrix (tested / partial / not verified), how to run the test suites, and the manual device checklist that must pass before a release is promoted from pre-release.
 
 ```bash
-# 99 JVM/Robolectric tests
+# 134 JVM/Robolectric tests
 ./gradlew --no-daemon :app:testDebugUnitTest
 
-# 11 instrumented tests on a running API 34 emulator/device
+# 24 Firestore rules tests on the local Firestore emulator
+npm --prefix firebase/rules-test ci --no-audit --no-fund
+cd firebase
+npx --yes firebase-tools@14 emulators:exec --only firestore --project demo-worklog "node --test rules-test/rules.test.mjs"
+cd ..
+
+# 13 instrumented tests on a running Android 14 (API 34) emulator/device
 ./gradlew --no-daemon :app:installDebug :app:installDebugAndroidTest
 adb shell appops set com.worklog.app.debug REQUEST_INSTALL_PACKAGES allow
 adb shell am instrument -w -r com.worklog.app.debug.test/androidx.test.runner.AndroidJUnitRunner
