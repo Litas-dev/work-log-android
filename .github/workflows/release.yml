@@ -153,6 +153,7 @@ jobs:
           - Payments start with the amount that is left to pay. The job list can show only unpaid jobs.
           - Optional reminders for invoices that are late or due soon.
           - Optional team work on Firebase: the owner assigns jobs, workers see only their own jobs, start and finish them, and add hours. Each team is protected by server rules.
+          - Team join approval: a person who enters the invite code sends a request and waits. The owner taps Accept or Decline on the Team screen. A pending person sees no team data.
           - Workers record collected money (cash, card or transfer). The owner sees Cash to collect and marks cash as handed over.
           - Email sign-in opens the same team on a new phone, with a password reset.
           - Additional expenses invoice lines now show quantity 1 and the expense amount in the QTY / HRS and RATE columns.
