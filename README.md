@@ -3,7 +3,9 @@
 Offline-first Android app for self-employed workers, independent contractors, tradespeople and small teams. Record completed jobs, split earnings with colleagues, track partial and full payments, issue professional PDF invoices, and receive signed updates directly from GitHub Releases — with no Google Play account, no ads and no tracking. Team sharing is optional and syncs through Firebase (Cloud Firestore).
 
 **Repository:** https://github.com/Litas-dev/work-log-android  
-**Latest release:** https://github.com/Litas-dev/work-log-android/releases/latest
+**Latest release:** https://github.com/Litas-dev/work-log-android/releases
+
+GitHub `/releases/latest` does not show pre-releases. The latest release is a pre-release, so the **Latest release** link opens the releases page, where v1.5.0 is listed. The in-app update check skips pre-releases unless **Include test versions (pre-releases)** is enabled under **Settings → Advanced settings**.
 
 Version 1.5.0 · Android 8.0+ (API 26) · English, Lithuanian and Russian
 
@@ -25,11 +27,11 @@ The app works fully offline. Without a team, internet is used only when you chec
 
 Updates are distributed only through GitHub Releases. In the app, open **Settings → Application updates**:
 
-1. **Check for updates** asks the public GitHub Releases API for the newest stable release and compares it with the installed version.
+1. **Check for updates** asks the public GitHub Releases API for the newest release and compares it with the installed version. It skips pre-releases unless **Include test versions (pre-releases)** is enabled under **Settings → Advanced settings**.
 2. **Download and install update** downloads the APK, verifies its SHA-256, package name, strictly newer version and signing certificate, then opens Android's package installer. A failed download is retried, and if GitHub stays unreachable the app tries the same file from the download-page mirror (`https://work-log-download-bb4b47.freebuff.site/download/work-log-<version>.apk`); the same SHA-256 and signature checks apply. The download page uses the same mirror link (`/download/work-log-<version>.apk`), so the phone browser downloads the APK from the page's own site instead of a GitHub link.
 3. Android always asks you to confirm. Work Log never installs an update silently and never claims an update is installed before Android confirms it.
 4. Updates install over the existing app and **keep your database and settings** — do not uninstall Work Log before updating.
-5. Older versions are never installed over newer ones. Drafts and prereleases are ignored unless prereleases are enabled in Settings, and even then they are never installed automatically.
+5. Older versions are never installed over newer ones. Drafts and pre-releases are skipped unless test versions are enabled, and even then they are never installed automatically.
 
 Android may ask you to allow **Install unknown apps** for Work Log. This is Android's standard permission for APKs distributed outside Google Play; Work Log never bypasses it.
 
@@ -341,8 +343,8 @@ git tag -a v1.0.4 -m "Work Log v1.0.4"
 git push origin v1.0.4
 ```
 
-5. Watch the **Release signed APK** workflow. When it succeeds, the new APK is attached to the GitHub Release, and users' in-app update check finds it through the public GitHub Releases API.
-6. To publish a prerelease instead, create a release marked as prerelease from a tag such as `v1.1.0-beta.1`. The app ignores it unless "Include prerelease updates" is enabled and never installs it automatically.
+5. Watch the **Release signed APK** workflow. When it succeeds, the new APK is attached to the GitHub Release, and users' in-app update check finds it through the public GitHub Releases API. A pre-release appears in the in-app update check only when **Include test versions (pre-releases)** is enabled under **Settings → Advanced settings**. The tag-driven workflow currently marks every release as a pre-release.
+6. To publish a pre-release by hand instead, create a release marked as pre-release from a tag such as `v1.1.0-beta.1`. The app skips it unless **Include test versions (pre-releases)** is enabled under **Settings → Advanced settings**, and it never installs a pre-release automatically.
 7. Update the download page copy (version, size, SHA-256, notes). The page streams the APK from the GitHub Release for that version (`/download/work-log-<version>.apk`), so no file copy is needed. If `firebase/firestore.rules` changed, publish the rules in Firebase Console together with the app.
 
 The release asset must keep the `work-log-*.apk` naming so the app prefers it, and `work-log-<version>.apk.sha256` should contain the SHA-256 hex digest.
