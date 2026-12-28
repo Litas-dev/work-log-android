@@ -178,6 +178,37 @@ class TeamRepository(
         }
     }
 
+    /**
+     * Owner only: deletes the team and all team data on the server, then removes the local team
+     * copy and session. Own private jobs, payments and invoices stay on this phone; own jobs lose
+     * their link to the deleted shared jobs. A linked email account is kept for the next team. An
+     * already deleted team clears the phone too. If the server refuses (for example the new rules
+     * are not published yet), nothing is changed and [TeamError.DELETE_REFUSED] is thrown.
+     */
+    suspend fun deleteTeam() {
+        // Wait for an in-flight sync, so it cannot write team rows back after deleting.
+        syncMutex.withLock {
+            val current = requireSessionLocked()
+            if (!current.isOwner) throw TeamException(TeamError.FORBIDDEN)
+            val api = backend(current)
+            try {
+                withContext(Dispatchers.IO) { api.deleteTeam() }
+            } catch (error: TeamException) {
+                when (error.error) {
+                    // Already gone on the server: clear the phone below.
+                    TeamError.UNAUTHORIZED -> Unit
+                    // The server refused the wipe, usually because the owner-delete rules are
+                    // not published yet. The team stays as it was.
+                    TeamError.FORBIDDEN -> throw TeamException(TeamError.DELETE_REFUSED, error)
+                    else -> throw error
+                }
+            }
+            forgetTeamLocked()
+            // Keep the email account for the next team, with the newest refresh token.
+            if (current.email.isNotBlank()) teamlessAccount = accountOnly(api.refreshToken ?: current.token, current.email)
+        }
+    }
+
     /** Removes the local team copy and session. The caller must hold syncMutex. */
     private suspend fun forgetTeamLocked() {
         val current = store.load() ?: return
@@ -186,6 +217,7 @@ class TeamRepository(
             dao.clearTeamJobs(current.teamId)
             dao.clearTeamPayments(current.teamId)
             dao.clearTeamDaysOff(current.teamId)
+            dao.clearTeamJobLinks()
         }
         store.clear()
     }

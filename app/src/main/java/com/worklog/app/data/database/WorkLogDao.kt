@@ -314,6 +314,10 @@ interface WorkLogDao {
     @Query("SELECT * FROM jobs WHERE teamJobId IS NOT NULL")
     suspend fun getTeamLinkedJobs(): List<JobEntity>
 
+    /** After a team is removed: own jobs are no longer linked to a deleted shared job. */
+    @Query("UPDATE jobs SET teamJobId = NULL WHERE teamJobId IS NOT NULL")
+    suspend fun clearTeamJobLinks()
+
     @Query("SELECT * FROM jobs WHERE teamJobId IS NULL AND jobDate >= :today AND status IN ('SCHEDULED', 'IN_PROGRESS') ORDER BY jobDate ASC")
     suspend fun getOpenUnsharedJobs(today: Long): List<JobEntity>
 

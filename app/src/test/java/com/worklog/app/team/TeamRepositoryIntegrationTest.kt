@@ -1083,4 +1083,77 @@ class TeamRepositoryIntegrationTest {
         repoA.sync()
         assertTrue(repoA.observeDaysOff(owner.teamId).first().isEmpty())
     }
+
+    @Test
+    fun ownerDeletesTeamData_andRemovedJobsAndPhonesLeaveTheServer() = runBlocking {
+        val owner = repoA.createTeam("Delete Team", "Anna")
+        val member = joinApproved(repoA, repoB, owner.inviteCode, "Ben")
+        val mail = "anna-${System.nanoTime()}@example.test"
+        assertEquals(mail, repoA.linkEmail(mail, "secret-1"))
+
+        // Shared data with a client phone number, and a job the owner removes (a tombstone).
+        val removedJob = repoA.saveJob(
+            null, "Removed job", "", "1 Main Street", day, "GBP",
+            assignedUids = listOf(member.memberId), contactName = "Jane", contactPhone = "+441234",
+        )
+        val liveJob = repoA.saveJob(null, "Live job", "", "", day, "GBP", assignedUids = listOf(member.memberId))
+        repoA.sync()
+        repoB.sync()
+        repoA.deleteJob(removedJob)
+        repoA.sync()
+        repoB.sync()
+        repoB.saveEntry(null, liveJob, day, 60, 0, "Done")
+        repoB.recordPayment(liveJob, 5_000)
+        repoB.markDayOff(day)
+        repoB.sync()
+        repoA.sync()
+        val team = InMemoryTeamStore.teams.getValue(owner.teamId)
+        assertTrue("A removed job stays on the server until the wipe", team.jobs.getValue(removedJob).deleted)
+        assertEquals("+441234", team.jobs.getValue(removedJob).contactPhone)
+        assertEquals(1, team.entries.size)
+        assertEquals(1, team.payments.size)
+        assertEquals(1, team.daysOff.size)
+
+        // A worker cannot delete team data.
+        try {
+            repoB.deleteTeam()
+            fail("Expected FORBIDDEN for a worker deleting the team")
+        } catch (error: TeamException) {
+            assertEquals(TeamError.FORBIDDEN, error.error)
+        }
+        assertNotNull(storeB.load())
+        assertTrue(InMemoryTeamStore.teams.containsKey(owner.teamId))
+
+        // The owner deletes the team and all team data; the owner phone clears its shared copy.
+        repoA.deleteTeam()
+        assertNull(storeA.load())
+        assertTrue(databaseA.workLogDao().getAllTeamJobs(owner.teamId).isEmpty())
+        assertTrue(databaseA.workLogDao().getAllTeamEntries(owner.teamId).isEmpty())
+        assertTrue(databaseA.workLogDao().getAllTeamPayments(owner.teamId).isEmpty())
+        assertTrue(databaseA.workLogDao().getAllTeamDaysOff(owner.teamId).isEmpty())
+
+        // Nothing is left on the server: with the team go the removed job with its client
+        // phone number, the entries, payments, days off, members and the invite code.
+        assertFalse(InMemoryTeamStore.teams.containsKey(owner.teamId))
+        assertNull(InMemoryTeamStore.privateInvites[owner.teamId])
+        assertTrue(InMemoryTeamStore.invites.values.none { it == owner.teamId })
+
+        // The worker's next sync finds no team and clears the shared copy on the worker phone.
+        try {
+            repoB.sync()
+            fail("Expected UNAUTHORIZED after the owner deleted the team")
+        } catch (error: TeamException) {
+            assertEquals(TeamError.UNAUTHORIZED, error.error)
+        }
+        assertNull(storeB.load())
+        assertTrue(databaseB.workLogDao().getAllTeamJobs(member.teamId).isEmpty())
+        assertTrue(databaseB.workLogDao().getAllTeamEntries(member.teamId).isEmpty())
+        assertTrue(databaseB.workLogDao().getAllTeamPayments(member.teamId).isEmpty())
+        assertTrue(databaseB.workLogDao().getAllTeamDaysOff(member.teamId).isEmpty())
+
+        // The linked email account is kept for the next team.
+        val next = repoA.createTeam("Next Team", "Anna")
+        assertEquals(mail, next.email)
+        assertTrue(next.teamId != owner.teamId)
+    }
 }

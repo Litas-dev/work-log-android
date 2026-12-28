@@ -710,7 +710,9 @@ describe('shared jobs', () => {
       updateDoc(doc(worker, 'teams', TEAM, 'jobs', 'job-1'), { title: 'Changed', updatedAt: 30000, serverSeq: 7 }),
     )
     await assertFails(deleteDocSimple(worker, 'teams', TEAM, 'jobs', 'job-1'))
-    await assertFails(deleteDocSimple(owner, 'teams', TEAM, 'jobs', 'job-1'))
+    // The owner can hard-delete a job; the app does this only for the full team data delete
+    // (normal removal is a tombstone update so other phones see the change).
+    await assertSucceeds(deleteDocSimple(owner, 'teams', TEAM, 'jobs', 'job-1'))
 
     // A member cannot create a job with a different author id either.
     await assertFails(setDoc(doc(worker, 'teams', TEAM, 'jobs', 'job-3'), jobFields('job-3', OWNER)))
@@ -818,9 +820,13 @@ describe('shared work entries', () => {
       updateDoc(doc(worker, 'teams', TEAM, 'entries', 'e-dan'), { minutes: 10, updatedAt: 7000, serverSeq: 4 }),
     )
 
-    // Nobody deletes entries; a tombstone is an update with deleted = true.
+    // Workers cannot delete entries; a tombstone is an update with deleted = true. The owner
+    // can hard-delete; the app does this only for the full team data delete.
     await assertFails(deleteDocSimple(worker, 'teams', TEAM, 'entries', 'e-1'))
-    await assertFails(deleteDocSimple(owner, 'teams', TEAM, 'entries', 'e-1'))
+    await assertSucceeds(
+      setDoc(doc(worker, 'teams', TEAM, 'entries', 'e-tomb'), entryFields('e-tomb', 'job-1', WORKER, 'Ben')),
+    )
+    await assertSucceeds(deleteDocSimple(owner, 'teams', TEAM, 'entries', 'e-tomb'))
     await assertSucceeds(
       updateDoc(doc(worker, 'teams', TEAM, 'entries', 'e-1'), {
         minutes: 0,
@@ -925,9 +931,11 @@ describe('account pointer (users/{uid})', () => {
     await assertFails(setDoc(doc(outsider, 'users', OUTSIDER), { teamId: TEAM }))
     await assertFails(setDoc(doc(worker, 'users', WORKER), { teamId: TEAM, role: 'owner' }))
     await assertFails(updateDoc(doc(worker, 'users', WORKER), { teamId: 'missing-team' }))
-    await assertFails(deleteDocSimple(worker, 'users', WORKER))
     // Moving the pointer to another team is allowed only where the user is a member.
     await assertSucceeds(updateDoc(doc(worker, 'users', WORKER), { teamId: TEAM }))
+    // A person can delete their own pointer (the owner does this when deleting the team).
+    await assertFails(deleteDocSimple(worker, 'users', OWNER))
+    await assertSucceeds(deleteDocSimple(worker, 'users', WORKER))
   })
 })
 
@@ -1038,7 +1046,8 @@ describe('collected payments', () => {
     // A worker cannot update, confirm or delete a payment.
     await assertFails(updateDoc(doc(worker, 'teams', TEAM, 'payments', 'p-1'), { cashHandedOverAt: 5000, ownerConfirmed: true }))
     await assertFails(deleteDocSimple(worker, 'teams', TEAM, 'payments', 'p-1'))
-    await assertFails(deleteDocSimple(owner, 'teams', TEAM, 'payments', 'p-1'))
+    // The owner can hard-delete a payment; the app does this only for the full team data delete.
+    await assertSucceeds(deleteDocSimple(owner, 'teams', TEAM, 'payments', 'p-1'))
     // Nobody widens the correction amount after it is written.
     await assertFails(updateDoc(doc(owner, 'teams', TEAM, 'payments', 'p-c1'), { amountMinor: -9000 }))
 
@@ -1165,9 +1174,11 @@ describe('days off', () => {
       updateDoc(doc(worker, 'teams', TEAM, 'daysOff', id), { deleted: false, updatedAt: 6000, serverSeq: 4 }),
     )
 
-    // Nobody deletes the document; outsiders and signed-out users have no access.
+    // A worker cannot delete the document; the owner can hard-delete it (the app does this only
+    // for the full team data delete).
+    // Outsiders and signed-out users have no access.
     await assertFails(deleteDocSimple(worker, 'teams', TEAM, 'daysOff', id))
-    await assertFails(deleteDocSimple(owner, 'teams', TEAM, 'daysOff', id))
+    await assertSucceeds(deleteDocSimple(owner, 'teams', TEAM, 'daysOff', id))
     await assertFails(getDoc(doc(outsider, 'teams', TEAM, 'daysOff', id)))
     await assertFails(getDocs(collection(outsider, 'teams', TEAM, 'daysOff')))
     await assertFails(
@@ -1190,5 +1201,173 @@ describe('days off', () => {
     await assertFails(
       setDoc(doc(pending, 'teams', TEAM, 'daysOff', 'worker-pending_20000'), dayOffFields('worker-pending_20000', 'worker-pending')),
     )
+  })
+})
+
+// --- owner delete of all team data ------------------------------------------
+
+describe('owner deletes all team data', () => {
+  it('the owner erases jobs, entries, payments, days off, the invite and the team; others cannot', async () => {
+    await seedTeam()
+    await seedMember(WORKER, 'Ben')
+    // A removed job keeps the client phone number in Firestore; the live job is assigned to Ben.
+    await seedJob('job-old', OWNER, 'Old job', {
+      deleted: true,
+      contactName: 'Jane',
+      contactPhone: '+441234',
+    })
+    await seedJob('job-live', OWNER, 'Live job', { assignedUids: [WORKER] })
+    await testEnv.withSecurityRulesDisabled(async (context) => {
+      const admin = context.firestore()
+      await setDoc(doc(admin, 'teams', TEAM, 'entries', 'e-1'), entryFields('e-1', 'job-live', WORKER, 'Ben'))
+      await setDoc(doc(admin, 'teams', TEAM, 'payments', 'p-1'), paymentFields('p-1', 'job-live', WORKER, 5000))
+      await setDoc(doc(admin, 'teams', TEAM, 'daysOff', `${WORKER}_20000`), dayOffFields(`${WORKER}_20000`, WORKER))
+      await setDoc(doc(admin, 'users', OWNER), { teamId: TEAM })
+      await setDoc(doc(admin, 'users', WORKER), { teamId: TEAM })
+    })
+    const owner = db(OWNER)
+    const worker = db(WORKER)
+    const outsider = db(OUTSIDER)
+
+    // Deleting a missing job document is allowed for the owner (a no-op that the app can use
+    // as a rules check) and refused for a worker.
+    await assertSucceeds(deleteDocSimple(owner, 'teams', TEAM, 'jobs', 'delete-check-missing'))
+    await assertFails(deleteDocSimple(worker, 'teams', TEAM, 'jobs', 'delete-check-missing'))
+
+    // Workers and outsiders cannot delete team data.
+    await assertFails(deleteDocSimple(worker, 'teams', TEAM, 'jobs', 'job-old'))
+    await assertFails(deleteDocSimple(worker, 'teams', TEAM, 'jobs', 'job-live'))
+    await assertFails(deleteDocSimple(worker, 'teams', TEAM, 'entries', 'e-1'))
+    await assertFails(deleteDocSimple(worker, 'teams', TEAM, 'payments', 'p-1'))
+    await assertFails(deleteDocSimple(worker, 'teams', TEAM, 'daysOff', `${WORKER}_20000`))
+    await assertFails(deleteDocSimple(worker, 'teams', TEAM, 'private', 'invite'))
+    await assertFails(deleteDocSimple(worker, 'inviteCodes', CODE))
+    await assertFails(deleteDocSimple(worker, 'teams', TEAM))
+    await assertFails(deleteDocSimple(outsider, 'teams', TEAM, 'jobs', 'job-old'))
+    await assertFails(deleteDocSimple(outsider, 'teams', TEAM))
+    await assertFails(deleteDocSimple(outsider, 'users', WORKER))
+
+    // Step 1: the invite code goes first, so no new join can resolve the team.
+    await assertSucceeds(deleteDocSimple(owner, 'inviteCodes', CODE))
+    await assertFails(
+      setDoc(doc(outsider, 'teams', TEAM, 'members', OUTSIDER), pendingWorker(OUTSIDER, CODE, 'Chris')),
+    )
+    // The owner-only documents cannot be listed; the invite copy is deleted by exact path.
+    await assertFails(deleteDocSimple(owner, 'teams', TEAM, 'private', 'other'))
+    await assertSucceeds(deleteDocSimple(owner, 'teams', TEAM, 'private', 'invite'))
+
+    // Step 2: the owner removes the worker with the normal count protocol. A bare member
+    // delete without the count change stays refused.
+    await assertFails(deleteDocSimple(owner, 'teams', TEAM, 'members', WORKER))
+    const remove = writeBatch(owner)
+    remove.delete(doc(owner, 'teams', TEAM, 'members', WORKER))
+    remove.update(doc(owner, 'teams', TEAM), { memberCount: increment(-1) })
+    await assertSucceeds(remove.commit())
+
+    // Step 3: the owner hard-deletes every team record (the app uses batches of 50).
+    await assertSucceeds(deleteDocSimple(owner, 'teams', TEAM, 'jobs', 'job-old'))
+    await assertSucceeds(deleteDocSimple(owner, 'teams', TEAM, 'jobs', 'job-live'))
+    await assertSucceeds(deleteDocSimple(owner, 'teams', TEAM, 'entries', 'e-1'))
+    await assertSucceeds(deleteDocSimple(owner, 'teams', TEAM, 'payments', 'p-1'))
+    await assertSucceeds(deleteDocSimple(owner, 'teams', TEAM, 'daysOff', `${WORKER}_20000`))
+
+    // The team cannot be deleted while the owner membership stays behind.
+    await assertFails(deleteDocSimple(owner, 'teams', TEAM))
+
+    // Step 4: owner membership, team document and the owner's account pointer in one commit.
+    const finish = writeBatch(owner)
+    finish.delete(doc(owner, 'teams', TEAM, 'members', OWNER))
+    finish.delete(doc(owner, 'teams', TEAM))
+    finish.delete(doc(owner, 'users', OWNER))
+    await assertSucceeds(finish.commit())
+
+    // Nothing is left in Firestore: the removed job and its client phone number are gone too.
+    await testEnv.withSecurityRulesDisabled(async (context) => {
+      const admin = context.firestore()
+      const team = await getDoc(doc(admin, 'teams', TEAM))
+      if (team.exists()) throw new Error('team document must be deleted')
+      for (const path of [
+        ['teams', TEAM, 'jobs', 'job-old'],
+        ['teams', TEAM, 'jobs', 'job-live'],
+        ['teams', TEAM, 'entries', 'e-1'],
+        ['teams', TEAM, 'payments', 'p-1'],
+        ['teams', TEAM, 'daysOff', `${WORKER}_20000`],
+        ['teams', TEAM, 'members', OWNER],
+        ['teams', TEAM, 'members', WORKER],
+        ['teams', TEAM, 'private', 'invite'],
+        ['inviteCodes', CODE],
+        ['users', OWNER],
+      ]) {
+        const snap = await getDoc(doc(admin, ...path))
+        if (snap.exists()) throw new Error(`${path.join('/')} must be deleted`)
+      }
+    })
+    // The removed worker can no longer read the team, and the old invite code is gone.
+    await assertFails(getDoc(doc(worker, 'teams', TEAM)))
+    const oldCode = await getDoc(doc(worker, 'inviteCodes', CODE))
+    if (oldCode.exists()) throw new Error('the old invite code must be deleted')
+  })
+
+  it('needs one member and no open requests, and the owner membership must go with the team', async () => {
+    await seedTeam()
+    await testEnv.withSecurityRulesDisabled(async (context) => {
+      const admin = context.firestore()
+      await setDoc(doc(admin, 'teams', TEAM, 'members', 'worker-pending'), pendingWorker('worker-pending', CODE, 'Pat'))
+      await updateDoc(doc(admin, 'teams', TEAM), { pendingCount: 1 })
+    })
+    const owner = db(OWNER)
+
+    // The app's rules check before any change: deleting the owner's missing users/{uid} pointer
+    // succeeds under these rules (it is a no-op) and is refused by the older rules.
+    await assertSucceeds(deleteDocSimple(owner, 'users', OWNER))
+
+    // One open join request: the team cannot be deleted yet.
+    const withRequest = writeBatch(owner)
+    withRequest.delete(doc(owner, 'teams', TEAM, 'members', OWNER))
+    withRequest.delete(doc(owner, 'teams', TEAM))
+    await assertFails(withRequest.commit())
+
+    // The owner declines the request (pendingCount - 1), then the final commit works.
+    const decline = writeBatch(owner)
+    decline.delete(doc(owner, 'teams', TEAM, 'members', 'worker-pending'))
+    decline.update(doc(owner, 'teams', TEAM), { pendingCount: increment(-1) })
+    await assertSucceeds(decline.commit())
+
+    // With another active member the team cannot be deleted either.
+    await seedMember(WORKER, 'Ben')
+    const withMember = writeBatch(owner)
+    withMember.delete(doc(owner, 'teams', TEAM, 'members', OWNER))
+    withMember.delete(doc(owner, 'teams', TEAM))
+    await assertFails(withMember.commit())
+    const remove = writeBatch(owner)
+    remove.delete(doc(owner, 'teams', TEAM, 'members', WORKER))
+    remove.update(doc(owner, 'teams', TEAM), { memberCount: increment(-1) })
+    await assertSucceeds(remove.commit())
+
+    const done = writeBatch(owner)
+    done.delete(doc(owner, 'teams', TEAM, 'members', OWNER))
+    done.delete(doc(owner, 'teams', TEAM))
+    await assertSucceeds(done.commit())
+  })
+
+  it('the owner deletes a full batch of job documents in one commit', async () => {
+    await seedTeam()
+    await testEnv.withSecurityRulesDisabled(async (context) => {
+      const admin = context.firestore()
+      const batch = writeBatch(admin)
+      for (let i = 0; i < 50; i += 1) {
+        batch.set(
+          doc(admin, 'teams', TEAM, 'jobs', `job-${i}`),
+          jobFields(`job-${i}`, OWNER, 1, `Job ${i}`, { contactPhone: '+441234' }),
+        )
+      }
+      await batch.commit()
+    })
+    const owner = db(OWNER)
+    const wipe = writeBatch(owner)
+    for (let i = 0; i < 50; i += 1) wipe.delete(doc(owner, 'teams', TEAM, 'jobs', `job-${i}`))
+    await assertSucceeds(wipe.commit())
+    const left = await assertSucceeds(getDocs(collection(owner, 'teams', TEAM, 'jobs')))
+    if (left.size !== 0) throw new Error('all jobs must be deleted')
   })
 })

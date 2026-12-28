@@ -20,6 +20,13 @@ interface TeamBackend {
     /** Owner only: declines a pending join request. An already removed request is ignored. */
     fun declineMember(memberId: String)
     fun leaveTeam()
+
+    /**
+     * Owner only: deletes the team and all team data from the server: members, jobs (also
+     * removed jobs with client contact details), entries, payments, days off, the invite code
+     * and the owner's account pointer. An already deleted team is ignored.
+     */
+    fun deleteTeam()
     fun sync(
         since: Long,
         jobs: List<TeamJobDto>,

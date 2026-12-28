@@ -141,6 +141,11 @@
     <string name="team_rotate_code">Sukurti naują kodą</string>
     <string name="team_rotate_confirm_title">Sukurti naują pakvietimo kodą?</string>
     <string name="team_rotate_confirm_message">Senas kodas nustoja veikti iš karto. Jau prisijungę žmonės lieka komandoje.</string>
+    <string name="team_privacy_title">Komandos duomenys „Firebase“</string>
+    <string name="team_privacy_notice">Komandos darbai, valandos, surinkti mokėjimai ir ne darbo dienos saugomi „Firebase“, ne tik šiame telefone. Tai apima komandos ir narių vardus, darbų adresus, kliento kontaktinį vardą ir telefoną bei susietą el. paštą. Savininkas mato visus komandos duomenis. Darbuotojas mato narių sąrašą, visas komandos darbų valandas ir pastabas, o iš darbų – tik jam skirtus, taip pat savo mokėjimus ir savo ne darbo dienas. Savininkas gali ištrinti visus komandos duomenis skiltyje „Komanda“. Privatūs klientai, mokėjimai, sąskaitos ir pastabos lieka šiame telefone.</string>
+    <string name="team_delete_team">Ištrinti komandą ir duomenis</string>
+    <string name="team_delete_team_confirm_title">Ištrinti šią komandą ir visus komandos duomenis?</string>
+    <string name="team_delete_team_confirm_message">Taip ištrinama komanda, nariai, pakvietimo kodas ir visi bendri darbai (taip pat ištrinti darbai), valandos, mokėjimai ir ne darbo dienos iš „Firebase“. Darbuotojai netenka prieigos; bendri duomenys pašalinami iš jų telefonų per kitą sinchronizavimą. Jūsų privatūs darbai, mokėjimai ir sąskaitos lieka šiame telefone. To atšaukti negalima.</string>
     <string name="team_leave">Išeiti iš komandos</string>
     <string name="team_leave_confirm_title">Išeiti iš šios komandos?</string>
     <string name="team_leave_confirm_message">Bendri darbai ir valandos bus pašalinti iš šio telefono. Jūsų privatūs duomenys liks. Norėdami vėl prisijungti, jums reikės pakvietimo kodo.</string>
@@ -202,6 +207,7 @@
     <string name="team_error_invite_invalid">Pakvietimo kodas neteisingas arba komandos savininkas jį pakeitė.</string>
     <string name="team_error_unauthorized">Jūs nesate šios komandos narys. Paprašykite savininko naujo pakvietimo kodo.</string>
     <string name="team_error_forbidden">Tai gali padaryti tik autorius arba komandos savininkas.</string>
+    <string name="team_error_delete_refused">Komandos serveris atsisakė ištrinti duomenis. Paskelbkite naujausias „Firestore“ taisykles šiai programos versijai ir bandykite dar kartą.</string>
     <string name="team_error_not_found">Įrašas nerastas. Sinchronizuokite ir bandykite dar kartą.</string>
     <string name="team_error_owner_cannot_leave">Savininkas negali išeiti iš komandos. Galite pašalinti narius.</string>
     <string name="team_error_team_full">Ši komanda pilna.</string>

@@ -468,6 +468,106 @@ class FirebaseTeamApi(
         )
     }
 
+    override fun deleteTeam() = retrying { deleteTeamOnce() }
+
+    /**
+     * Owner only: erases all team data from Firestore. The order keeps the data space closed
+     * while it is emptied:
+     * 0. the owner's own account pointer is deleted first. The new owner-delete rules allow
+     *    this and the older v1.4.4 rules refuse it, so old rules stop here with no other change;
+     * 1. the invite code goes next, so no new join request can resolve the team;
+     * 2. every other member is removed with the normal count protocol, so no worker can write
+     *    new team data while the collections are deleted;
+     * 3. jobs (also removed jobs with client contact details), entries, payments, days off and
+     *    the owner-only invite copy are deleted in small commits;
+     * 4. the owner membership, the team document and the owner's account pointer are deleted in
+     *    one commit (the rules require this final shape).
+     * The flow is retry-safe: a conflict or a network failure starts again with what is left.
+     */
+    private fun deleteTeamOnce() {
+        val sessionTeamId = requireTeamId()
+        val userId = requireUid()
+        val team = getDoc("teams/$sessionTeamId", allowMissing = true) ?: return
+        if (team.str("ownerUid") != userId) throw TeamException(TeamError.FORBIDDEN)
+
+        // 0. Rules check and first wipe step: delete the owner's own users/{uid} pointer. Older
+        //    rules refuse this before any team data is touched; the new rules allow it also
+        //    when the pointer does not exist (a no-op).
+        val pointer = getDoc("users/$userId", allowMissing = true)
+        commit(
+            listOf(
+                if (pointer != null) writeDelete("users/$userId", pointer.updateTime)
+                else writeDelete("users/$userId"),
+            ),
+        )
+
+        // 1. Stop new joins before anything else. Without the inviteCodes document no request
+        //    can resolve this team, and a pending request cannot become active.
+        val secret = getDoc("teams/$sessionTeamId/private/invite", allowMissing = true)
+        val inviteCode = secret?.str("code")?.takeIf { it.isNotBlank() } ?: team.str("inviteCode")
+        if (inviteCode.isNotBlank() && getDoc("inviteCodes/$inviteCode", allowMissing = true) != null) {
+            commit(listOf(writeDelete("inviteCodes/$inviteCode")))
+        }
+
+        // 2. Remove all other members with the count rules. After this only the owner can write.
+        //    A member who leaves or cancels at the same moment is already gone (NOT_FOUND).
+        for (member in listMembers(sessionTeamId)) {
+            if (member.id == userId) continue
+            try {
+                removeMemberOnce(member.id)
+            } catch (error: TeamException) {
+                if (error.error != TeamError.NOT_FOUND) throw error
+            }
+        }
+
+        // 3. Delete every team record. Another owner phone can still sync (only workers were
+        //    blocked), so remember the team version and compare it after the sweep: a change
+        //    means that phone wrote new team data, and the whole attempt starts again.
+        val teamBeforeSweep = getDoc("teams/$sessionTeamId", allowMissing = true) ?: return
+        deleteCollection(sessionTeamId, "jobs")
+        deleteCollection(sessionTeamId, "entries")
+        deleteCollection(sessionTeamId, "payments")
+        deleteCollection(sessionTeamId, "daysOff")
+        if (secret != null) {
+            commit(listOf(writeDelete("teams/$sessionTeamId/private/invite", secret.updateTime)))
+        }
+
+        // 4. Final atomic commit: team, owner membership and the owner's account pointer.
+        //    The updateTime preconditions make a concurrent sync or another owner phone fail the
+        //    commit; retrying() then deletes what that phone wrote.
+        val latestTeam = getDoc("teams/$sessionTeamId", allowMissing = true) ?: return
+        if (latestTeam.updateTime != teamBeforeSweep.updateTime) throw RetryConflict()
+        val ownerMember = getDoc("teams/$sessionTeamId/members/$userId", allowMissing = true)
+        val writes = mutableListOf<JSONObject>()
+        if (ownerMember != null) {
+            writes += writeDelete("teams/$sessionTeamId/members/$userId", ownerMember.updateTime)
+        }
+        writes += writeDelete("teams/$sessionTeamId", latestTeam.updateTime)
+        // The pointer was deleted in step 0; delete it again if another signed-in device of
+        // this account wrote it during the sweep.
+        getDoc("users/$userId", allowMissing = true)?.let { pointerNow ->
+            writes += writeDelete("users/$userId", pointerNow.updateTime)
+        }
+        commit(writes)
+    }
+
+    /** Deletes all documents of one team subcollection in batches. */
+    private fun deleteCollection(sessionTeamId: String, collection: String) {
+        var guard = 0
+        while (guard++ < MAX_DELETE_LOOPS) {
+            val page = firestore("GET", "/teams/$sessionTeamId/$collection?pageSize=$DELETE_PAGE_SIZE") ?: return
+            val docs = page.optJSONArray("documents") ?: JSONArray()
+            if (docs.length() == 0) return
+            val paths = (0 until docs.length()).map { index ->
+                "teams/$sessionTeamId/$collection/" + FirestoreDoc(docs.getJSONObject(index)).id
+            }
+            paths.chunked(DELETE_BATCH_SIZE).forEach { batch ->
+                commit(batch.map { writeDelete(it) })
+            }
+        }
+        throw TeamException(TeamError.SERVER)
+    }
+
     /** [setUserTeam] for a team that was just created or joined: a failure is not fatal. */
     private fun rememberUserTeam(userId: String, targetTeamId: String) {
         try {
@@ -1749,6 +1849,9 @@ class FirebaseTeamApi(
         const val MAX_AMOUNT_MINOR = 100_000_000_000L
         private const val MAX_CONFLICT_RETRIES = 5
         private const val RECORDS_PER_COMMIT = 3
+        private const val DELETE_PAGE_SIZE = 100
+        private const val DELETE_BATCH_SIZE = 50
+        private const val MAX_DELETE_LOOPS = 500
         private val ACCOUNT_GONE = listOf("TOKEN_EXPIRED", "USER_DISABLED", "USER_NOT_FOUND", "INVALID_REFRESH_TOKEN")
         private const val INVITE_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"
         private val CURRENCIES = setOf("GBP", "EUR", "NOK")

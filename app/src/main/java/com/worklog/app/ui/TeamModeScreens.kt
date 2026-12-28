@@ -761,6 +761,7 @@ private fun WorkerTeamSettingsScreen(vm: WorkLogViewModel, session: TeamSession,
                 }
             }
             item { TeamSignInCard(vm = vm, session = session, snackbar = snackbar) }
+            item { TeamPrivacyNoticeCard() }
             item {
                 SectionCard {
                     Text(stringResource(R.string.team_reminder_section), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)

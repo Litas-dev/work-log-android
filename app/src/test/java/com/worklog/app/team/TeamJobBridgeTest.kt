@@ -280,4 +280,23 @@ class TeamJobBridgeTest {
         val withPending = members + TeamMemberDto("pat", "Pat", "member", status = TeamMemberStatus.PENDING)
         assertTrue(offWorkerNames(100, listOf("pat"), listOf(off("pat", 100)), withPending).isEmpty())
     }
+
+    @Test
+    fun ownerDeletesTeam_ownJobsLoseTheSharedLink() = runBlocking<Unit> {
+        val id = own.saveJob(input(withBen = true), null)
+        bridge.publish(id)
+        syncOwner()
+        val sharedId = ownerDao.getJob(id)!!.teamJobId
+        assertTrue("The shared job is linked", sharedId != null)
+        val removedSharedId = requireNotNull(sharedId)
+
+        owner.deleteTeam()
+
+        // The private job stays on the owner phone; the link to the removed shared copy is gone,
+        // so a later team never sees a stale shared job id.
+        val kept = ownerDao.getJob(id)!!
+        assertEquals(id, kept.id)
+        assertNull(kept.teamJobId)
+        assertTrue(InMemoryTeamStore.teams.values.none { team -> team.jobs.containsKey(removedSharedId) })
+    }
 }

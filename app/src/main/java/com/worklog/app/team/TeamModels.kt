@@ -370,6 +370,8 @@ enum class TeamError {
     NO_TEAM,
     /** The owner declined this join request while this phone waited for an answer. */
     REQUEST_DECLINED,
+    /** The server refused the owner's team delete (usually the new rules are not published yet). */
+    DELETE_REFUSED,
 }
 
 class TeamException(val error: TeamError, cause: Throwable? = null) : Exception(error.name, cause)

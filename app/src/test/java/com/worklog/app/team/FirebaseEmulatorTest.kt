@@ -358,6 +358,64 @@ class FirebaseEmulatorTest {
     }
 
     @Test
+    fun ownerDeletesTeamData_andEveryPhoneClearsTheSharedCopy() = runBlocking<Unit> {
+        val anna = phone()
+        val ben = phone()
+        val owner = anna.repo.createTeam("Erase", "Anna")
+        val worker = joinApproved(anna, ben, owner.inviteCode, "Ben")
+        val mail = "anna-${UUID.randomUUID()}@example.test"
+        assertEquals(mail, anna.repo.linkEmail(mail, "secret-1"))
+
+        // Shared records, including a job the owner removes (a tombstone with a client phone).
+        val removed = anna.repo.saveJob(
+            null, "Removed job", "", "1 Main Street", day, "GBP",
+            assignedUids = listOf(worker.memberId), contactName = "Jane", contactPhone = "+441234",
+        )
+        val live = anna.repo.job(worker.memberId, title = "Live job")
+        anna.repo.sync()
+        ben.repo.sync()
+        anna.repo.deleteJob(removed)
+        anna.repo.sync()
+        ben.repo.sync()
+        ben.repo.saveEntry(null, live, day, 60, 0, "Done")
+        ben.repo.recordPayment(live, 5_000)
+        ben.repo.markDayOff(day)
+        ben.repo.sync()
+        anna.repo.sync()
+        assertEquals(1, anna.dao.getAllTeamJobs(owner.teamId).count { it.deleted })
+
+        // A worker cannot delete the team.
+        expect(TeamError.FORBIDDEN) { ben.repo.deleteTeam() }
+        assertNotNull(ben.store.load())
+
+        // The owner deletes the team and all its data in Firestore; the owner phone clears too.
+        anna.repo.deleteTeam()
+        assertNull(anna.store.load())
+        assertTrue(anna.dao.getAllTeamJobs(owner.teamId).isEmpty())
+        assertTrue(anna.dao.getAllTeamEntries(owner.teamId).isEmpty())
+        assertTrue(anna.dao.getAllTeamPayments(owner.teamId).isEmpty())
+        assertTrue(anna.dao.getAllTeamDaysOff(owner.teamId).isEmpty())
+
+        // The worker's next sync finds no team and clears the shared copy on the worker phone.
+        expect(TeamError.UNAUTHORIZED) { ben.repo.sync() }
+        assertNull(ben.store.load())
+        assertTrue(ben.dao.getAllTeamJobs(worker.teamId).isEmpty())
+        assertTrue(ben.dao.getAllTeamEntries(worker.teamId).isEmpty())
+        assertTrue(ben.dao.getAllTeamPayments(worker.teamId).isEmpty())
+        assertTrue(ben.dao.getAllTeamDaysOff(worker.teamId).isEmpty())
+
+        // The old invite code no longer resolves the team, and the removed team pointer gives
+        // NO_TEAM on email sign-in. The owner's linked account still creates a new team.
+        expect(TeamError.INVITE_INVALID) { phone().repo.joinTeam(owner.inviteCode, "Late") }
+        expect(TeamError.NO_TEAM) { phone().repo.signInWithEmail(mail, "secret-1") }
+        val next = anna.repo.createTeam("Next", "Anna")
+        assertEquals(mail, next.email)
+        assertTrue(next.teamId != owner.teamId)
+        anna.repo.sync()
+        assertEquals(listOf("Anna"), anna.repo.refreshOverview().map { it.name })
+    }
+
+    @Test
     fun aRejectedKeyOrClosedRulesNeverDeleteTeamDataOnThePhone() = runBlocking<Unit> {
         val anna = phone()
         val owner = anna.repo.createTeam("Safe", "Anna")

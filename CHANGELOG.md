@@ -2,6 +2,26 @@
 
 All notable changes to Work Log are recorded here. Versions follow semantic versioning and GitHub release tags use the `vX.Y.Z` format.
 
+## Unreleased: team data privacy notice and owner delete
+
+No version bump yet (versionCode 17, versionName 1.4.4) and no database schema change (Room schema v8). The repository rules changed: the live rules in `kostas-coding-ai` are still the v1.4.4 rules. Publish `firebase/firestore.rules` from this change in Firebase Console together with the next app build before workers use the delete action.
+
+### Added
+
+- Team privacy notice: a short notice "Team data in Firebase" appears on the Team screen before creating or joining a team, on the owner's Team screen and in the worker's Team settings. It lists what is stored in Firebase (team and member names, job addresses, client contact name and phone, linked email, jobs, hours, collected payments and days off), who can see it (the owner reads all team data; a worker reads the member list, all hours and notes of team jobs, assigned jobs, own payments and own days off), and that the owner can delete all team data. README has the full notice.
+- Owner delete: "Delete team and data" on the owner's Team screen deletes the team and all team data from Firestore after a confirmation dialog: the invite code, all other members, jobs (also removed jobs with the client contact name and phone), entries, payments, days off, the owner-only invite copy, the owner membership, the team document and the owner's account pointer. The app first deletes the owner's own `users/{uid}` pointer; the v1.4.4 rules refuse this step, so with old rules the delete stops before any team data changes and shows an error that the Firestore rules must be published. The owner's private jobs, payments and invoices stay on the phone; own jobs lose their link to the deleted shared jobs. A linked email account creates the next team. Workers lose access and their phones clear the shared copy at the next sync.
+
+### Security
+
+- Rules: owner-only deletes for team data (jobs, entries, payments, days off, `private/invite`, team document). The team document can be deleted only when `memberCount` is 1, `pendingCount` is 0 and the owner membership is deleted in the same commit, so member documents cannot stay behind. A user can delete their own `users/{uid}` pointer; the owner's pointer delete is the first wipe step and acts as the rules check (older rules refuse it before any team data changes). The owner's hard-delete permission also allows deleting one team record; the app uses it only for the full wipe. Workers and outsiders still cannot delete team data; normal job and entry removals stay tombstones.
+
+### Tests
+
+- Firestore rules tests: 27 pass (3 new: the full owner wipe with a removed job and client phone, the counter and membership requirements, and a batch of 50 job deletes in one commit; also checks that deleting a missing document is allowed for the owner and refused for a worker).
+- JVM/Robolectric unit tests: new `ownerDeletesTeamData_andRemovedJobsAndPhonesLeaveTheServer` in `TeamRepositoryIntegrationTest` and `ownerDeletesTeam_ownJobsLoseTheSharedLink` in `TeamJobBridgeTest` (137 tests total).
+- Firebase emulator test: new `ownerDeletesTeamData_andEveryPhoneClearsTheSharedCopy` (9 tests total).
+- Not viewed on a device: the privacy notice cards, the delete button and the confirmation dialog. The instrumented Team screen test now scrolls to the create form below the notice card; it was compiled, not run locally.
+
 ## v1.4.4 - 2026-12-27 (pre-release)
 
 Workers can mark days when they cannot work, and the owner gets a warning before assigning a job on that day. versionCode 17, Room schema v8 (new `team_days_off` table; migration 7→8). Backup format v2 is unchanged; team data is not in backups. Publish `firebase/firestore.rules` from this version in Firebase Console before you use days off in a team: the rules add the `daysOff` collection, and app and rules must go live together.

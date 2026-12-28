@@ -448,6 +448,15 @@ class WorkLogViewModel(application: Application) : AndroidViewModel(application)
         _teamSyncError.value = null
     }
 
+    /** Owner deletes the team and all team data on the server. Private data stays on this phone. */
+    suspend fun deleteTeam(): Result<Unit> = teamResult {
+        teamRepo.deleteTeam()
+        TeamWorkTimer.clearAll(app)
+        TeamSyncScheduler.apply(app, false)
+        _teamMembers.value = emptyList()
+        _teamSyncError.value = null
+    }
+
     suspend fun rotateTeamInvite(): Result<String> = teamResult { teamRepo.rotateInvite() }
 
     suspend fun removeTeamMember(memberId: String): Result<Unit> = teamResult {

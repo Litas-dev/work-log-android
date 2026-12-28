@@ -264,6 +264,8 @@ private fun TeamJoinContent(
                 Text(stringResource(R.string.team_intro_desc), style = MaterialTheme.typography.bodyMedium, color = extra.secondaryText)
             }
         }
+        // Read this before creating or joining a team: what leaves the phone and where it goes.
+        item { TeamPrivacyNoticeCard() }
         if (syncError != null) {
             item {
                 SectionCard {
@@ -477,6 +479,7 @@ private fun TeamHomeContent(
     var memberToRemove by remember { mutableStateOf<TeamMemberDto?>(null) }
     var confirmRotate by remember { mutableStateOf(false) }
     var confirmLeave by remember { mutableStateOf(false) }
+    var confirmDeleteTeam by remember { mutableStateOf(false) }
 
     fun showError(error: Throwable) {
         val text = context.getString(teamErrorRes((error as? TeamException)?.error ?: TeamError.NETWORK))
@@ -786,6 +789,39 @@ private fun TeamHomeContent(
         }
 
         item { TeamSignInCard(vm = vm, session = session, snackbar = snackbar) }
+        item { TeamPrivacyNoticeCard() }
+        if (session.isOwner) {
+            item {
+                SectionCard {
+                    DangerButton(
+                        text = stringResource(R.string.team_delete_team),
+                        onClick = { confirmDeleteTeam = true },
+                        enabled = !syncing,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                }
+            }
+        }
+    }
+
+    if (confirmDeleteTeam) {
+        AlertDialog(
+            onDismissRequest = { confirmDeleteTeam = false },
+            title = { Text(stringResource(R.string.team_delete_team_confirm_title)) },
+            text = { Text(stringResource(R.string.team_delete_team_confirm_message)) },
+            confirmButton = {
+                TextButton(onClick = {
+                    confirmDeleteTeam = false
+                    scope.launch {
+                        val result = vm.deleteTeam()
+                        if (result.isFailure) showError(result.exceptionOrNull()!!)
+                    }
+                }) { Text(stringResource(R.string.team_delete_team), color = MaterialTheme.colorScheme.error) }
+            },
+            dismissButton = {
+                TextButton(onClick = { confirmDeleteTeam = false }) { Text(stringResource(R.string.team_cancel)) }
+            },
+        )
     }
 
     jobForm?.let { form ->
@@ -1276,6 +1312,25 @@ internal fun TeamEntryDialog(
     )
 }
 
+/** Short notice about team data in Firebase. Shown before joining or creating and in Team. */
+@Composable
+internal fun TeamPrivacyNoticeCard(modifier: Modifier = Modifier) {
+    val extra = LocalWorkLogColors.current
+    SectionCard(modifier = modifier) {
+        Text(
+            text = stringResource(R.string.team_privacy_title),
+            style = MaterialTheme.typography.titleMedium,
+            fontWeight = FontWeight.SemiBold,
+        )
+        Spacer(Modifier.height(4.dp))
+        Text(
+            text = stringResource(R.string.team_privacy_notice),
+            style = MaterialTheme.typography.bodySmall,
+            color = extra.secondaryText,
+        )
+    }
+}
+
 internal fun teamErrorRes(error: TeamError): Int = when (error) {
     TeamError.INVALID_INPUT -> R.string.team_error_invalid_input
     TeamError.INVITE_INVALID -> R.string.team_error_invite_invalid
@@ -1290,4 +1345,5 @@ internal fun teamErrorRes(error: TeamError): Int = when (error) {
     TeamError.BAD_CREDENTIALS -> R.string.team_error_bad_credentials
     TeamError.NO_TEAM -> R.string.team_error_no_team
     TeamError.REQUEST_DECLINED -> R.string.team_error_request_declined
+    TeamError.DELETE_REFUSED -> R.string.team_error_delete_refused
 }

@@ -27,6 +27,16 @@ rules_version = '2';
 // (member status pending -> active, memberCount + 1, pendingCount - 1) or declines it
 // (member document deleted, pendingCount - 1). The requester can cancel the request.
 // Active member documents from older app versions have no status field and stay active.
+//
+// Owner delete of all team data: the owner can erase the whole team data space. The app first
+// deletes the owner's account pointer (older rules refuse this step, so the app stops before
+// any team data changes), then deletes the invite code, removes every other member with the
+// normal count protocol, deletes jobs, entries, payments, daysOff and private/invite, and
+// finally deletes the owner member document, the team document and the account pointer in one
+// commit. The team document can be deleted only when memberCount is 1, pendingCount is 0 and
+// the owner membership is deleted in the same commit, so no member document stays behind.
+// Normal job and entry removals are still tombstones (deleted = true updates, so other phones
+// see the change); the app uses the owner hard-delete rules only for the full data wipe.
 
 service cloud.firestore {
   match /databases/{database}/documents {
@@ -279,7 +289,13 @@ service cloud.firestore {
                 && !existsAfter(memberDoc(teamId, request.auth.uid)))))
         );
 
-      allow delete: if false;
+      // Owner deletes the whole team (all team data first, see the app deleteTeam flow).
+      // The counters must show one member (the owner) and no open requests, and the owner
+      // membership must be deleted in the same commit, so member documents cannot stay behind.
+      allow delete: if isOwner(teamId)
+        && resource.data.memberCount == 1
+        && resource.data.get('pendingCount', 0) == 0
+        && !existsAfter(memberDoc(teamId, request.auth.uid));
     }
 
     // Owner-only data of a team (the current invite code).
@@ -293,7 +309,8 @@ service cloud.firestore {
         && request.resource.data.code.size() == 8
         && existsAfter(inviteDoc(request.resource.data.code))
         && getAfter(inviteDoc(request.resource.data.code)).data.teamId == teamId;
-      allow delete: if false;
+      // The owner can delete the invite copy; the app does this only for the full team data delete.
+      allow delete: if isOwner(teamId) && docId == 'invite';
     }
 
     // ------------------------------------------------------------------
@@ -361,6 +378,12 @@ service cloud.firestore {
             && getAfter(teamDoc(teamId)).data.get('pendingCount', 0) == pendingCountOf(teamId)
             && ((uid == request.auth.uid && teamData(teamId).ownerUid != uid)
               || (teamData(teamId).ownerUid == request.auth.uid && uid != request.auth.uid)))
+          // The owner deletes the owner membership together with the team document when all
+          // team data is deleted. Alone it stays refused: the owner cannot leave the team.
+          || (uid == request.auth.uid
+            && resource.data.role == 'owner'
+            && teamData(teamId).ownerUid == uid
+            && !existsAfter(teamDoc(teamId)))
         );
     }
 
@@ -421,7 +444,9 @@ service cloud.firestore {
           && request.resource.data.updatedAt > resource.data.updatedAt
           && request.resource.data.serverSeq > resource.data.serverSeq));
 
-      allow delete: if false;
+      // The owner can hard-delete a job; the app does this only for the full team data delete
+      // (normal removal is a tombstone).
+      allow delete: if isOwner(teamId);
     }
 
     // ------------------------------------------------------------------
@@ -448,7 +473,9 @@ service cloud.firestore {
         && request.resource.data.serverSeq > resource.data.serverSeq
         && validSeqStep(teamId, request.resource.data.serverSeq);
 
-      allow delete: if false;
+      // The owner can hard-delete an entry; the app does this only for the full team data
+      // delete (normal removal is a tombstone).
+      allow delete: if isOwner(teamId);
     }
 
     // ------------------------------------------------------------------
@@ -492,7 +519,9 @@ service cloud.firestore {
         && request.resource.data.cashHandedOverAt > 0
         && request.resource.data.ownerConfirmed == true;
 
-      allow delete: if false;
+      // The owner can hard-delete a payment; the app does this only for the full team data
+      // delete. Normal records never change or leave.
+      allow delete: if isOwner(teamId);
     }
 
     // ------------------------------------------------------------------
@@ -526,7 +555,8 @@ service cloud.firestore {
         && request.resource.data.serverSeq > resource.data.serverSeq
         && validSeqStep(teamId, request.resource.data.serverSeq);
 
-      allow delete: if false;
+      // The owner can hard-delete a day off; the app does this only for the full team data delete.
+      allow delete: if isOwner(teamId);
     }
 
     // ------------------------------------------------------------------
@@ -543,7 +573,8 @@ service cloud.firestore {
         && request.resource.data.teamId.size() > 0 && request.resource.data.teamId.size() <= 128
         && teamExists(request.resource.data.teamId)
         && exists(memberDoc(request.resource.data.teamId, uid));
-      allow delete: if false;
+      // A person can remove their own account pointer (the owner does this on team delete).
+      allow delete: if signedIn() && request.auth.uid == uid;
     }
 
     // Everything else is private to the app owner.

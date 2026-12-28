@@ -225,6 +225,19 @@ class InMemoryTeamBackend(session: TeamSession? = null) : TeamBackend {
         }
     }
 
+    override fun deleteTeam() = guarded {
+        val (team, userId) = requireMembership()
+        if (team.ownerUid != userId) throw TeamException(TeamError.FORBIDDEN)
+        // The team object holds every member, job, entry, payment and day off, so removing it
+        // mirrors the Firestore delete. The invite goes with it; only the owner's pointer is
+        // removed (a worker's sign-in then finds no team, like the real backend).
+        InMemoryTeamStore.teams.remove(team.id)
+        InMemoryTeamStore.privateInvites.remove(team.id)
+        InMemoryTeamStore.invites.entries.removeAll { it.value == team.id }
+        InMemoryTeamStore.userTeams.remove(team.ownerUid)
+        Unit
+    }
+
     override fun linkEmail(email: String, password: String): String = guarded {
         val userId = requireUid()
         val clean = email.trim().lowercase()

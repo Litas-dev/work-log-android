@@ -212,6 +212,10 @@ class TeamScreenInstrumentedTest {
         clickText(text(R.string.team_title))
         waitForText(text(R.string.team_intro_title))
 
+        // The privacy notice sits above the join and create forms, so scroll to the create form.
+        scrollListTo(text(R.string.team_create_title))
+        waitForText(text(R.string.team_create_title))
+
         // Create a team through the real form.
         fillField(text(R.string.team_create_name), "Emulator Team")
         // "Your name" is also in the invite code form above, so use the one below it.

@@ -141,6 +141,11 @@
     <string name="team_rotate_code">Make a new code</string>
     <string name="team_rotate_confirm_title">Make a new invite code?</string>
     <string name="team_rotate_confirm_message">The old code stops working at once. People who already joined stay in the team.</string>
+    <string name="team_privacy_title">Team data in Firebase</string>
+    <string name="team_privacy_notice">Team jobs, hours, collected payments and days off are stored in Firebase, not only on this phone. This includes team and member names, job addresses, client contact name and phone, and a linked email. The owner sees all team data. A worker sees the member list, all hours and notes of team jobs, and only jobs assigned to them, their own payments and their own days off. The owner can delete all team data in Team. Private clients, payments, invoices and notes stay on this phone.</string>
+    <string name="team_delete_team">Delete team and data</string>
+    <string name="team_delete_team_confirm_title">Delete this team and all team data?</string>
+    <string name="team_delete_team_confirm_message">This deletes the team, members, invite code, and all shared jobs (also removed jobs), hours, payments and days off from Firebase. Workers lose access; shared data is removed from their phones at the next sync. Your private jobs, payments and invoices stay on this phone. This cannot be undone.</string>
     <string name="team_leave">Leave team</string>
     <string name="team_leave_confirm_title">Leave this team?</string>
     <string name="team_leave_confirm_message">Shared jobs and hours will be removed from this phone. Your private data stays. You need the invite code to join again.</string>
@@ -202,6 +207,7 @@
     <string name="team_error_invite_invalid">Invite code is not valid or was changed by the team owner.</string>
     <string name="team_error_unauthorized">You are not a member of this team. Ask the owner for a new invite code.</string>
     <string name="team_error_forbidden">Only the author or the team owner can do this.</string>
+    <string name="team_error_delete_refused">The team server refused to delete the data. Publish the latest Firestore rules for this app version, then try again.</string>
     <string name="team_error_not_found">The record was not found. Sync and try again.</string>
     <string name="team_error_owner_cannot_leave">The owner cannot leave the team. You can remove members instead.</string>
     <string name="team_error_team_full">This team is full.</string>
