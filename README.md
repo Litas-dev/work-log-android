@@ -7,15 +7,15 @@ Offline-first Android app for self-employed workers, independent contractors, tr
 
 Version 1.5.0 · Android 8.0+ (API 26) · English, Lithuanian and Russian
 
-> **Release status: pre-release, not acceptance-ready.** v1.5.0 is prepared and not released yet: it adds a team data privacy notice, owner-only delete of all team data and invite-code cleanup in member documents, on top of days off (v1.4.4), join approval (v1.4.2), English-only invoices and the more reliable update download (v1.4.3), the staff app with worker mode, email sign-in and collected payments (v1.4.0), and team sharing on Firebase (v1.3.0). Automated tests pass and the v1.5.0 Firestore rules are live in the production project; the v1.5.0 APK is not tagged or released yet, and real-device acceptance checks are still pending. See [TESTING.md](TESTING.md) and [CHANGELOG.md](CHANGELOG.md).
+> **Release status: pre-release, not acceptance-ready.** v1.5.0 is the current pre-release: it adds a team data privacy notice, owner-only delete of all team data and invite-code cleanup in member documents, on top of days off (v1.4.4), join approval (v1.4.2), English-only invoices and the more reliable update download (v1.4.3), the staff app with worker mode, email sign-in and collected payments (v1.4.0), and team sharing on Firebase (v1.3.0). Automated tests pass and the v1.5.0 Firestore rules are live in the production project; real-device acceptance checks are still pending. See [TESTING.md](TESTING.md) and [CHANGELOG.md](CHANGELOG.md).
 
 ---
 
 ## Download and install (users)
 
-1. Open [Releases](https://github.com/Litas-dev/work-log-android/releases) on your Android phone. The latest published item is the v1.4.4 pre-release; v1.5.0 is prepared and not published yet. Do not treat a pre-release as the accepted production build.
-2. Download the latest published APK, `work-log-1.4.4.apk` (testers/pre-release only). You can also download it from the download page: https://work-log-download-bb4b47.freebuff.site
-3. Optionally verify the file against the `SHA-256` value in the release notes or the `work-log-1.4.4.apk.sha256` asset.
+1. Open [Releases](https://github.com/Litas-dev/work-log-android/releases) on your Android phone. The latest published item is the v1.5.0 pre-release. Do not treat a pre-release as the accepted production build.
+2. Download the latest published APK, `work-log-1.5.0.apk` (testers/pre-release only). You can also download it from the download page: https://work-log-download-bb4b47.freebuff.site
+3. Optionally verify the file against the `SHA-256` value in the release notes or the `work-log-1.5.0.apk.sha256` asset.
 4. Open the downloaded APK. Android will ask you to allow installing apps from your browser or file manager the first time. Allow it for that app, then confirm the installation.
 5. Open **Work Log**, choose **English**, **Lietuvių** or **Русский**, and start adding clients and jobs.
 
@@ -35,14 +35,17 @@ Android may ask you to allow **Install unknown apps** for Work Log. This is Andr
 
 **Important:** every release is signed with the same private key. Keep using the same keystore for all future versions. A new key would make Android reject the update as a different app.
 
-v1.5.0 pre-release facts (prepared, not released yet):
+v1.5.0 pre-release facts:
 
-- Status: **prepared on `main`**; no tag and no GitHub Release yet. Push the tag so the signed release workflow builds the APK, then promote the pre-release after the manual device checklist in [TESTING.md](TESTING.md) passes.
+- Status: **pre-release** on GitHub Releases until the manual device checklist in [TESTING.md](TESTING.md) passes.
+- Release: https://github.com/Litas-dev/work-log-android/releases/tag/v1.5.0 (published 2026-12-28 by the tag-driven signed release workflow, run 52307447463)
+- APK: `work-log-1.5.0.apk` (12,249,341 bytes)
+- SHA-256: `c9c35780d461d5404ac1f4366ec2397be5996f878b9ed21c6917a4c177767dff`
 - Package: `com.worklog.app`, versionCode 18, Room schema v8
+- Download page: https://work-log-download-bb4b47.freebuff.site serves `/download/work-log-1.5.0.apk` through the site mirror with the same size and SHA-256 as the GitHub release asset
 - Firestore rules: the v1.5.0 rules (610 lines, SHA-256 starts `f594ea0f423fead4`) are live in the Firebase project `kostas-coding-ai` since 2026-12-28. They add the owner delete of all team data and clear the invite code from member documents (see Team work on Firebase below)
-- Release facts (tag, APK size, SHA-256) are added when the tag is pushed.
 
-v1.4.4 pre-release facts:
+Earlier v1.4.4 pre-release facts:
 
 - Status: **pre-release** on GitHub Releases until the manual device checklist in [TESTING.md](TESTING.md) passes.
 - Release: https://github.com/Litas-dev/work-log-android/releases/tag/v1.4.4 (published 2026-12-27 by the tag-driven signed release workflow, run 52150181700)
@@ -209,7 +212,7 @@ Known limit: the rules let active members read the member list, which includes p
 
 Removed jobs and entries stay in Firestore as removed records so other phones see the removal. A removed job still holds the client contact name and phone until the team data is deleted. **Team → Delete team and data** deletes the team, members, invite code, jobs (also removed jobs), entries, payments and days off from Firestore. The owner's `users/{uid}` pointer is deleted; a worker's pointer keeps only the old team ID, which no longer resolves to a team. Workers lose access; their phones clear the shared copy at the next sync. A linked email account is kept for the next team, and private data stays on the phone; own jobs lose their link to the deleted shared jobs. The app checks the owner-delete rules with a no-op delete of a missing job document before it changes team data: with older rules the delete stops with an error and the team stays as it was. The owner's `users/{uid}` pointer is deleted only in the final commit, so an interrupted wipe keeps email sign-in working. The same notice appears in the app in English, Lithuanian and Russian.
 
-The notice, the owner delete and the invite-code cleanup are in the v1.5.0 app source on `main`. The v1.4.4 APK does not include them yet, and the v1.5.0 release is not published yet. The live Firestore rules already include the owner delete and the invite-code cleanup.
+The notice, the owner delete and the invite-code cleanup are in the v1.5.0 app (pre-release on GitHub Releases). The v1.4.4 APK does not include them. The live Firestore rules already include the owner delete and the invite-code cleanup.
 
 The rules have 29 automated tests in [firebase/rules-test](firebase/rules-test/rules.test.mjs) that run on the Firestore emulator (owner, worker, pending requester, removed member, outsider, days off, owner delete of all team data, invite-code cleanup). See TESTING.md.
 
