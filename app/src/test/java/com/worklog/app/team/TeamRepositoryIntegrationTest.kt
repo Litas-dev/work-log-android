@@ -294,6 +294,37 @@ class TeamRepositoryIntegrationTest {
     }
 
     @Test
+    fun inviteCodeIsClearedFromMemberDocuments() = runBlocking {
+        val owner = repoA.createTeam("Code Clean Team", "Anna")
+        val request = repoB.joinTeam(owner.inviteCode, "Ben")
+        val team = InMemoryTeamStore.teams.getValue(owner.teamId)
+        val member = team.members.getValue(request.memberId)
+        assertTrue("A join request does not keep the invite code", member.inviteCode.isEmpty())
+
+        // App 1.4.2 to 1.4.4 stored the code in the member document. Accepting clears it.
+        member.inviteCode = owner.inviteCode
+        repoA.acceptMember(request.memberId)
+        assertTrue("Accepting clears the stored invite code", member.inviteCode.isEmpty())
+
+        // An older accepted member document keeps the code until a refresh or sync clears it.
+        member.inviteCode = owner.inviteCode
+        repoA.refreshOverview()
+        assertTrue("The owner refresh clears member invite codes", member.inviteCode.isEmpty())
+
+        member.inviteCode = owner.inviteCode
+        repoA.sync()
+        assertTrue("The owner sync clears member invite codes", member.inviteCode.isEmpty())
+
+        member.inviteCode = owner.inviteCode
+        repoB.refreshOverview()
+        assertTrue("A member refresh clears the own invite code", member.inviteCode.isEmpty())
+
+        member.inviteCode = owner.inviteCode
+        repoB.sync()
+        assertTrue("A member sync clears the own invite code", member.inviteCode.isEmpty())
+    }
+
+    @Test
     fun rotatingTheInviteCodeStopsTheOldCode() = runBlocking {
         val owner = repoA.createTeam("Code Team", "Anna")
         val oldCode = owner.inviteCode

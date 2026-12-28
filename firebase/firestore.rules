@@ -5,7 +5,7 @@ rules_version = '2';
 // Data layout:
 //   teams/{teamId}                        name, ownerUid, seq, memberCount, pendingCount, createdAt
 //   teams/{teamId}/private/invite         code (owner only)
-//   teams/{teamId}/members/{uid}          name, role, joinedAt, uid, jobsRev, status (+ inviteCode for members)
+//   teams/{teamId}/members/{uid}          name, role, joinedAt, uid, jobsRev, status (+ inviteCode only while a request waits)
 //   teams/{teamId}/jobs/{jobId}           shared job + serverSeq (written by the owner only)
 //   teams/{teamId}/entries/{entryId}      shared work entry + serverSeq
 //   teams/{teamId}/payments/{paymentId}   collected payment or correction (write-once)
@@ -28,13 +28,22 @@ rules_version = '2';
 // (member document deleted, pendingCount - 1). The requester can cancel the request.
 // Active member documents from older app versions have no status field and stay active.
 //
+// Invite code in member documents: the code is stored in a pending member document only for the
+// request itself. The joiner clears it at once, and the owner clears it when accepting the
+// request (the accept rule requires the field to be gone), so every active member document has
+// no invite code. The owner or the member can also remove the field from an older member
+// document (written by app 1.4.2 to 1.4.4). Known limit: active members can read member
+// documents, so a pending document that still holds the code (for example from an older app)
+// shows it until the joiner or the owner clears it. The owner can make a new code at any time.
+//
 // Owner delete of all team data: the owner can erase the whole team data space. The app first
-// deletes the owner's account pointer (older rules refuse this step, so the app stops before
-// any team data changes), then deletes the invite code, removes every other member with the
-// normal count protocol, deletes jobs, entries, payments, daysOff and private/invite, and
-// finally deletes the owner member document, the team document and the account pointer in one
-// commit. The team document can be deleted only when memberCount is 1, pendingCount is 0 and
-// the owner membership is deleted in the same commit, so no member document stays behind.
+// deletes a missing job document as a rules check (older v1.4.4 rules refuse this step, so the
+// app stops before any team data or the account pointer changes), then deletes the invite code,
+// removes every other member with the normal count protocol, deletes jobs, entries, payments,
+// daysOff and private/invite, and finally deletes the owner member document, the team document
+// and the account pointer (users/{uid}) in one commit. The team document can be deleted only
+// when memberCount is 1, pendingCount is 0 and the owner membership is deleted in the same
+// commit, so no member document stays behind.
 // Normal job and entry removals are still tombstones (deleted = true updates, so other phones
 // see the change); the app uses the owner hard-delete rules only for the full data wipe.
 
@@ -348,20 +357,36 @@ service cloud.firestore {
         );
 
       // Only the owner changes a member document: the job revision counter, or accepting a
-      // pending request (status pending -> active together with the team counts).
-      allow update: if isOwner(teamId)
-        && (
-          (request.resource.data.diff(resource.data).affectedKeys().hasOnly(['jobsRev'])
-            && request.resource.data.jobsRev is int
-            && request.resource.data.jobsRev == resource.data.get('jobsRev', 0) + 1)
-          || (request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status'])
-            && resource.data.get('status', 'active') == 'pending'
-            && request.resource.data.status == 'active'
-            && getAfter(teamDoc(teamId)).data.memberCount == teamData(teamId).memberCount + 1
-            && getAfter(teamDoc(teamId)).data.memberCount <= 50
-            && getAfter(teamDoc(teamId)).data.get('pendingCount', 0) == pendingCountOf(teamId) - 1
-            && pendingCountOf(teamId) > 0)
-        );
+      // pending request (status pending -> active together with the team counts, with the
+      // invite code removed in the same update). The owner or the member can also clear the
+      // inviteCode field alone from an older member document; nothing else can change.
+      allow update: if
+        (isOwner(teamId)
+          && (
+            (request.resource.data.diff(resource.data).affectedKeys().hasOnly(['jobsRev'])
+              && request.resource.data.jobsRev is int
+              && request.resource.data.jobsRev == resource.data.get('jobsRev', 0) + 1)
+            // Accept a pending request: status pending -> active and no inviteCode left.
+            || (request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'inviteCode'])
+              && resource.data.get('status', 'active') == 'pending'
+              && request.resource.data.status == 'active'
+              && !('inviteCode' in request.resource.data)
+              && getAfter(teamDoc(teamId)).data.memberCount == teamData(teamId).memberCount + 1
+              && getAfter(teamDoc(teamId)).data.memberCount <= 50
+              && getAfter(teamDoc(teamId)).data.get('pendingCount', 0) == pendingCountOf(teamId) - 1
+              && pendingCountOf(teamId) > 0)
+            // Clear the invite code from an older member document (also a pending one).
+            || (request.resource.data.diff(resource.data).affectedKeys().hasOnly(['inviteCode'])
+              && 'inviteCode' in resource.data
+              && !('inviteCode' in request.resource.data))
+          ))
+        // A member clears the invite code from their own member document. The status and every
+        // other field stay the same.
+        || (signedIn()
+          && uid == request.auth.uid
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['inviteCode'])
+          && 'inviteCode' in resource.data
+          && !('inviteCode' in request.resource.data));
 
       // A member removes themselves, or the owner removes another member. The team counts
       // must change in the same commit: pendingCount for a pending request, memberCount for

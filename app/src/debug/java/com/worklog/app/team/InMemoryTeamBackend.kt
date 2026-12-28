@@ -42,6 +42,8 @@ object InMemoryTeamStore {
     class Member(val uid: String, val name: String, val role: String, val joinedAt: Long) {
         var jobsRev: Long = 0
         var status: String = TeamMemberStatus.ACTIVE
+        /** The invite code while a join request waits (Firestore member document field). */
+        var inviteCode: String = ""
         val isPending: Boolean get() = status == TeamMemberStatus.PENDING
     }
 
@@ -108,6 +110,8 @@ class InMemoryTeamBackend(session: TeamSession? = null) : TeamBackend {
             it.status = TeamMemberStatus.PENDING
             team.members[userId] = it
         }
+        // The code is only needed for the request itself: the joiner clears it at once.
+        member.inviteCode = ""
         val memberName = member.name.ifBlank { name }
         InMemoryTeamStore.userTeams[userId] = joinedTeamId
         if (member.isPending) {
@@ -148,6 +152,10 @@ class InMemoryTeamBackend(session: TeamSession? = null) : TeamBackend {
         val team = InMemoryTeamStore.teams[currentTeamId] ?: throw TeamException(TeamError.UNAUTHORIZED)
         val me = team.members[userId]
             ?: throw TeamException(if (pendingSession) TeamError.REQUEST_DECLINED else TeamError.UNAUTHORIZED)
+        // Older app versions stored the invite code in member documents: the owner clears every
+        // member document on refresh, a member clears their own.
+        me.inviteCode = ""
+        if (team.ownerUid == userId) team.members.values.forEach { it.inviteCode = "" }
         if (me.isPending) {
             return@guarded TeamInfoResponse(
                 session = TeamInfoDto(
@@ -203,6 +211,7 @@ class InMemoryTeamBackend(session: TeamSession? = null) : TeamBackend {
         if (target.role == "owner") throw TeamException(TeamError.INVALID_INPUT)
         if (!target.isPending) return@guarded
         target.status = TeamMemberStatus.ACTIVE
+        target.inviteCode = ""
     }
 
     override fun declineMember(memberId: String) = guarded {
@@ -298,6 +307,10 @@ class InMemoryTeamBackend(session: TeamSession? = null) : TeamBackend {
     ): SyncResponse = guarded {
         val (team, userId) = requireMembership()
         val me = team.members.getValue(userId)
+        // Older app versions stored the invite code in member documents: the owner clears every
+        // member document on sync, a member clears their own.
+        me.inviteCode = ""
+        if (me.role == "owner") team.members.values.forEach { it.inviteCode = "" }
         if (me.role == "owner") return@guarded syncOwner(team, me, userId, since, jobs, entries, payments, daysOff)
         return@guarded syncWorker(team, me, userId, since, jobs, entries, payments, daysOff)
     }

@@ -9,6 +9,7 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
+import org.json.JSONObject
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -22,8 +23,10 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import java.net.HttpURLConnection
 import java.net.InetAddress
 import java.net.ServerSocket
+import java.net.URL
 import java.time.LocalDate
 import java.util.UUID
 import kotlin.concurrent.thread
@@ -278,6 +281,49 @@ class FirebaseEmulatorTest {
     }
 
     @Test
+    fun inviteCodeNeverStaysInMemberDocuments() = runBlocking<Unit> {
+        val anna = phone()
+        val ben = phone()
+        val owner = anna.repo.createTeam("Invite privacy", "Anna")
+        val request = ben.repo.joinTeam(owner.inviteCode, "Ben")
+        // The joiner clears the code at once: the pending member document has no inviteCode.
+        assertFalse(
+            "A pending member document must not keep the invite code",
+            adminFields(owner.teamId, request.memberId).has("inviteCode"),
+        )
+        // An older app kept the code in the pending document. Accepting clears an existing code.
+        adminSetInviteCode(owner.teamId, request.memberId, owner.inviteCode)
+        assertTrue(
+            "The emulator admin write must set the invite code",
+            adminFields(owner.teamId, request.memberId).has("inviteCode"),
+        )
+        anna.repo.acceptMember(request.memberId)
+        assertFalse(
+            "An accepted member document must not keep the invite code",
+            adminFields(owner.teamId, request.memberId).has("inviteCode"),
+        )
+        ben.repo.sync()
+
+        // App 1.4.2 to 1.4.4 kept the code in member documents. The owner clears every member
+        // document on refresh and on sync; a member clears the own document on refresh and sync.
+        val legacyClears: List<Pair<String, suspend () -> Unit>> = listOf(
+            "The owner refresh clears the stored invite code" to { anna.repo.refreshOverview() },
+            "The owner sync clears the stored invite code" to { anna.repo.sync() },
+            "A member refresh clears the own invite code" to { ben.repo.refreshOverview() },
+            "A member sync clears the own invite code" to { ben.repo.sync() },
+        )
+        for ((label, action) in legacyClears) {
+            adminSetInviteCode(owner.teamId, request.memberId, owner.inviteCode)
+            assertTrue(
+                "The emulator admin write must set the invite code",
+                adminFields(owner.teamId, request.memberId).has("inviteCode"),
+            )
+            action()
+            assertFalse(label, adminFields(owner.teamId, request.memberId).has("inviteCode"))
+        }
+    }
+
+    @Test
     fun joinRequestNeedsOwnerApproval() = runBlocking<Unit> {
         val anna = phone()
         val ben = phone()
@@ -463,6 +509,32 @@ class FirebaseEmulatorTest {
         } finally {
             server.close()
         }
+    }
+
+    /** Reads the fields of a document through the emulator admin token (rules bypassed). */
+    private fun adminFields(teamId: String, memberId: String): JSONObject {
+        val host = System.getenv("FIRESTORE_EMULATOR_HOST")
+        val url = URL("http://$host/v1/projects/$PROJECT/databases/(default)/documents/teams/$teamId/members/$memberId")
+        val connection = url.openConnection() as HttpURLConnection
+        connection.setRequestProperty("Authorization", "Bearer owner")
+        val text = connection.inputStream.bufferedReader().readText()
+        return JSONObject(text).optJSONObject("fields") ?: JSONObject()
+    }
+
+    /** Writes inviteCode to a member document, as an older app version did (rules bypassed). */
+    private fun adminSetInviteCode(teamId: String, memberId: String, code: String) {
+        val host = System.getenv("FIRESTORE_EMULATOR_HOST")
+        val url = URL("http://$host/v1/projects/$PROJECT/databases/(default)/documents:commit")
+        val connection = url.openConnection() as HttpURLConnection
+        connection.requestMethod = "POST"
+        connection.doOutput = true
+        connection.setRequestProperty("Authorization", "Bearer owner")
+        connection.setRequestProperty("Content-Type", "application/json")
+        val name = "projects/$PROJECT/databases/(default)/documents/teams/$teamId/members/$memberId"
+        val body = "{\"writes\":[{\"update\":{\"name\":\"$name\",\"fields\":{\"inviteCode\":{\"stringValue\":\"$code\"}}},\"updateMask\":{\"fieldPaths\":[\"inviteCode\"]}}]}"
+        connection.outputStream.use { it.write(body.toByteArray()) }
+        val status = connection.responseCode
+        if (status != 200) throw AssertionError("Emulator admin write failed: HTTP $status")
     }
 
     private companion object {

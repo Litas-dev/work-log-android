@@ -21,7 +21,7 @@ data class FirebaseEndpoints(
  * Data layout (all access is checked by Firestore security rules):
  *   teams/{teamId}                       name, ownerUid, seq, memberCount, pendingCount, createdAt
  *   teams/{teamId}/private/invite        code (owner read only)
- *   teams/{teamId}/members/{uid}         name, role, joinedAt, uid, jobsRev, status (+ inviteCode for new members)
+ *   teams/{teamId}/members/{uid}         name, role, joinedAt, uid, jobsRev, status (+ inviteCode only while a request waits)
  *   teams/{teamId}/jobs/{jobId}          job fields + serverSeq
  *   teams/{teamId}/entries/{entryId}     work entry fields + serverSeq
  *   teams/{teamId}/payments/{paymentId}  collected payment or correction (write-once)
@@ -31,7 +31,9 @@ data class FirebaseEndpoints(
  * A person who joins with the invite code first gets a pending member document (status = pending).
  * The owner accepts or declines it. Only an active member (status missing or active) can read the
  * team data. A pending requester can read only the team document (name, owner id, counters)
- * and the own member document.
+ * and the own member document. The invite code is stored in the pending member document only
+ * while the request waits: the joiner clears it at once, the owner clears it on accept, and the
+ * app clears it from member documents written by older app versions.
  *
  * The app talks to the Firebase REST API directly, so it needs no Firebase SDK or
  * google-services.json. Member IDs are the Firebase anonymous user IDs, which lets the
@@ -181,6 +183,9 @@ class FirebaseTeamApi(
                 throw error
             }
         }
+        // The invite code is only needed for the request itself. Clear it at once, so the
+        // pending member document does not keep a usable code while the owner decides.
+        clearOwnInviteCode(joinedTeamId, userId)
         rememberUserTeam(userId, joinedTeamId)
         val team = getDoc("teams/$joinedTeamId", allowMissing = true)
             ?: throw TeamException(TeamError.UNAUTHORIZED)
@@ -227,8 +232,11 @@ class FirebaseTeamApi(
         val team = getDoc("teams/$sessionTeamId", allowMissing = true)
             ?: throw TeamException(TeamError.UNAUTHORIZED)
         val role = member.str("role")
+        val owner = team.str("ownerUid") == userId
         if (member.str("status") == TeamMemberStatus.PENDING) {
-            // Waiting for the owner: pending requesters cannot list the members.
+            // Waiting for the owner: pending requesters cannot list the members. Clear the
+            // invite code from the own pending document if an older app kept it there.
+            scrubLegacyInviteCodes(sessionTeamId, userId, own = member, owner = false, docs = emptyList())
             return TeamInfoResponse(
                 session = TeamInfoDto(
                     teamId = sessionTeamId,
@@ -243,7 +251,11 @@ class FirebaseTeamApi(
                 seq = team.long("seq"),
             )
         }
-        val owner = team.str("ownerUid") == userId
+        val memberDocs = listMemberDocs(sessionTeamId)
+        // Older app versions stored the invite code in member documents. A member clears own
+        // copy; the owner clears every member document. Best effort, so a failed cleanup never
+        // blocks the Team screen; the next refresh tries again.
+        scrubLegacyInviteCodes(sessionTeamId, userId, own = member, owner = owner, docs = memberDocs)
         return TeamInfoResponse(
             session = TeamInfoDto(
                 teamId = sessionTeamId,
@@ -254,7 +266,7 @@ class FirebaseTeamApi(
                 // Members never read the invite code.
                 inviteCode = if (owner) ownerInviteCode(sessionTeamId, team) else "",
             ),
-            members = listMembers(sessionTeamId),
+            members = memberDocs.map(::memberFromDoc),
             seq = team.long("seq"),
         )
     }
@@ -395,10 +407,12 @@ class FirebaseTeamApi(
         if (pending <= 0) throw TeamException(TeamError.SERVER)
         commit(
             listOf(
+                // Accept and clear the invite code in the same update: the rules require the
+                // code to be gone, so no member can read it from the members list.
                 writeUpdate(
                     path,
                     fields("status" to TeamMemberStatus.ACTIVE),
-                    listOf("status"),
+                    listOf("status", "inviteCode"),
                     updateTime = target.updateTime,
                 ),
                 writeUpdate(
@@ -473,15 +487,17 @@ class FirebaseTeamApi(
     /**
      * Owner only: erases all team data from Firestore. The order keeps the data space closed
      * while it is emptied:
-     * 0. the owner's own account pointer is deleted first. The new owner-delete rules allow
-     *    this and the older v1.4.4 rules refuse it, so old rules stop here with no other change;
+     * 0. a rules check: delete a job document that does not exist (a reserved id that no job
+     *    can have). The new owner-delete rules allow this no-op and the older v1.4.4 rules
+     *    refuse it, so old rules stop here with no change to team data or the account pointer;
      * 1. the invite code goes next, so no new join request can resolve the team;
      * 2. every other member is removed with the normal count protocol, so no worker can write
      *    new team data while the collections are deleted;
      * 3. jobs (also removed jobs with client contact details), entries, payments, days off and
      *    the owner-only invite copy are deleted in small commits;
      * 4. the owner membership, the team document and the owner's account pointer are deleted in
-     *    one commit (the rules require this final shape).
+     *    one commit (the rules require this final shape). The pointer is deleted only here, so
+     *    an interrupted wipe never blocks email sign-in while the team still exists.
      * The flow is retry-safe: a conflict or a network failure starts again with what is left.
      */
     private fun deleteTeamOnce() {
@@ -490,16 +506,10 @@ class FirebaseTeamApi(
         val team = getDoc("teams/$sessionTeamId", allowMissing = true) ?: return
         if (team.str("ownerUid") != userId) throw TeamException(TeamError.FORBIDDEN)
 
-        // 0. Rules check and first wipe step: delete the owner's own users/{uid} pointer. Older
-        //    rules refuse this before any team data is touched; the new rules allow it also
-        //    when the pointer does not exist (a no-op).
-        val pointer = getDoc("users/$userId", allowMissing = true)
-        commit(
-            listOf(
-                if (pointer != null) writeDelete("users/$userId", pointer.updateTime)
-                else writeDelete("users/$userId"),
-            ),
-        )
+        // 0. Rules check: delete a missing job document. The reserved id is not a UUID, so no
+        //    real job can have it. The new rules allow this no-op for the owner; older rules
+        //    refuse it before any team data or the owner's account pointer changes.
+        commit(listOf(writeDeleteMissing("teams/$sessionTeamId/jobs/$RULES_CHECK_JOB_ID")))
 
         // 1. Stop new joins before anything else. Without the inviteCodes document no request
         //    can resolve this team, and a pending request cannot become active.
@@ -533,8 +543,9 @@ class FirebaseTeamApi(
         }
 
         // 4. Final atomic commit: team, owner membership and the owner's account pointer.
-        //    The updateTime preconditions make a concurrent sync or another owner phone fail the
-        //    commit; retrying() then deletes what that phone wrote.
+        //    The pointer is deleted only here, so an interrupted wipe keeps email sign-in
+        //    working. The updateTime preconditions make a concurrent sync or another owner
+        //    phone fail the commit; retrying() then deletes what that phone wrote.
         val latestTeam = getDoc("teams/$sessionTeamId", allowMissing = true) ?: return
         if (latestTeam.updateTime != teamBeforeSweep.updateTime) throw RetryConflict()
         val ownerMember = getDoc("teams/$sessionTeamId/members/$userId", allowMissing = true)
@@ -543,8 +554,7 @@ class FirebaseTeamApi(
             writes += writeDelete("teams/$sessionTeamId/members/$userId", ownerMember.updateTime)
         }
         writes += writeDelete("teams/$sessionTeamId", latestTeam.updateTime)
-        // The pointer was deleted in step 0; delete it again if another signed-in device of
-        // this account wrote it during the sweep.
+        // Another signed-in device of this account may have written the pointer during the wipe.
         getDoc("users/$userId", allowMissing = true)?.let { pointerNow ->
             writes += writeDelete("users/$userId", pointerNow.updateTime)
         }
@@ -748,6 +758,9 @@ class FirebaseTeamApi(
         if (me.str("status") == TeamMemberStatus.PENDING) throw TeamException(TeamError.FORBIDDEN)
         val myRole = me.str("role")
         val myName = me.str("name")
+        // Older app versions stored the invite code in the member document. Clear own copy
+        // before the sync; the owner sync also clears it from the other member documents.
+        scrubLegacyInviteCodes(sessionTeamId, userId, own = me, owner = false, docs = emptyList())
 
         // Workers push only their own status changes and entries, and pull only the
         // jobs assigned to them. The owner pushes and pulls all jobs.
@@ -962,11 +975,14 @@ class FirebaseTeamApi(
             putAll(pulledEntries)
             putAll(finalEntries)
         }
+        val memberDocs = listMemberDocs(sessionTeamId)
+        // The owner clears the invite code from member documents written by older app versions.
+        scrubLegacyInviteCodes(sessionTeamId, userId, own = null, owner = true, docs = memberDocs)
         return SyncResponse(
             seq = writer.seq,
             jobs = mergedJobs.values.toList(),
             entries = mergedEntries.values.toList(),
-            members = listMembers(sessionTeamId),
+            members = memberDocs.map(::memberFromDoc),
             payments = listPayments(sessionTeamId),
             daysOff = pulledDaysOff.values.toList(),
         )
@@ -1232,8 +1248,8 @@ class FirebaseTeamApi(
         return firestore("POST", ":commit", body)
     }
 
-    private fun listMembers(sessionTeamId: String): List<TeamMemberDto> {
-        val out = mutableListOf<TeamMemberDto>()
+    private fun listMemberDocs(sessionTeamId: String): List<FirestoreDoc> {
+        val out = mutableListOf<FirestoreDoc>()
         var pageToken: String? = null
         var guard = 0
         while (guard++ < 20) {
@@ -1244,19 +1260,59 @@ class FirebaseTeamApi(
             val page = firestore("GET", suffix) ?: break
             val docs = page.optJSONArray("documents") ?: JSONArray()
             for (index in 0 until docs.length()) {
-                val doc = FirestoreDoc(docs.getJSONObject(index))
-                out += TeamMemberDto(
-                    id = doc.id,
-                    name = doc.str("name"),
-                    role = doc.str("role"),
-                    joinedAt = doc.long("joinedAt"),
-                    status = doc.str("status").ifBlank { TeamMemberStatus.ACTIVE },
-                )
+                out += FirestoreDoc(docs.getJSONObject(index))
             }
             pageToken = page.optString("nextPageToken").takeIf { it.isNotBlank() }
             if (pageToken == null) break
         }
         return out
+    }
+
+    private fun memberFromDoc(doc: FirestoreDoc): TeamMemberDto = TeamMemberDto(
+        id = doc.id,
+        name = doc.str("name"),
+        role = doc.str("role"),
+        joinedAt = doc.long("joinedAt"),
+        status = doc.str("status").ifBlank { TeamMemberStatus.ACTIVE },
+    )
+
+    private fun listMembers(sessionTeamId: String): List<TeamMemberDto> =
+        listMemberDocs(sessionTeamId).map(::memberFromDoc)
+
+    /**
+     * Clears the invite code from the own member document and, for the owner, from every member
+     * document (older app versions kept the code there, where the members list can read it).
+     * Best effort: a failure leaves the documents unchanged and the next refresh tries again.
+     */
+    private fun scrubLegacyInviteCodes(
+        sessionTeamId: String,
+        userId: String,
+        own: FirestoreDoc?,
+        owner: Boolean,
+        docs: List<FirestoreDoc>,
+    ) {
+        val writes = mutableListOf<JSONObject>()
+        if (own != null && own.has("inviteCode")) {
+            writes += writeClearInviteCode("teams/$sessionTeamId/members/$userId", own.updateTime)
+        }
+        if (owner) {
+            for (doc in docs) {
+                if (doc.id != userId && doc.has("inviteCode")) {
+                    writes += writeClearInviteCode("teams/$sessionTeamId/members/${doc.id}", doc.updateTime)
+                }
+            }
+        }
+        if (writes.isEmpty()) return
+        runCatching { commit(writes) }
+    }
+
+    /** Clears the invite code from the own member document after a join request. */
+    private fun clearOwnInviteCode(sessionTeamId: String, userId: String) {
+        runCatching {
+            val own = getDoc("teams/$sessionTeamId/members/$userId", allowMissing = true) ?: return
+            if (!own.has("inviteCode")) return
+            commit(listOf(writeClearInviteCode("teams/$sessionTeamId/members/$userId", own.updateTime)))
+        }
     }
 
     /** Jobs assigned to this worker. The query matches the rules (array-contains uid). */
@@ -1786,6 +1842,16 @@ class FirebaseTeamApi(
         return write
     }
 
+    /** Removes the invite code field from a member document (the rules allow only this field). */
+    private fun writeClearInviteCode(path: String, updateTime: String): JSONObject =
+        writeUpdate(path, fields(), listOf("inviteCode"), updateTime = updateTime)
+
+    /** Deletes a document only when it does not exist (the rules check before a team wipe). */
+    private fun writeDeleteMissing(path: String): JSONObject =
+        JSONObject()
+            .put("delete", "$documentPrefix/$path")
+            .put("currentDocument", JSONObject().put("exists", false))
+
     private fun writeIncrement(path: String, field: String, amount: Long): JSONObject {
         return JSONObject().put(
             "transform",
@@ -1806,6 +1872,8 @@ class FirebaseTeamApi(
         val id: String get() = json.getString("name").substringAfterLast('/')
         val updateTime: String get() = json.optString("updateTime")
         val fields: JSONObject get() = json.optJSONObject("fields") ?: JSONObject()
+
+        fun has(key: String): Boolean = fields.has(key)
 
         fun str(key: String): String = fields.optJSONObject(key)?.optString("stringValue") ?: ""
 
@@ -1851,6 +1919,8 @@ class FirebaseTeamApi(
         private const val RECORDS_PER_COMMIT = 3
         private const val DELETE_PAGE_SIZE = 100
         private const val DELETE_BATCH_SIZE = 50
+        /** Job id for the rules check before a team wipe. Real job ids are UUIDs. */
+        private const val RULES_CHECK_JOB_ID = "owner-delete-rules-check"
         private const val MAX_DELETE_LOOPS = 500
         private val ACCOUNT_GONE = listOf("TOKEN_EXPIRED", "USER_DISABLED", "USER_NOT_FOUND", "INVALID_REFRESH_TOKEN")
         private const val INVITE_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"

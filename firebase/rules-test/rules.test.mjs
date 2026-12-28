@@ -206,15 +206,18 @@ describe('team creation and invite code privacy', () => {
     await assertSucceeds(getDoc(doc(worker, 'teams', TEAM, 'members', WORKER)))
     await assertFails(getDocs(collection(worker, 'teams', TEAM, 'members')))
 
-    // The owner accepts: member status active + memberCount + 1 and pendingCount - 1.
+    // The owner accepts: member status active, invite code cleared + both counts.
     const accept = writeBatch(owner)
-    accept.update(doc(owner, 'teams', TEAM, 'members', WORKER), { status: 'active' })
+    accept.update(doc(owner, 'teams', TEAM, 'members', WORKER), { status: 'active', inviteCode: deleteField() })
     accept.update(doc(owner, 'teams', TEAM), { memberCount: increment(1), pendingCount: increment(-1) })
     await assertSucceeds(accept.commit())
 
-    // Member can read the team and members, but not the invite code.
+    // Member can read the team and members, but not the invite code: no member document keeps it.
     await assertSucceeds(getDoc(doc(worker, 'teams', TEAM)))
-    await assertSucceeds(getDocs(collection(worker, 'teams', TEAM, 'members')))
+    const memberList = await assertSucceeds(getDocs(collection(worker, 'teams', TEAM, 'members')))
+    for (const member of memberList.docs) {
+      if ('inviteCode' in member.data()) throw new Error('member documents must not keep the invite code')
+    }
     await assertFails(getDoc(doc(worker, 'teams', TEAM, 'private', 'invite')))
     await assertFails(updateDoc(doc(worker, 'teams', TEAM, 'private', 'invite'), { code: 'ZZZZ2345' }))
     // Invite codes can be resolved by key, never listed.
@@ -281,6 +284,17 @@ describe('team creation and invite code privacy', () => {
     join.set(doc(worker, 'teams', TEAM, 'members', WORKER), pendingWorker(WORKER, CODE, 'Ben'))
     join.update(doc(worker, 'teams', TEAM), { pendingCount: increment(1) })
     await assertSucceeds(join.commit())
+
+    // The joiner clears the invite code from the pending document at once. The status stays
+    // pending, and the code cannot be added again.
+    await assertSucceeds(updateDoc(doc(worker, 'teams', TEAM, 'members', WORKER), { inviteCode: deleteField() }))
+    await assertFails(updateDoc(doc(worker, 'teams', TEAM, 'members', WORKER), { inviteCode: CODE }))
+    await assertFails(updateDoc(doc(worker, 'teams', TEAM, 'members', WORKER), { status: 'active' }))
+    await testEnv.withSecurityRulesDisabled(async (context) => {
+      const admin = context.firestore()
+      const pending = await getDoc(doc(admin, 'teams', TEAM, 'members', WORKER))
+      if ('inviteCode' in pending.data()) throw new Error('the pending member document must not keep the invite code')
+    })
   })
 
   it('rejects a join request when the team already has 50 members or requests', async () => {
@@ -444,9 +458,9 @@ describe('join requests need owner approval', () => {
     const request = members.docs.find((d) => d.id === WORKER)?.data()
     if (!request || request.status !== 'pending') throw new Error('the owner must see the pending request')
 
-    // The owner accepts: member status + both counts in one commit.
+    // The owner accepts: member status, cleared invite code + both counts in one commit.
     const accept = writeBatch(owner)
-    accept.update(doc(owner, 'teams', TEAM, 'members', WORKER), { status: 'active' })
+    accept.update(doc(owner, 'teams', TEAM, 'members', WORKER), { status: 'active', inviteCode: deleteField() })
     accept.update(doc(owner, 'teams', TEAM), { memberCount: increment(1), pendingCount: increment(-1) })
     await assertSucceeds(accept.commit())
 
@@ -464,13 +478,17 @@ describe('join requests need owner approval', () => {
     await seedTeam()
     await requestToJoin(WORKER, 'Ben')
     const owner = db(OWNER)
-    // Activating the member alone is rejected.
-    await assertFails(updateDoc(doc(owner, 'teams', TEAM, 'members', WORKER), { status: 'active' }))
+    // Activating the member and clearing the code alone is rejected.
+    await assertFails(
+      updateDoc(doc(owner, 'teams', TEAM, 'members', WORKER), { status: 'active', inviteCode: deleteField() }),
+    )
     // The counts alone do not activate the member.
     const countsOnly = writeBatch(owner)
     countsOnly.update(doc(owner, 'teams', TEAM), { memberCount: increment(1), pendingCount: increment(-1) })
     await assertSucceeds(countsOnly.commit())
-    await assertFails(updateDoc(doc(owner, 'teams', TEAM, 'members', WORKER), { status: 'active' }))
+    await assertFails(
+      updateDoc(doc(owner, 'teams', TEAM, 'members', WORKER), { status: 'active', inviteCode: deleteField() }),
+    )
 
     // A second request on a fresh team: the counts must move with the member.
     await testEnv.withSecurityRulesDisabled(async (context) => {
@@ -478,17 +496,75 @@ describe('join requests need owner approval', () => {
       await updateDoc(doc(admin, 'teams', TEAM), { memberCount: 1, pendingCount: 1 })
     })
     const wrong = writeBatch(owner)
-    wrong.update(doc(owner, 'teams', TEAM, 'members', WORKER), { status: 'active' })
+    wrong.update(doc(owner, 'teams', TEAM, 'members', WORKER), { status: 'active', inviteCode: deleteField() })
     wrong.update(doc(owner, 'teams', TEAM), { memberCount: increment(1) })
     await assertFails(wrong.commit())
     const other = writeBatch(owner)
-    other.update(doc(owner, 'teams', TEAM, 'members', WORKER), { status: 'active' })
+    other.update(doc(owner, 'teams', TEAM, 'members', WORKER), { status: 'active', inviteCode: deleteField() })
     other.update(doc(owner, 'teams', TEAM), { memberCount: increment(1), pendingCount: increment(-1) })
     await assertSucceeds(other.commit())
 
     // An active member cannot be changed back to pending or edited with the status.
     await assertFails(updateDoc(doc(owner, 'teams', TEAM, 'members', WORKER), { status: 'pending' }))
     await assertFails(updateDoc(doc(owner, 'teams', TEAM, 'members', WORKER), { status: 'active', name: 'Other' }))
+  })
+
+  it('accepting a request must clear the invite code from the member document', async () => {
+    await seedTeam()
+    await requestToJoin(WORKER, 'Ben')
+    const owner = db(OWNER)
+
+    // Accepting while the code stays in the member document is refused.
+    const keepCode = writeBatch(owner)
+    keepCode.update(doc(owner, 'teams', TEAM, 'members', WORKER), { status: 'active' })
+    keepCode.update(doc(owner, 'teams', TEAM), { memberCount: increment(1), pendingCount: increment(-1) })
+    await assertFails(keepCode.commit())
+
+    // Accepting and clearing the code in the same commit works.
+    const accept = writeBatch(owner)
+    accept.update(doc(owner, 'teams', TEAM, 'members', WORKER), { status: 'active', inviteCode: deleteField() })
+    accept.update(doc(owner, 'teams', TEAM), { memberCount: increment(1), pendingCount: increment(-1) })
+    await assertSucceeds(accept.commit())
+    await testEnv.withSecurityRulesDisabled(async (context) => {
+      const admin = context.firestore()
+      const member = await getDoc(doc(admin, 'teams', TEAM, 'members', WORKER))
+      if ('inviteCode' in member.data()) throw new Error('an accepted member document must not keep the invite code')
+    })
+  })
+
+  it('members clear the invite code from older member documents; nobody else can', async () => {
+    await seedTeam()
+    await seedMember(WORKER, 'Ben')
+    await seedMember('worker-dan', 'Dan')
+    await seedMember('worker-eve', 'Eve')
+    const owner = db(OWNER)
+    const worker = db(WORKER)
+    const outsider = db(OUTSIDER)
+
+    // A member clears the code from the own member document.
+    await assertSucceeds(updateDoc(doc(worker, 'teams', TEAM, 'members', WORKER), { inviteCode: deleteField() }))
+    // The code cannot be put back, and only the code field can change.
+    await assertFails(updateDoc(doc(worker, 'teams', TEAM, 'members', WORKER), { inviteCode: CODE }))
+    await assertFails(updateDoc(doc(worker, 'teams', TEAM, 'members', WORKER), { inviteCode: CODE, name: 'Other' }))
+    // Another member and an outsider cannot clear someone else's member document.
+    await assertFails(updateDoc(doc(worker, 'teams', TEAM, 'members', 'worker-dan'), { inviteCode: deleteField() }))
+    await assertFails(updateDoc(doc(outsider, 'teams', TEAM, 'members', 'worker-dan'), { inviteCode: deleteField() }))
+    // The owner clears an older member document.
+    await assertSucceeds(updateDoc(doc(owner, 'teams', TEAM, 'members', 'worker-dan'), { inviteCode: deleteField() }))
+    // The owner cannot change any other field or add the code back.
+    await assertFails(updateDoc(doc(owner, 'teams', TEAM, 'members', 'worker-eve'), { inviteCode: deleteField(), role: 'owner' }))
+    await assertFails(updateDoc(doc(owner, 'teams', TEAM, 'members', 'worker-eve'), { inviteCode: deleteField(), name: 'Other' }))
+    await assertFails(updateDoc(doc(owner, 'teams', TEAM, 'members', 'worker-eve'), { inviteCode: CODE }))
+    await assertSucceeds(updateDoc(doc(owner, 'teams', TEAM, 'members', 'worker-eve'), { inviteCode: deleteField() }))
+
+    // A pending requester clears the code from the own pending document; the status stays pending.
+    await requestToJoin(OUTSIDER, 'Chris')
+    await assertSucceeds(updateDoc(doc(outsider, 'teams', TEAM, 'members', OUTSIDER), { inviteCode: deleteField() }))
+    const pending = await assertSucceeds(getDoc(doc(outsider, 'teams', TEAM, 'members', OUTSIDER)))
+    if (pending.data().status !== 'pending') throw new Error('clearing the invite code must not activate a request')
+    // Nobody else can clear the pending code, and it cannot be added again.
+    await assertFails(updateDoc(doc(worker, 'teams', TEAM, 'members', OUTSIDER), { inviteCode: deleteField() }))
+    await assertFails(updateDoc(doc(outsider, 'teams', TEAM, 'members', OUTSIDER), { inviteCode: CODE }))
   })
 
   it('the owner declines a request and the requester can cancel one', async () => {
@@ -1274,6 +1350,11 @@ describe('owner deletes all team data', () => {
     // The team cannot be deleted while the owner membership stays behind.
     await assertFails(deleteDocSimple(owner, 'teams', TEAM))
 
+    // The owner's account pointer is still there: it goes only in the final commit, so an
+    // interrupted wipe keeps email sign-in working.
+    const pointerMidWipe = await assertSucceeds(getDoc(doc(owner, 'users', OWNER)))
+    if (!pointerMidWipe.exists()) throw new Error('the account pointer must stay until the final commit')
+
     // Step 4: owner membership, team document and the owner's account pointer in one commit.
     const finish = writeBatch(owner)
     finish.delete(doc(owner, 'teams', TEAM, 'members', OWNER))
@@ -1317,9 +1398,9 @@ describe('owner deletes all team data', () => {
     })
     const owner = db(OWNER)
 
-    // The app's rules check before any change: deleting the owner's missing users/{uid} pointer
-    // succeeds under these rules (it is a no-op) and is refused by the older rules.
-    await assertSucceeds(deleteDocSimple(owner, 'users', OWNER))
+    // The app's rules check before any change: deleting a missing job document succeeds under
+    // these rules (it is a no-op) and is refused by the older v1.4.4 rules.
+    await assertSucceeds(deleteDocSimple(owner, 'teams', TEAM, 'jobs', 'delete-check-missing'))
 
     // One open join request: the team cannot be deleted yet.
     const withRequest = writeBatch(owner)
