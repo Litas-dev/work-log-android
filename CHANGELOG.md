@@ -2,9 +2,9 @@
 
 All notable changes to Work Log are recorded here. Versions follow semantic versioning and GitHub release tags use the `vX.Y.Z` format.
 
-## Unreleased: team data privacy notice and owner delete
+## v1.5.0 - 2026-12-28 (prepared, not released yet)
 
-No version bump yet (versionCode 17, versionName 1.4.4) and no database schema change (Room schema v8). The repository rules changed: the live rules in `kostas-coding-ai` are still the v1.4.4 rules. Publish `firebase/firestore.rules` from this change in Firebase Console together with the next app build before workers use join approval or the delete action. The new rules refuse an owner accept that leaves `inviteCode` in the member document; the new app clears the code on join and on accept. With the new rules live, an owner still on 1.4.4 cannot accept a request from a 1.4.4 phone until the owner updates the app; decline the request and let the person ask again from the new app.
+Team data privacy notice, owner-only delete of all team data and invite-code cleanup. versionCode 18, versionName 1.5.0. No database schema change (Room schema v8). The `firebase/firestore.rules` from this version (610 lines, SHA-256 starts `f594ea0f423fead4`) are live in the production project `kostas-coding-ai` since 2026-12-28; they replace the v1.4.4 rules. No tag and no release yet. The new rules refuse an owner accept that leaves `inviteCode` in the member document; the new app clears the code on join and on accept. With the new rules live, an owner still on 1.4.4 cannot accept a request from a 1.4.4 phone until the owner updates the app; decline the request and let the person ask again from the new app.
 
 ### Added
 

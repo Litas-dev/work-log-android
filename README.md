@@ -5,16 +5,16 @@ Offline-first Android app for self-employed workers, independent contractors, tr
 **Repository:** https://github.com/Litas-dev/work-log-android  
 **Latest release:** https://github.com/Litas-dev/work-log-android/releases/latest
 
-Version 1.4.4 · Android 8.0+ (API 26) · English, Lithuanian and Russian
+Version 1.5.0 · Android 8.0+ (API 26) · English, Lithuanian and Russian
 
-> **Release status: pre-release, not acceptance-ready.** v1.4.4 is the current pre-release: it adds days off (a worker marks days when they cannot work in the new Days off tab, and the owner gets a red warning before assigning a job on that date), on top of join approval (v1.4.2), English-only invoices and the more reliable update download (v1.4.3), the staff app with worker mode, email sign-in and collected payments (v1.4.0), and team sharing on Firebase (v1.3.0). Automated tests pass and the Firestore rules are live in the production project; real-device acceptance checks are still pending. See [TESTING.md](TESTING.md) and [CHANGELOG.md](CHANGELOG.md).
+> **Release status: pre-release, not acceptance-ready.** v1.5.0 is prepared and not released yet: it adds a team data privacy notice, owner-only delete of all team data and invite-code cleanup in member documents, on top of days off (v1.4.4), join approval (v1.4.2), English-only invoices and the more reliable update download (v1.4.3), the staff app with worker mode, email sign-in and collected payments (v1.4.0), and team sharing on Firebase (v1.3.0). Automated tests pass and the v1.5.0 Firestore rules are live in the production project; the v1.5.0 APK is not tagged or released yet, and real-device acceptance checks are still pending. See [TESTING.md](TESTING.md) and [CHANGELOG.md](CHANGELOG.md).
 
 ---
 
 ## Download and install (users)
 
-1. Open [Releases](https://github.com/Litas-dev/work-log-android/releases) on your Android phone. The current v1.4.4 item is a pre-release; do not treat it as the accepted production build.
-2. Download `work-log-1.4.4.apk` (testers/pre-release only). You can also download it from the download page: https://work-log-download-bb4b47.freebuff.site
+1. Open [Releases](https://github.com/Litas-dev/work-log-android/releases) on your Android phone. The latest published item is the v1.4.4 pre-release; v1.5.0 is prepared and not published yet. Do not treat a pre-release as the accepted production build.
+2. Download the latest published APK, `work-log-1.4.4.apk` (testers/pre-release only). You can also download it from the download page: https://work-log-download-bb4b47.freebuff.site
 3. Optionally verify the file against the `SHA-256` value in the release notes or the `work-log-1.4.4.apk.sha256` asset.
 4. Open the downloaded APK. Android will ask you to allow installing apps from your browser or file manager the first time. Allow it for that app, then confirm the installation.
 5. Open **Work Log**, choose **English**, **Lietuvių** or **Русский**, and start adding clients and jobs.
@@ -35,6 +35,13 @@ Android may ask you to allow **Install unknown apps** for Work Log. This is Andr
 
 **Important:** every release is signed with the same private key. Keep using the same keystore for all future versions. A new key would make Android reject the update as a different app.
 
+v1.5.0 pre-release facts (prepared, not released yet):
+
+- Status: **prepared on `main`**; no tag and no GitHub Release yet. Push the tag so the signed release workflow builds the APK, then promote the pre-release after the manual device checklist in [TESTING.md](TESTING.md) passes.
+- Package: `com.worklog.app`, versionCode 18, Room schema v8
+- Firestore rules: the v1.5.0 rules (610 lines, SHA-256 starts `f594ea0f423fead4`) are live in the Firebase project `kostas-coding-ai` since 2026-12-28. They add the owner delete of all team data and clear the invite code from member documents (see Team work on Firebase below)
+- Release facts (tag, APK size, SHA-256) are added when the tag is pushed.
+
 v1.4.4 pre-release facts:
 
 - Status: **pre-release** on GitHub Releases until the manual device checklist in [TESTING.md](TESTING.md) passes.
@@ -42,7 +49,7 @@ v1.4.4 pre-release facts:
 - APK: `work-log-1.4.4.apk` (12,242,536 bytes)
 - SHA-256: `944f673372a21167da1eaac6e575dcb328c9a435e2b1d4cfb1c0b79ddc3b0120`
 - Package: `com.worklog.app`, versionCode 17, Room schema v8
-- Firestore rules: the v1.4.4 rules (554 lines) are live in the Firebase project `kostas-coding-ai` since 2026-12-27. The repository rules now add the owner delete of all team data and clear the invite code from member documents (610 lines); publish them together with the next app build (see Team work on Firebase below)
+- Firestore rules: shipped with the v1.4.4 rules (554 lines), replaced by the v1.5.0 rules on 2026-12-28
 
 Earlier v1.0.5 pre-release facts:
 
@@ -174,7 +181,7 @@ users/{uid}                           teamId (self only)
 inviteCodes/{code}                    teamId, ownerUid
 ```
 
-The security rules are in [firebase/firestore.rules](firebase/firestore.rules) with [firebase/firebase.json](firebase/firebase.json). The v1.4.4 rules (554 lines, SHA-256 starts `84543747c1ef3ec0`) are live in the production project `kostas-coding-ai` since 2026-12-27. The repository rules now add the owner delete of all team data and clear the invite code from member documents (610 lines, SHA-256 starts `f594ea0f423fead4`); they are **not published yet**. Publish them in Firebase Console → Firestore Database → Rules (or run `firebase deploy --only firestore:rules` from the `firebase` folder) together with the next app build before workers use the owner delete. The new rules refuse an owner accept that leaves `inviteCode` in the member document; the new app clears the code on join and on accept. With the new rules live, an owner still on 1.4.4 cannot accept a request from a 1.4.4 phone: update the owner phone, or decline the request and let the person ask again from the new app. The app needs these rules: the default test rules allow only short-lived access and do not enforce membership. Publish app and rules together.
+The security rules are in [firebase/firestore.rules](firebase/firestore.rules) with [firebase/firebase.json](firebase/firebase.json). The v1.5.0 rules (610 lines, SHA-256 starts `f594ea0f423fead4`) are live in the production project `kostas-coding-ai` since 2026-12-28; they replace the v1.4.4 rules (554 lines, SHA-256 starts `84543747c1ef3ec0`). The v1.5.0 rules add the owner delete of all team data and clear the invite code from member documents. The new rules refuse an owner accept that leaves `inviteCode` in the member document; the v1.5.0 app clears the code on join and on accept. With the new rules live, an owner still on 1.4.4 cannot accept a request from a 1.4.4 phone: update the owner phone first, or decline the request and let the person ask again from the new app. The app needs these rules: the default test rules allow only short-lived access and do not enforce membership. The v1.5.0 app release goes out on top of the live rules; if you change the rules later, publish app and rules together.
 
 Access rules (enforced in the rules, not only in the UI):
 
@@ -202,7 +209,7 @@ Known limit: the rules let active members read the member list, which includes p
 
 Removed jobs and entries stay in Firestore as removed records so other phones see the removal. A removed job still holds the client contact name and phone until the team data is deleted. **Team → Delete team and data** deletes the team, members, invite code, jobs (also removed jobs), entries, payments and days off from Firestore. The owner's `users/{uid}` pointer is deleted; a worker's pointer keeps only the old team ID, which no longer resolves to a team. Workers lose access; their phones clear the shared copy at the next sync. A linked email account is kept for the next team, and private data stays on the phone; own jobs lose their link to the deleted shared jobs. The app checks the owner-delete rules with a no-op delete of a missing job document before it changes team data: with older rules the delete stops with an error and the team stays as it was. The owner's `users/{uid}` pointer is deleted only in the final commit, so an interrupted wipe keeps email sign-in working. The same notice appears in the app in English, Lithuanian and Russian.
 
-The notice and the owner delete are in the repository for the next app build. The v1.4.4 APK and the live rules do not include them yet.
+The notice, the owner delete and the invite-code cleanup are in the v1.5.0 app source on `main`. The v1.4.4 APK does not include them yet, and the v1.5.0 release is not published yet. The live Firestore rules already include the owner delete and the invite-code cleanup.
 
 The rules have 29 automated tests in [firebase/rules-test](firebase/rules-test/rules.test.mjs) that run on the Firestore emulator (owner, worker, pending requester, removed member, outsider, days off, owner delete of all team data, invite-code cleanup). See TESTING.md.
 
@@ -382,17 +389,17 @@ The resource files and PDF font support cover Latin-extended and Cyrillic (compl
 
 ## Backup format
 
-Backups are UTF-8 JSON produced by `BackupService`, with `formatVersion: 2` and the current database schema version (8 in app 1.4.4). Format version 1 files (from 1.1.x) still restore; their new fields get safe defaults (no series, no VAT, no distance). The file is documented by its version and validated strictly before restore.
+Backups are UTF-8 JSON produced by `BackupService`, with `formatVersion: 2` and the current database schema version (8 in app 1.5.0). Format version 1 files (from 1.1.x) still restore; their new fields get safe defaults (no series, no VAT, no distance). The file is documented by its version and validated strictly before restore.
 
 Top-level structure:
 
 ```json
 {
   "formatVersion": 2,
-  "appVersion": "1.4.4",
-  "appVersionCode": 17,
+  "appVersion": "1.5.0",
+  "appVersionCode": 18,
   "databaseSchemaVersion": 8,
-  "createdAt": "2026-12-27T12:00:00Z",
+  "createdAt": "2026-12-28T12:00:00Z",
   "counts": { "clients": 1, "workers": 2, "jobs": 1, "jobWorkers": 2, "payments": 1, "invoices": 1, "invoiceItems": 2, "jobSeries": 0 },
   "settings": { "...": "business settings row" },
   "preferences": { "languageTag": "en", "themeKey": "system", "onboardingComplete": true },
