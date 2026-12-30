@@ -56,6 +56,7 @@ import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import androidx.appcompat.app.AppCompatDelegate
 import androidx.core.os.LocaleListCompat
+import com.worklog.app.BuildConfig
 import com.worklog.app.R
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -678,8 +679,10 @@ private fun MainScaffold(vm: WorkLogViewModel) {
                 BackupScreen(vm = vm, onBack = { navController.popBackStack() })
             }
 
-            composable(Routes.UPDATE) {
-                UpdateScreen(vm = vm, onBack = { navController.popBackStack() })
+            if (BuildConfig.SELF_UPDATE_SUPPORTED) {
+                composable(Routes.UPDATE) {
+                    UpdateScreen(vm = vm, onBack = { navController.popBackStack() })
+                }
             }
 
             composable(Routes.TEAM) {

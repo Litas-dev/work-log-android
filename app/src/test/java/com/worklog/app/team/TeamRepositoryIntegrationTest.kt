@@ -1187,4 +1187,154 @@ class TeamRepositoryIntegrationTest {
         assertEquals(mail, next.email)
         assertTrue(next.teamId != owner.teamId)
     }
+
+    @Test
+    fun ownerDeletesAccount_teamAndSignInGo_privateDataStays() = runBlocking {
+        val owner = repoA.createTeam("Delete Account", "Anna")
+        val mail = "anna-${System.nanoTime()}@example.test"
+        assertEquals(mail, repoA.linkEmail(mail, "secret-1"))
+
+        // A wrong password changes nothing.
+        try {
+            repoA.deleteAccount("wrong")
+            fail("Expected BAD_CREDENTIALS for a wrong password")
+        } catch (error: TeamException) {
+            assertEquals(TeamError.BAD_CREDENTIALS, error.error)
+        }
+        assertNotNull(storeA.load())
+        assertTrue(InMemoryTeamStore.teams.containsKey(owner.teamId))
+
+        // The account and the whole team go; the phone clears its shared copy.
+        repoA.deleteAccount("secret-1")
+        assertNull(storeA.load())
+        assertFalse(InMemoryTeamStore.teams.containsKey(owner.teamId))
+        assertTrue(InMemoryTeamStore.invites.values.none { it == owner.teamId })
+        assertTrue(InMemoryTeamStore.accounts.isEmpty())
+        assertTrue(InMemoryTeamStore.userTeams.isEmpty())
+        assertTrue(databaseA.workLogDao().getAllTeamJobs(owner.teamId).isEmpty())
+
+        // The deleted sign-in no longer works.
+        try {
+            repoB.signInWithEmail(mail, "secret-1")
+            fail("Expected BAD_CREDENTIALS for a deleted account")
+        } catch (error: TeamException) {
+            assertEquals(TeamError.BAD_CREDENTIALS, error.error)
+        }
+    }
+
+    @Test
+    fun workerDeletesAccount_teamStays_accountAndSignInGo() = runBlocking {
+        val owner = repoA.createTeam("Worker Account", "Anna")
+        val member = joinApproved(repoA, repoB, owner.inviteCode, "Ben")
+        val mail = "ben-${System.nanoTime()}@example.test"
+        assertEquals(mail, repoB.linkEmail(mail, "secret-2"))
+        repoB.sync()
+
+        // A wrong password changes nothing.
+        try {
+            repoB.deleteAccount("wrong")
+            fail("Expected BAD_CREDENTIALS for a wrong password")
+        } catch (error: TeamException) {
+            assertEquals(TeamError.BAD_CREDENTIALS, error.error)
+        }
+        assertNotNull(storeB.load())
+        assertTrue(InMemoryTeamStore.teams.getValue(owner.teamId).members.containsKey(member.memberId))
+
+        // The worker's account, membership and sign-in go; the team stays.
+        repoB.deleteAccount("secret-2")
+        assertNull(storeB.load())
+        val team = InMemoryTeamStore.teams.getValue(owner.teamId)
+        assertFalse(team.members.containsKey(member.memberId))
+        assertFalse(InMemoryTeamStore.userTeams.containsKey(member.memberId))
+        assertEquals(1, team.members.size)
+        assertTrue(InMemoryTeamStore.accounts.isEmpty())
+
+        // The owner still works with the team, and the deleted worker cannot sign in.
+        repoA.sync()
+        assertEquals(listOf("Anna"), repoA.refreshOverview().map { it.name })
+        try {
+            repoB.signInWithEmail(mail, "secret-2")
+            fail("Expected BAD_CREDENTIALS for a deleted account")
+        } catch (error: TeamException) {
+            assertEquals(TeamError.BAD_CREDENTIALS, error.error)
+        }
+    }
+
+    @Test
+    fun anonymousOwnerDeletesAccount_withoutPassword() = runBlocking {
+        val owner = repoA.createTeam("Anon Account", "Cara")
+        repoA.deleteAccount(null)
+        assertNull(storeA.load())
+        assertFalse(InMemoryTeamStore.teams.containsKey(owner.teamId))
+        assertTrue(InMemoryTeamStore.userTeams.isEmpty())
+    }
+
+    @Test
+    fun pendingRequesterDeletesAccount_requestAndAccountGo() = runBlocking {
+        val owner = repoA.createTeam("Pending Account", "Anna")
+        val request = repoB.joinTeam(owner.inviteCode, "Ben")
+        assertTrue(request.pending)
+
+        // A pending requester has no email link; delete the anonymous account without a password.
+        repoB.deleteAccount(null)
+        assertNull(storeB.load())
+        assertFalse(InMemoryTeamStore.teams.getValue(owner.teamId).members.containsKey(request.memberId))
+        assertFalse(InMemoryTeamStore.userTeams.containsKey(request.memberId))
+
+        // The owner no longer sees the request, and the invite code still works for a new account.
+        repoA.sync()
+        assertEquals(listOf("Anna"), repoA.refreshOverview().map { it.name })
+        val again = repoB.joinTeam(owner.inviteCode, "Ben")
+        assertTrue(again.pending)
+        assertTrue(again.memberId != request.memberId)
+    }
+
+    @Test
+    fun teamlessEmailAccountDeletesAccount_afterTeamIsGone() = runBlocking {
+        val owner = repoA.createTeam("Teamless Account", "Anna")
+        val mail = "anna-${System.nanoTime()}@example.test"
+        assertEquals(mail, repoA.linkEmail(mail, "secret-1"))
+        repoA.deleteTeam()
+        assertNull(storeA.load())
+        assertEquals(mail, repoA.teamlessEmail.value)
+
+        // A wrong password changes nothing: the account stays and keeps its link.
+        try {
+            repoA.deleteAccount("wrong")
+            fail("Expected BAD_CREDENTIALS for a wrong password")
+        } catch (error: TeamException) {
+            assertEquals(TeamError.BAD_CREDENTIALS, error.error)
+        }
+        assertEquals(mail, repoA.teamlessEmail.value)
+        assertTrue(InMemoryTeamStore.accounts.containsKey(mail))
+
+        // The right password deletes the account and clears the remembered email.
+        repoA.deleteAccount("secret-1")
+        assertNull(repoA.teamlessEmail.value)
+        assertTrue(InMemoryTeamStore.accounts.isEmpty())
+        try {
+            repoB.signInWithEmail(mail, "secret-1")
+            fail("Expected BAD_CREDENTIALS for a deleted account")
+        } catch (error: TeamException) {
+            assertEquals(TeamError.BAD_CREDENTIALS, error.error)
+        }
+
+        // An email sign-in that finds no team also remembers the account, so it can be deleted.
+        val other = repoA.createTeam("Other Account", "Dora")
+        val doraMail = "dora-${System.nanoTime()}@example.test"
+        assertEquals(doraMail, repoA.linkEmail(doraMail, "secret-4"))
+        repoA.deleteTeam()
+        val phone = repoB
+        try {
+            phone.signInWithEmail(doraMail, "secret-4")
+            fail("Expected NO_TEAM for an account without a team")
+        } catch (error: TeamException) {
+            assertEquals(TeamError.NO_TEAM, error.error)
+        }
+        assertEquals(doraMail, phone.teamlessEmail.value)
+        phone.deleteAccount("secret-4")
+        assertNull(phone.teamlessEmail.value)
+        assertFalse(InMemoryTeamStore.accounts.containsKey(doraMail))
+        assertFalse(InMemoryTeamStore.teams.containsKey(other.teamId))
+    }
 }

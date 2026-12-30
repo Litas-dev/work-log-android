@@ -462,6 +462,101 @@ class FirebaseEmulatorTest {
     }
 
     @Test
+    fun accountDeletionRemovesTeamOrMembershipAndSignIn() = runBlocking<Unit> {
+        val anna = phone()
+        val ben = phone()
+        val owner = anna.repo.createTeam("Erase Account", "Anna")
+        val worker = joinApproved(anna, ben, owner.inviteCode, "Ben")
+        val ownerMail = "anna-${UUID.randomUUID()}@example.test"
+        val workerMail = "ben-${UUID.randomUUID()}@example.test"
+        assertEquals(ownerMail, anna.repo.linkEmail(ownerMail, "secret-1"))
+        assertEquals(workerMail, ben.repo.linkEmail(workerMail, "secret-2"))
+        val job = anna.repo.job(worker.memberId, title = "Shared job")
+        anna.repo.sync()
+        ben.repo.sync()
+        ben.repo.saveEntry(null, job, day, 60, 0, "Done")
+        ben.repo.recordPayment(job, 5_000)
+        ben.repo.sync()
+        anna.repo.sync()
+
+        // A wrong password changes nothing on the server or on the phone.
+        expect(TeamError.BAD_CREDENTIALS) { ben.repo.deleteAccount("wrong") }
+        assertNotNull(ben.store.load())
+        anna.repo.sync()
+        assertEquals(listOf("Anna", "Ben"), anna.repo.refreshOverview().map { it.name }.sorted())
+
+        // The worker's account, membership and sign-in go; the team and its data stay.
+        ben.repo.deleteAccount("secret-2")
+        assertNull(ben.store.load())
+        assertTrue(ben.dao.getAllTeamJobs(worker.teamId).isEmpty())
+        anna.repo.sync()
+        assertEquals(listOf("Anna"), anna.repo.refreshOverview().map { it.name })
+        expect(TeamError.BAD_CREDENTIALS) { phone().repo.signInWithEmail(workerMail, "secret-2") }
+
+        // The owner's account and the whole team go, including the invite code and sign-in.
+        expect(TeamError.BAD_CREDENTIALS) { anna.repo.deleteAccount("wrong") }
+        assertNotNull(anna.store.load())
+        anna.repo.deleteAccount("secret-1")
+        assertNull(anna.store.load())
+        assertTrue(anna.dao.getAllTeamJobs(owner.teamId).isEmpty())
+        expect(TeamError.INVITE_INVALID) { phone().repo.joinTeam(owner.inviteCode, "Late") }
+        expect(TeamError.BAD_CREDENTIALS) { phone().repo.signInWithEmail(ownerMail, "secret-1") }
+
+        // An anonymous account (no linked email) deletes the same way, without a password.
+        val cara = phone()
+        val anonTeam = cara.repo.createTeam("Solo", "Cara")
+        cara.repo.deleteAccount(null)
+        assertNull(cara.store.load())
+        expect(TeamError.INVITE_INVALID) { phone().repo.joinTeam(anonTeam.inviteCode, "Late") }
+    }
+
+    @Test
+    fun pendingAndTeamlessAccountDeletion() = runBlocking<Unit> {
+        val anna = phone()
+        val ben = phone()
+        val owner = anna.repo.createTeam("Teamless", "Anna")
+        val ownerMail = "anna-${UUID.randomUUID()}@example.test"
+        assertEquals(ownerMail, anna.repo.linkEmail(ownerMail, "secret-1"))
+        val request = ben.repo.joinTeam(owner.inviteCode, "Ben")
+        assertTrue(request.pending)
+
+        // A pending requester deletes the account: the request and sign-in go, the team stays.
+        ben.repo.deleteAccount(null)
+        assertNull(ben.store.load())
+        anna.repo.sync()
+        assertEquals(listOf("Anna"), anna.repo.refreshOverview().map { it.name })
+        val cara = phone()
+        val second = cara.repo.joinTeam(owner.inviteCode, "Cara")
+        assertTrue(second.pending)
+        anna.repo.acceptMember(second.memberId)
+        cara.repo.sync()
+        assertEquals(listOf("Anna", "Cara"), anna.repo.refreshOverview().map { it.name }.sorted())
+
+        // The owner deletes the team; the email account has no team now and can delete itself.
+        anna.repo.deleteTeam()
+        assertNull(anna.store.load())
+        assertEquals(ownerMail, anna.repo.teamlessEmail.value)
+        expect(TeamError.BAD_CREDENTIALS) { anna.repo.deleteAccount("wrong") }
+        assertEquals(ownerMail, anna.repo.teamlessEmail.value)
+        anna.repo.deleteAccount("secret-1")
+        assertNull(anna.repo.teamlessEmail.value)
+        expect(TeamError.BAD_CREDENTIALS) { phone().repo.signInWithEmail(ownerMail, "secret-1") }
+
+        // An email sign-in that finds no team remembers the account, so it can delete itself.
+        val dora = phone()
+        val doraMail = "dora-${UUID.randomUUID()}@example.test"
+        dora.repo.createTeam("Dora team", "Dora")
+        assertEquals(doraMail, dora.repo.linkEmail(doraMail, "secret-4"))
+        dora.repo.deleteTeam()
+        val newPhone = phone()
+        expect(TeamError.NO_TEAM) { newPhone.repo.signInWithEmail(doraMail, "secret-4") }
+        assertEquals(doraMail, newPhone.repo.teamlessEmail.value)
+        newPhone.repo.deleteAccount("secret-4")
+        assertNull(newPhone.repo.teamlessEmail.value)
+        expect(TeamError.BAD_CREDENTIALS) { phone().repo.signInWithEmail(doraMail, "secret-4") }
+    }
+
+    @Test
     fun aRejectedKeyOrClosedRulesNeverDeleteTeamDataOnThePhone() = runBlocking<Unit> {
         val anna = phone()
         val owner = anna.repo.createTeam("Safe", "Anna")

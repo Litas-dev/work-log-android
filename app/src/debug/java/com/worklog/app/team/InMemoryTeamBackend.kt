@@ -64,7 +64,7 @@ class InMemoryTeamBackend(session: TeamSession? = null) : TeamBackend {
     private val pendingSession: Boolean = session?.pending == true
     private var uid: String? = session?.memberId?.takeIf { it.isNotBlank() }
         ?: session?.token?.takeIf { it.startsWith("mem:") }?.removePrefix("mem:")
-        ?: session?.token?.takeIf { it.startsWith("mem:") }?.removePrefix("mem:")
+    private var accountEmail: String? = session?.email?.takeIf { it.isNotBlank() }
 
     override var refreshToken: String? = session?.token?.takeIf { it.startsWith("mem:") }
         private set
@@ -247,6 +247,32 @@ class InMemoryTeamBackend(session: TeamSession? = null) : TeamBackend {
         Unit
     }
 
+    override fun deleteAccount(password: String?) = guarded {
+        val userId = requireUid()
+        accountEmail?.let { mail ->
+            val account = InMemoryTeamStore.accounts[mail]
+            if (account == null || account.first != userId || account.second != password.orEmpty()) {
+                throw TeamException(TeamError.BAD_CREDENTIALS)
+            }
+        }
+        val team = teamId?.let { InMemoryTeamStore.teams[it] }
+        if (team != null && userId in team.members) {
+            if (team.ownerUid == userId) {
+                InMemoryTeamStore.teams.remove(team.id)
+                InMemoryTeamStore.privateInvites.remove(team.id)
+                InMemoryTeamStore.invites.entries.removeAll { it.value == team.id }
+            } else {
+                team.members.remove(userId)
+            }
+        }
+        // The account pointer goes too (a worker pointer stays after leaving a team).
+        InMemoryTeamStore.userTeams.remove(userId)
+        InMemoryTeamStore.accounts.entries.removeAll { it.value.first == userId }
+        refreshToken = null
+        uid = ""
+        Unit
+    }
+
     override fun linkEmail(email: String, password: String): String = guarded {
         val userId = requireUid()
         val clean = email.trim().lowercase()
@@ -256,6 +282,7 @@ class InMemoryTeamBackend(session: TeamSession? = null) : TeamBackend {
         val existing = InMemoryTeamStore.accounts[clean]
         if (existing != null && existing.first != userId) throw TeamException(TeamError.EMAIL_IN_USE)
         InMemoryTeamStore.accounts[clean] = userId to password
+        accountEmail = clean
         clean
     }
 
@@ -269,6 +296,7 @@ class InMemoryTeamBackend(session: TeamSession? = null) : TeamBackend {
         if (account == null || account.second != password) throw TeamException(TeamError.BAD_CREDENTIALS)
         val userId = account.first
         uid = userId
+        accountEmail = clean
         refreshToken = "mem:$userId"
         val targetTeamId = InMemoryTeamStore.userTeams[userId] ?: throw TeamException(TeamError.NO_TEAM)
         val team = InMemoryTeamStore.teams[targetTeamId] ?: throw TeamException(TeamError.NO_TEAM)

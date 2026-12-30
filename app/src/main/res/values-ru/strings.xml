@@ -41,7 +41,7 @@
 
     <!-- Onboarding -->
     <string name="onboarding_title">Выберите язык</string>
-    <string name="onboarding_subtitle">Work Log работает на английском, литовском и русском языках. Все ваши данные остаются на этом устройстве.</string>
+    <string name="onboarding_subtitle">Work Log работает на английском, литовском и русском языках. Без команды все ваши данные остаются на этом устройстве.</string>
     <string name="onboarding_choose">Язык приложения</string>
     <string name="language_english">English</string>
     <string name="language_lithuanian">Lietuvių</string>

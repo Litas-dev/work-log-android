@@ -47,6 +47,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
@@ -80,8 +81,8 @@ import com.worklog.app.ui.components.languageLabel
 import com.worklog.app.ui.theme.LocalWorkLogColors
 import kotlinx.coroutines.launch
 
-/** Items before the business details in the Settings list: six links, language, theme and reminders. */
-private const val BUSINESS_DETAILS_INDEX = 9
+/** Items before the business details in the Settings list: links, language, theme and reminders. */
+private fun businessDetailsIndex(): Int = if (BuildConfig.SELF_UPDATE_SUPPORTED) 9 else 8
 
 @Composable
 fun SettingsScreen(
@@ -102,6 +103,7 @@ fun SettingsScreen(
     val extra = LocalWorkLogColors.current
     val locale = LocalConfiguration.current.locales[0]
     val context = LocalContext.current
+    val uriHandler = LocalUriHandler.current
     val scope = rememberCoroutineScope()
     val snackbar = remember { SnackbarHostState() }
 
@@ -159,7 +161,7 @@ fun SettingsScreen(
     val openBusinessDetails by vm.openBusinessDetailsRequest.collectAsStateWithLifecycle()
     LaunchedEffect(openBusinessDetails) {
         if (openBusinessDetails) {
-            listState.scrollToItem(BUSINESS_DETAILS_INDEX)
+            listState.scrollToItem(businessDetailsIndex())
             vm.consumeBusinessDetailsRequest()
         }
     }
@@ -328,17 +330,19 @@ fun SettingsScreen(
                     onClick = onOpenBackup,
                 )
             }
-            item {
-                SettingsNavCard(
-                    icon = Icons.Default.Info,
-                    title = stringResource(R.string.update_title),
-                    subtitle = if (updateState.isUpdateAvailable && updateState.latestRelease != null) {
-                        stringResource(R.string.settings_update_available, updateState.latestRelease!!.versionName)
-                    } else {
-                        stringResource(R.string.settings_updates_desc)
-                    },
-                    onClick = onOpenUpdates,
-                )
+            if (BuildConfig.SELF_UPDATE_SUPPORTED) {
+                item {
+                    SettingsNavCard(
+                        icon = Icons.Default.Info,
+                        title = stringResource(R.string.update_title),
+                        subtitle = if (updateState.isUpdateAvailable && updateState.latestRelease != null) {
+                            stringResource(R.string.settings_update_available, updateState.latestRelease!!.versionName)
+                        } else {
+                            stringResource(R.string.settings_updates_desc)
+                        },
+                        onClick = onOpenUpdates,
+                    )
+                }
             }
             item {
                 SectionCard {
@@ -559,20 +563,22 @@ fun SettingsScreen(
                             checked = includeExpenses,
                             onCheckedChange = { includeExpenses = it },
                         )
-                        ThinDivider()
-                        SwitchRow(
-                            title = stringResource(R.string.settings_auto_updates),
-                            subtitle = stringResource(R.string.settings_auto_updates_hint),
-                            checked = autoCheckUpdates,
-                            onCheckedChange = { autoCheckUpdates = it },
-                        )
-                        ThinDivider()
-                        SwitchRow(
-                            title = stringResource(R.string.settings_prereleases),
-                            subtitle = stringResource(R.string.settings_prereleases_hint),
-                            checked = includePrereleases,
-                            onCheckedChange = { includePrereleases = it },
-                        )
+                        if (BuildConfig.SELF_UPDATE_SUPPORTED) {
+                            ThinDivider()
+                            SwitchRow(
+                                title = stringResource(R.string.settings_auto_updates),
+                                subtitle = stringResource(R.string.settings_auto_updates_hint),
+                                checked = autoCheckUpdates,
+                                onCheckedChange = { autoCheckUpdates = it },
+                            )
+                            ThinDivider()
+                            SwitchRow(
+                                title = stringResource(R.string.settings_prereleases),
+                                subtitle = stringResource(R.string.settings_prereleases_hint),
+                                checked = includePrereleases,
+                                onCheckedChange = { includePrereleases = it },
+                            )
+                        }
                     }
                     Spacer(Modifier.height(12.dp))
                     PrimaryButton(
@@ -641,6 +647,15 @@ fun SettingsScreen(
                         text = stringResource(R.string.settings_about_credit),
                         style = MaterialTheme.typography.bodyMedium,
                         color = extra.secondaryText,
+                    )
+                    Spacer(Modifier.height(10.dp))
+                    SecondaryButton(
+                        text = stringResource(R.string.settings_privacy_policy),
+                        onClick = {
+                            runCatching { uriHandler.openUri(PRIVACY_POLICY_URL) }
+                                .onFailure { message(context.getString(R.string.error_unknown)) }
+                        },
+                        modifier = Modifier.fillMaxWidth(),
                     )
                 }
             }

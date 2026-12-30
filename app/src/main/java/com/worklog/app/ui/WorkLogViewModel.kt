@@ -160,6 +160,9 @@ class WorkLogViewModel(application: Application) : AndroidViewModel(application)
     val teamSession: StateFlow<TeamSession?> = teamRepo.session
         .stateIn(viewModelScope, SharingStarted.Eagerly, null)
 
+    /** Email of a signed-in account without a team; the Team start screen offers account deletion. */
+    val teamlessAccountEmail: StateFlow<String?> = teamRepo.teamlessEmail
+
     private val _teamMembers = MutableStateFlow<List<TeamMemberDto>>(emptyList())
     val teamMembers: StateFlow<List<TeamMemberDto>> = _teamMembers
 
@@ -278,13 +281,17 @@ class WorkLogViewModel(application: Application) : AndroidViewModel(application)
             _initialized.value = true
             // The owner sees new members and finished jobs without opening the Team tab.
             launch { syncTeam(silent = true) }
-            val current = repo.getSettingsOrDefault()
-            UpdateScheduler.apply(app, current.autoCheckUpdates)
-            if (current.autoCheckUpdates) checkForUpdates(userInitiated = false)
+            if (BuildConfig.SELF_UPDATE_SUPPORTED) {
+                val current = repo.getSettingsOrDefault()
+                UpdateScheduler.apply(app, current.autoCheckUpdates)
+                if (current.autoCheckUpdates) checkForUpdates(userInitiated = false)
+            }
         }
-        viewModelScope.launch {
-            container.updateCache.cached.collect { cached ->
-                if (cached != null) applyCachedUpdate(cached)
+        if (BuildConfig.SELF_UPDATE_SUPPORTED) {
+            viewModelScope.launch {
+                container.updateCache.cached.collect { cached ->
+                    if (cached != null) applyCachedUpdate(cached)
+                }
             }
         }
     }
@@ -451,6 +458,19 @@ class WorkLogViewModel(application: Application) : AndroidViewModel(application)
     /** Owner deletes the team and all team data on the server. Private data stays on this phone. */
     suspend fun deleteTeam(): Result<Unit> = teamResult {
         teamRepo.deleteTeam()
+        TeamWorkTimer.clearAll(app)
+        TeamSyncScheduler.apply(app, false)
+        _teamMembers.value = emptyList()
+        _teamSyncError.value = null
+    }
+
+    /**
+     * Deletes the Firebase account: an owner's team and all team data, or a worker's own
+     * membership and join request, plus the account pointer and the sign-in. Private data stays
+     * on this phone. A linked email account must send its password.
+     */
+    suspend fun deleteTeamAccount(password: String? = null): Result<Unit> = teamResult {
+        teamRepo.deleteAccount(password)
         TeamWorkTimer.clearAll(app)
         TeamSyncScheduler.apply(app, false)
         _teamMembers.value = emptyList()
@@ -761,8 +781,10 @@ class WorkLogViewModel(application: Application) : AndroidViewModel(application)
         val before = repo.getSettingsOrDefault()
         repo.saveSettings(candidate)
         val after = repo.getSettingsOrDefault()
-        UpdateScheduler.apply(app, after.autoCheckUpdates)
-        if (after.autoCheckUpdates && !before.autoCheckUpdates) UpdateScheduler.runOneTimeCheck(app)
+        if (BuildConfig.SELF_UPDATE_SUPPORTED) {
+            UpdateScheduler.apply(app, after.autoCheckUpdates)
+            if (after.autoCheckUpdates && !before.autoCheckUpdates) UpdateScheduler.runOneTimeCheck(app)
+        }
     }
 
     // ---------------------------------------------------------------------
@@ -897,6 +919,7 @@ class WorkLogViewModel(application: Application) : AndroidViewModel(application)
     // ---------------------------------------------------------------------
 
     private fun applyCachedUpdate(cached: CachedUpdate) {
+        if (!BuildConfig.SELF_UPDATE_SUPPORTED) return
         val current = _updateState.value
         if (current.phase == UpdatePhase.CHECKING || current.phase == UpdatePhase.DOWNLOADING) return
         if ((current.checkedAt ?: 0L) > cached.checkedAt) return
@@ -923,6 +946,7 @@ class WorkLogViewModel(application: Application) : AndroidViewModel(application)
         runCatching { ReleaseSelector.isNewer(candidate, current) }.getOrDefault(false)
 
     fun checkForUpdates(userInitiated: Boolean = true) {
+        if (!BuildConfig.SELF_UPDATE_SUPPORTED) return
         val current = _updateState.value
         if (current.phase == UpdatePhase.CHECKING || current.phase == UpdatePhase.DOWNLOADING) return
         viewModelScope.launch {

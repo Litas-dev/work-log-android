@@ -41,7 +41,7 @@
 
     <!-- Onboarding -->
     <string name="onboarding_title">Choose your language</string>
-    <string name="onboarding_subtitle">Work Log works in English, Lithuanian and Russian. All your data stays on this device.</string>
+    <string name="onboarding_subtitle">Work Log works in English, Lithuanian and Russian. Without a team, your data stays on this device.</string>
     <string name="onboarding_choose">Application language</string>
     <string name="language_english">English</string>
     <string name="language_lithuanian">Lietuvių</string>

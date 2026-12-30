@@ -32,8 +32,8 @@ android {
         applicationId = "com.worklog.app"
         minSdk = 26
         targetSdk = 36
-        versionCode = 18
-        versionName = "1.5.0"
+        versionCode = 19
+        versionName = "1.6.0"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         vectorDrawables.useSupportLibrary = true
 
@@ -49,11 +49,13 @@ android {
             ?: (project.findProperty("FIREBASE_API_KEY") as String?)?.trim().takeUnless { it.isNullOrEmpty() }
             ?: ""
         if (firebaseApiKey.isEmpty() &&
-            gradle.startParameter.taskNames.any { it.contains("release", ignoreCase = true) }
+            gradle.startParameter.taskNames.any {
+                it.contains("release", ignoreCase = true) || it.contains("Play", ignoreCase = true)
+            }
         ) {
             throw GradleException(
                 "FIREBASE_API_KEY is not set. Set it in the environment, " +
-                    "in ~/.gradle/gradle.properties, or with -PFIREBASE_API_KEY=... to build a release.",
+                    "in ~/.gradle/gradle.properties, or with -PFIREBASE_API_KEY=... to build a release or Google Play build.",
             )
         }
         buildConfigField("String", "FIREBASE_PROJECT_ID", "\"${firebaseProjectId.replace("\"", "")}\"")
@@ -77,6 +79,7 @@ android {
         debug {
             applicationIdSuffix = ".debug"
             versionNameSuffix = "-debug"
+            buildConfigField("boolean", "SELF_UPDATE_SUPPORTED", "true")
         }
         release {
             isMinifyEnabled = false
@@ -85,6 +88,21 @@ android {
                 signingConfig = signingConfigs.getByName("release")
             }
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
+            buildConfigField("boolean", "SELF_UPDATE_SUPPORTED", "true")
+        }
+        // Google Play build: signed with the upload key and uploaded as an AAB. It updates through
+        // Google Play, so it has no in-app installer and does not request
+        // REQUEST_INSTALL_PACKAGES (removed in src/play/AndroidManifest.xml).
+        create("play") {
+            isDebuggable = false
+            isMinifyEnabled = false
+            isShrinkResources = false
+            if (hasReleaseSigning) {
+                signingConfig = signingConfigs.getByName("release")
+            }
+            proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
+            buildConfigField("boolean", "SELF_UPDATE_SUPPORTED", "false")
+            matchingFallbacks += listOf("release")
         }
     }
 

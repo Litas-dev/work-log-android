@@ -9,6 +9,8 @@ import com.worklog.app.data.database.WorkLogDatabase
 import com.worklog.app.data.repository.PreferencesRepository
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -48,8 +50,21 @@ class TeamRepository(
      * An email account without a team (after leaving, or signed in with no team). The next
      * create or join uses it, so the email keeps working for the new team.
      */
+    private val _teamlessEmail = MutableStateFlow<String?>(null)
+
+    /**
+     * Email of a signed-in account that has no team now: after leaving or removing a team,
+     * deleting the team, or an email sign-in that found no team. The Team start screen uses it
+     * to offer account deletion.
+     */
+    val teamlessEmail: StateFlow<String?> = _teamlessEmail
+
     @Volatile
     private var teamlessAccount: TeamSession? = null
+        set(value) {
+            field = value
+            _teamlessEmail.value = value?.email?.takeIf { it.isNotBlank() }
+        }
 
     val session: Flow<TeamSession?> = store.session
 
@@ -206,6 +221,27 @@ class TeamRepository(
             forgetTeamLocked()
             // Keep the email account for the next team, with the newest refresh token.
             if (current.email.isNotBlank()) teamlessAccount = accountOnly(api.refreshToken ?: current.token, current.email)
+        }
+    }
+
+    /**
+     * Deletes the Firebase account and its team data: an owner's whole team, or a worker's
+     * membership and join request. Also deletes the account pointer and the Firebase sign-in.
+     * Local private data stays on the phone. A wrong password for a linked email account throws
+     * [TeamError.BAD_CREDENTIALS] and changes nothing. A deleted team or removed membership still
+     * deletes the sign-in.
+     */
+    suspend fun deleteAccount(password: String? = null) {
+        syncMutex.withLock {
+            val session = currentSessionLocked()
+            val account = session ?: teamlessAccount ?: throw TeamException(TeamError.UNAUTHORIZED)
+            withContext(Dispatchers.IO) { backend(account).deleteAccount(password) }
+            if (session != null) {
+                forgetTeamLocked()
+            } else {
+                store.clear()
+            }
+            teamlessAccount = null
         }
     }
 

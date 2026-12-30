@@ -27,6 +27,15 @@ interface TeamBackend {
      * and the owner's account pointer. An already deleted team is ignored.
      */
     fun deleteTeam()
+
+    /**
+     * Deletes this account: an owner's team and all team data, or a member's own membership and
+     * join request, plus the account pointer and the Firebase sign-in. A linked email account
+     * must send its password, which is checked first; a wrong password throws
+     * [TeamError.BAD_CREDENTIALS] and changes nothing. An anonymous account passes null. A
+     * removed membership or a deleted team still deletes the account.
+     */
+    fun deleteAccount(password: String?)
     fun sync(
         since: Long,
         jobs: List<TeamJobDto>,

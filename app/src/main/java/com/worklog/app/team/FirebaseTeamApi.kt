@@ -50,6 +50,7 @@ class FirebaseTeamApi(
     private val teamId: String? = session?.teamId?.takeIf { it.isNotBlank() }
     private val memberId: String? = session?.memberId?.takeIf { it.isNotBlank() }
     private val pendingSession: Boolean = session?.pending == true
+    private val accountEmail: String? = session?.email?.takeIf { it.isNotBlank() }
 
     override var refreshToken: String? = session?.token
         private set
@@ -483,6 +484,86 @@ class FirebaseTeamApi(
     }
 
     override fun deleteTeam() = retrying { deleteTeamOnce() }
+
+    /**
+     * Deletes the Firebase account: a linked email account confirms its password first (fresh
+     * sign-in), so a wrong password changes nothing. Then an owner's whole team or a member's
+     * membership and join request are deleted, the account pointer is removed and the Firebase
+     * sign-in is deleted last. A removed membership or a deleted team still deletes the account.
+     */
+    override fun deleteAccount(password: String?) {
+        val email = accountEmail
+        if (email != null) {
+            val secret = password.orEmpty()
+            if (secret.isEmpty()) throw TeamException(TeamError.INVALID_INPUT)
+            val body = JSONObject()
+                .put("email", email)
+                .put("password", secret)
+                .put("returnSecureToken", true)
+            val response = try {
+                http("POST", "${endpoints.identity}/v1/accounts:signInWithPassword?key=$apiKey", body, null)
+            } catch (error: HttpError) {
+                val message = error.value("message")
+                val wrong = listOf("INVALID_PASSWORD", "INVALID_LOGIN_CREDENTIALS", "EMAIL_NOT_FOUND", "INVALID_EMAIL", "USER_DISABLED")
+                throw TeamException(
+                    if (wrong.any { message.contains(it, true) }) TeamError.BAD_CREDENTIALS else TeamError.SERVER,
+                    error,
+                )
+            }
+            val freshId = response.optString("idToken")
+            val freshRefresh = response.optString("refreshToken")
+            val localId = response.optString("localId")
+            if (freshId.isBlank() || freshRefresh.isBlank() || localId.isBlank()) throw TeamException(TeamError.SERVER)
+            idToken = freshId
+            refreshToken = freshRefresh
+            uid = localId
+            val expires = response.optString("expiresIn").toLongOrNull() ?: 3600L
+            idTokenExpiresAt = System.currentTimeMillis() + (expires - 60L).coerceAtLeast(30L) * 1000L
+        }
+        val userId = requireUid()
+        val currentTeamId = teamId
+        if (currentTeamId != null) {
+            val team = try {
+                getDoc("teams/$currentTeamId", allowMissing = true)
+            } catch (error: TeamException) {
+                // A removed member or an outsider cannot read the team any more. The account
+                // still belongs to this user, so continue with the pointer and the sign-in.
+                if (error.error == TeamError.UNAUTHORIZED) null else throw error
+            }
+            if (team != null) {
+                if (team.str("ownerUid") == userId) {
+                    try {
+                        deleteTeamOnce()
+                    } catch (error: TeamException) {
+                        if (error.error == TeamError.FORBIDDEN) throw TeamException(TeamError.DELETE_REFUSED, error)
+                        throw error
+                    }
+                } else {
+                    try {
+                        leaveTeamOnce()
+                    } catch (error: TeamException) {
+                        if (error.error != TeamError.UNAUTHORIZED && error.error != TeamError.NOT_FOUND) throw error
+                    }
+                }
+            }
+        }
+        // A worker's pointer stays after leaving the team; delete it before the sign-in goes.
+        val pointer = getDoc("users/$userId", allowMissing = true)
+        if (pointer != null) {
+            commit(listOf(writeDelete("users/$userId", pointer.updateTime)))
+        }
+        // Delete the Firebase Authentication user (anonymous or linked email/password).
+        val body = JSONObject().put("idToken", authorise())
+        try {
+            http("POST", "${endpoints.identity}/v1/accounts:delete?key=$apiKey", body, null)
+        } catch (error: HttpError) {
+            val message = error.value("message")
+            if (!message.contains("USER_NOT_FOUND", true)) throw TeamException(TeamError.SERVER, error)
+        }
+        idToken = null
+        refreshToken = null
+        idTokenExpiresAt = 0L
+    }
 
     /**
      * Owner only: erases all team data from Firestore. The order keeps the data space closed

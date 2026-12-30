@@ -64,7 +64,7 @@
     <string name="settings_update_available">Доступно обновление %1$s</string>
     <string name="settings_about_title">О Work Log</string>
     <string name="settings_version">Версия %1$s (сборка %2$d)</string>
-    <string name="settings_about_text">Учёт работы и оплат без интернета. Без аккаунта, рекламы и отслеживания. Ваши данные остаются на этом устройстве.</string>
+    <string name="settings_about_text">Учёт работы и оплат без интернета. Без рекламы и отслеживания. Ваши данные остаются на этом устройстве, если вы не используете командный режим — он синхронизируется через Firebase.</string>
     <string name="settings_about_credit">Разработано и поддерживается Byts2 Ltd</string>
     <string name="settings_saved">Настройки сохранены.</string>
 
@@ -213,4 +213,21 @@
     <string name="team_error_team_full">Эта команда заполнена.</string>
     <string name="team_error_network">Нет связи с сервером команды. Проверьте адрес и интернет.</string>
     <string name="team_error_server">На сервере команды проблема. Повторите попытку позже.</string>
+
+    <!-- Google Play preparation: account deletion and privacy policy -->
+    <string name="team_account_delete">Удалить аккаунт</string>
+    <string name="team_account_delete_owner">Удалить аккаунт и команду</string>
+    <string name="team_account_delete_title">Удалить аккаунт Work Log?</string>
+    <string name="team_account_delete_owner_message">Это удалит ваш аккаунт и всю команду на сервере: команду, участников, код приглашения, общие работы, часы, собранные платежи и выходные. Также будет удалён ваш вход. Личные работы, платежи, счета и настройки на этом телефоне останутся. Это нельзя отменить.</string>
+    <string name="team_account_delete_member_message">Это удалит ваш аккаунт, членство в команде и вход. Команда останется; добавленные вами записи о работе и платежи останутся в команде. Личные данные на этом телефоне останутся. Это нельзя отменить.</string>
+    <string name="team_account_delete_pending_message">Это удалит ваш аккаунт и запрос на присоединение. Также будет удалён ваш вход. Это нельзя отменить.</string>
+    <string name="team_account_delete_hint">Удаляет ваш аккаунт, членство в команде и вход. Записи о работе и платежи остаются в команде; ваши выходные убираются из списка команды. Личные данные на этом телефоне остаются.</string>
+    <string name="team_account_delete_owner_hint">Удаляет ваш аккаунт, всю команду и все данные команды для каждого участника. Личные данные на этом телефоне остаются.</string>
+    <string name="team_account_teamless_title">Вы вошли как %1$s</string>
+    <string name="team_account_delete_teamless_hint">У этого аккаунта нет команды. Вы можете удалить аккаунт и вход в него. Чтобы снова работать с командой, войдите и создайте команду или присоединитесь к ней.</string>
+    <string name="team_account_delete_teamless_message">Это удалит ваш аккаунт Work Log и вход в него. У аккаунта нет команды, поэтому данные команды не удаляются. Это нельзя отменить.</string>
+    <string name="team_account_delete_password_hint">Введите пароль для %1$s, чтобы подтвердить.</string>
+    <string name="team_account_delete_password">Пароль</string>
+    <string name="team_account_delete_password_required">Введите пароль.</string>
+    <string name="settings_privacy_policy">Политика конфиденциальности</string>
 </resources>

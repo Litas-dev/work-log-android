@@ -1,15 +1,15 @@
 # Work Log
 
-Offline-first Android app for self-employed workers, independent contractors, tradespeople and small teams. Record completed jobs, split earnings with colleagues, track partial and full payments, issue professional PDF invoices, and receive signed updates directly from GitHub Releases — with no Google Play account, no ads and no tracking. Team sharing is optional and syncs through Firebase (Cloud Firestore).
+Offline-first Android app for self-employed workers, independent contractors, tradespeople and small teams. Record completed jobs, split earnings with colleagues, track partial and full payments, and issue professional PDF invoices. The app works offline, with no ads and no tracking. Team sharing is optional and syncs through Firebase (Cloud Firestore). The GitHub build receives signed updates directly from GitHub Releases; a separate Play build is prepared for Google Play (see [GOOGLE_PLAY.md](GOOGLE_PLAY.md)).
 
 **Repository:** https://github.com/Litas-dev/work-log-android  
 **Latest release:** https://github.com/Litas-dev/work-log-android/releases
 
 GitHub `/releases/latest` does not show pre-releases. The latest release is a pre-release, so the **Latest release** link opens the releases page, where v1.5.0 is listed. The in-app update check skips pre-releases unless test versions are enabled (see [Update installation](#update-installation)).
 
-Version 1.5.0 · Android 8.0+ (API 26) · English, Lithuanian and Russian
+Version 1.5.0 (pre-release) · Next, not released: 1.6.0 (versionCode 19, Google Play preparation) · Android 8.0+ (API 26) · English, Lithuanian and Russian
 
-> **Release status: pre-release, not acceptance-ready.** v1.5.0 is the current pre-release: it adds a team data privacy notice, owner-only delete of all team data and invite-code cleanup in member documents, on top of days off (v1.4.4), join approval (v1.4.2), English-only invoices and the more reliable update download (v1.4.3), the staff app with worker mode, email sign-in and collected payments (v1.4.0), and team sharing on Firebase (v1.3.0). Automated tests pass and the v1.5.0 Firestore rules are live in the production project; real-device acceptance checks are still pending. See [TESTING.md](TESTING.md) and [CHANGELOG.md](CHANGELOG.md).
+> **Release status: pre-release, not acceptance-ready.** v1.5.0 is the current pre-release: it adds a team data privacy notice, owner-only delete of all team data and invite-code cleanup in member documents, on top of days off (v1.4.4), join approval (v1.4.2), English-only invoices and the more reliable update download (v1.4.3), the staff app with worker mode, email sign-in and collected payments (v1.4.0), and team sharing on Firebase (v1.3.0). Automated tests pass and the v1.5.0 Firestore rules are live in the production project; real-device acceptance checks are still pending. The next version, 1.6.0 (unreleased), adds a Google Play build, in-app account deletion and privacy pages; see [GOOGLE_PLAY.md](GOOGLE_PLAY.md). See [TESTING.md](TESTING.md) and [CHANGELOG.md](CHANGELOG.md).
 
 ---
 
@@ -25,7 +25,7 @@ The app works fully offline. Without a team, internet is used only when you chec
 
 ### Update installation
 
-Updates are distributed only through GitHub Releases. In the app, open **Settings → Application updates**:
+The GitHub build updates through GitHub Releases. The Google Play build does not check for or install updates itself; Google Play updates it, and its update card and switches are hidden. In the GitHub build, open **Settings → Application updates**:
 
 1. **Check for updates** asks the public GitHub Releases API for the newest release and compares it with the installed version. It skips pre-releases unless **Include test versions (pre-releases)** is enabled under **Settings → Advanced settings**.
 2. **Download and install update** downloads the APK, verifies its SHA-256, package name, strictly newer version and signing certificate, then opens Android's package installer. A failed download is retried, and if GitHub stays unreachable the app tries the same file from the download-page mirror (`https://work-log-download-bb4b47.freebuff.site/download/work-log-<version>.apk`); the same SHA-256 and signature checks apply. The download page uses the same mirror link (`/download/work-log-<version>.apk`), so the phone browser downloads the APK from the page's own site instead of a GitHub link.
@@ -90,7 +90,7 @@ Earlier v1.0.5 pre-release facts:
 
 - Private data is stored locally in a Room database. No analytics, ads or third-party SDKs. Shared team jobs, work entries, collected payments and days off sync only after you create or join a team, and only to the Firebase project `kostas-coding-ai` (anonymous Firebase sign-in; adding an email and password is optional and used only to sign in on a new phone). Team data is not part of the JSON backup. The team privacy notice is in [Team work on Firebase](#team-work-on-firebase) below. Removed jobs stay in Firestore as removed records until the owner deletes all team data in the app.
 - Android cloud backup is disabled for the app (`allowBackup=false`) so financial data is not copied to Google backups without the user's action. Use the built-in backup export, including Google Drive through Android's file picker.
-- Work Log has no account and does not use Google Sign-In or a Google Drive SDK. A Drive backup is copied only when the user chooses Google Drive in the system file picker.
+- Work Log needs no account for private use and does not use Google Sign-In or a Google Drive SDK. A team uses a Firebase account (anonymous by default; an email and password can be linked for sign-in on a new phone). The Google Play build has no self-update permission and is updated by Google Play. A Drive backup is copied only when the user chooses Google Drive in the system file picker.
 - Money is stored as integer minor units plus its currency code; hours and percentages use `BigDecimal`. No floating-point money arithmetic is used. VAT is computed on the net amount (HALF_UP), added on top, and kept out of the earnings split. Each job and invoice keeps the VAT rate it was created with. Job distances are stored as plain numbers in the chosen unit (miles or kilometres) and converted when the unit changes.
 - Job photos are copied into the app's private files folder, scaled down, and never leave the phone (not in the backup, not in invoices).
 - The app never converts between currencies. Each job, payment and invoice stores its own currency. Currency can be changed only before the first job, invoice or payment exists; after that it is locked with an explanation.
@@ -146,9 +146,12 @@ app/src/main/res/
 └── xml/                         FileProvider paths, locale config
 app/src/test/                    JVM + Robolectric tests
 app/src/androidTest/             Instrumented tests (PDF, DB/backup, intents/print, UI E2E, live update)
+app/src/play/                    Play build manifest (removes REQUEST_INSTALL_PACKAGES)
+play/                            Play store icon (512×512) and feature graphic (1024×500)
 firebase/                        Firestore rules, emulator config, Node rules tests
-.github/workflows/android-tests.yml  Unit tests, rules tests + Firebase emulator tests, Android 14 emulator instrumented tests
-.github/workflows/release.yml    Tag-driven signed release pipeline (requires android-tests)
+.github/workflows/android-tests.yml  Unit tests + Play build check, rules tests + Firebase emulator tests, Android 14 emulator instrumented tests
+.github/workflows/release.yml    Tag-driven signed release pipeline: APK + Play AAB artifact (requires android-tests)
+GOOGLE_PLAY.md                   Google Play setup, forms, store text and release steps
 ```
 
 ### Data integrity
@@ -215,6 +218,8 @@ Known limit: the rules let active members read the member list, which includes p
 Removed jobs and entries stay in Firestore as removed records so other phones see the removal. A removed job still holds the client contact name and phone until the team data is deleted. **Team → Delete team and data** deletes the team, members, invite code, jobs (also removed jobs), entries, payments and days off from Firestore. The owner's `users/{uid}` pointer is deleted; a worker's pointer keeps only the old team ID, which no longer resolves to a team. Workers lose access; their phones clear the shared copy at the next sync. A linked email account is kept for the next team, and private data stays on the phone; own jobs lose their link to the deleted shared jobs. The app checks the owner-delete rules with a no-op delete of a missing job document before it changes team data: with older rules the delete stops with an error and the team stays as it was. The owner's `users/{uid}` pointer is deleted only in the final commit, so an interrupted wipe keeps email sign-in working. The same notice appears in the app in English, Lithuanian and Russian.
 
 The notice, the owner delete and the invite-code cleanup are in the v1.5.0 app (pre-release on GitHub Releases). The v1.4.4 APK does not include them. The live Firestore rules already include the owner delete and the invite-code cleanup.
+
+Account deletion (v1.6.0, unreleased): **Team → Delete account and team** (owner) or **Delete account** (member, pending requester, worker Settings → Team) deletes the Firebase account. An email-linked account must enter its password first: the app signs in again with `accounts:signInWithPassword`, and a wrong password returns `BAD_CREDENTIALS` without changing anything. An owner deletes the whole team with the owner-delete steps above; a member leaves the team with the normal leave step; a pending requester's request is removed. Then the app deletes the `users/{uid}` pointer and the Firebase Auth user (`accounts:delete`), and clears the local session and the shared team tables on the phone. Private data on the phone stays. A worker's entries and payments stay with the team; the worker's days off are removed from the team list at the next sync. An anonymous account has no email, so it deletes without a password. Teamless email account: after an owner deletes a team, a member leaves, a join request is declined, or an email sign-in finds no team (`NO_TEAM`), `TeamRepository.teamlessEmail` exposes the remembered email and the Team start screen shows a "Signed in as <email>" card with **Delete account**. After an app restart, sign in again with the email to bring the card back. The public page https://work-log-download-bb4b47.freebuff.site/delete-account explains the in-app and email steps. The v1.5.0 rules need no change for this: they already allow owner/member deletes and the pointer delete.
 
 The rules have 29 automated tests in [firebase/rules-test](firebase/rules-test/rules.test.mjs) that run on the Firestore emulator (owner, worker, pending requester, removed member, outsider, days off, owner delete of all team data, invite-code cleanup). See TESTING.md.
 
@@ -286,6 +291,22 @@ $ANDROID_HOME/build-tools/36.0.0/apksigner verify --verbose --print-certs app/bu
 sha256sum app/build/outputs/apk/release/app-release.apk
 ```
 
+### Google Play build (AAB)
+
+The `play` build type is a release-like build for Google Play. It uses the same release signing key (the upload key for Play App Signing), sets `BuildConfig.SELF_UPDATE_SUPPORTED = false`, and removes the `REQUEST_INSTALL_PACKAGES` permission through `app/src/play/AndroidManifest.xml`. The update worker, update checks, update screen and update settings are inactive in this build.
+
+```bash
+# Signed AAB for Play Console:
+./gradlew --no-daemon :app:bundlePlay
+ls -lh app/build/outputs/bundle/play/app-play.aab
+jarsigner -verify app/build/outputs/bundle/play/app-play.aab
+
+# Play APK build (used by CI to check the merged manifest and BuildConfig):
+./gradlew --no-daemon :app:assemblePlay
+```
+
+`FIREBASE_API_KEY` is required for Play tasks too (use the environment, `~/.gradle/gradle.properties` or `-PFIREBASE_API_KEY=...`). Debug and release keep `SELF_UPDATE_SUPPORTED = true`. Full Play Console steps, store text, Data safety answers and test checks are in [GOOGLE_PLAY.md](GOOGLE_PLAY.md).
+
 > **Signing key safety:** the keystore, `keystore.properties` and `.signing/` are listed in `.gitignore` and must never be committed. Back up the keystore and its passwords somewhere safe outside this repository. Losing the key means existing installs cannot be updated without uninstalling (and losing data). For the v1.0.0 build in this workspace, the ignored keystore is `.signing/worklog-release.jks` with credentials in the ignored root file `keystore.properties`.
 
 ### Create a release keystore (first time only)
@@ -303,7 +324,7 @@ Do **not** create a new keystore for later versions of the same application.
 
 ## GitHub Actions release pipeline
 
-`.github/workflows/android-tests.yml` runs on pushes to `main`/`master`, pull requests and manual dispatch. It has three jobs: the 139 JVM/Robolectric unit tests; the 29 Firestore rules tests and the 10 Firebase end-to-end tests on local Auth and Firestore emulators; and an Android 14 (`google_apis`, x86_64) emulator job that installs the debug and test APKs, grants the `REQUEST_INSTALL_PACKAGES` app-op required by the live update test, and runs the 13 instrumented tests. The emulator job fails unless the output contains `OK (` and no `FAILURES!!!`.
+`.github/workflows/android-tests.yml` runs on pushes to `main`/`master`, pull requests and manual dispatch. It has three jobs: the 146 JVM/Robolectric unit tests (plus a Play build check: `:app:assemblePlay`, no `REQUEST_INSTALL_PACKAGES` in the merged Play manifest, `SELF_UPDATE_SUPPORTED = false`); the 29 Firestore rules tests and the 12 Firebase end-to-end tests on local Auth and Firestore emulators; and an Android 14 (`google_apis`, x86_64) emulator job that installs the debug and test APKs, grants the `REQUEST_INSTALL_PACKAGES` app-op required by the live update test, and runs the 13 instrumented tests. The emulator job fails unless the output contains `OK (` and no `FAILURES!!!`.
 
 `.github/workflows/release.yml` runs when a tag matching `v*.*.*` is pushed. It calls `android-tests.yml` as a required job first, then:
 
@@ -311,11 +332,12 @@ Do **not** create a new keystore for later versions of the same application.
 2. Checks that the tag (`v1.0.0` → `1.0.0`) matches `versionName` in `app/build.gradle.kts` — a mismatch fails the release.
 3. Runs `:app:testDebugUnitTest`; a failing test stops the pipeline.
 4. Decodes the release keystore from GitHub Actions secrets into a temporary runner path.
-5. Builds `:app:assembleRelease`.
-6. Verifies the APK with `apksigner` and renames it to `work-log-<version>.apk`.
+5. Builds `:app:assembleRelease :app:bundlePlay`.
+6. Verifies the APK with `apksigner` and renames it to `work-log-<version>.apk`. Verifies the Play AAB with `jarsigner` (`jar verified`), checks that the merged Play manifest has no `REQUEST_INSTALL_PACKAGES`, and copies it to `work-log-<version>-play.aab`.
 7. Generates `work-log-<version>.apk.sha256` and writes release notes containing the SHA-256.
 8. Creates the GitHub Release for the tag and uploads the APK, checksum and notes.
-9. Deletes the temporary keystore from the runner.
+9. Uploads the AAB as the Actions artifact `work-log-<version>-play-aab` (not attached to the GitHub Release).
+10. Deletes the temporary keystore from the runner.
 
 ### Required repository secrets
 
@@ -343,7 +365,7 @@ git tag -a v1.0.4 -m "Work Log v1.0.4"
 git push origin v1.0.4
 ```
 
-5. Watch the **Release signed APK** workflow. When it succeeds, the new APK is attached to the GitHub Release, and users' in-app update check finds it through the public GitHub Releases API. The workflow marks every release as a pre-release, so the in-app update check offers it only when test versions are enabled.
+5. Watch the **Release signed APK** workflow. When it succeeds, the new APK is attached to the GitHub Release, and users' in-app update check finds it through the public GitHub Releases API. The workflow marks every release as a pre-release, so the in-app update check offers it only when test versions are enabled. The same run uploads the Google Play AAB artifact `work-log-<version>-play-aab`; upload it in Play Console (see [GOOGLE_PLAY.md](GOOGLE_PLAY.md)). Each Play upload needs a higher `versionCode`.
 6. For a pre-release test version, push a tag such as `v1.1.0-beta.1`; the workflow publishes it as a pre-release. The app skips it unless test versions are enabled, and it never installs a pre-release automatically.
 7. Update the download page copy (version, size, SHA-256, notes). The page streams the APK from the GitHub Release for that version (`/download/work-log-<version>.apk`), so no file copy is needed. If `firebase/firestore.rules` changed, publish the rules in Firebase Console together with the app.
 
@@ -394,17 +416,17 @@ The resource files and PDF font support cover Latin-extended and Cyrillic (compl
 
 ## Backup format
 
-Backups are UTF-8 JSON produced by `BackupService`, with `formatVersion: 2` and the current database schema version (8 in app 1.5.0). Format version 1 files (from 1.1.x) still restore; their new fields get safe defaults (no series, no VAT, no distance). The file is documented by its version and validated strictly before restore.
+Backups are UTF-8 JSON produced by `BackupService`, with `formatVersion: 2` and the current database schema version (8 in app 1.5.0 and 1.6.0). Format version 1 files (from 1.1.x) still restore; their new fields get safe defaults (no series, no VAT, no distance). The file is documented by its version and validated strictly before restore.
 
 Top-level structure:
 
 ```json
 {
   "formatVersion": 2,
-  "appVersion": "1.5.0",
-  "appVersionCode": 18,
+  "appVersion": "1.6.0",
+  "appVersionCode": 19,
   "databaseSchemaVersion": 8,
-  "createdAt": "2026-12-28T12:00:00Z",
+  "createdAt": "2026-12-30T12:00:00Z",
   "counts": { "clients": 1, "workers": 2, "jobs": 1, "jobWorkers": 2, "payments": 1, "invoices": 1, "invoiceItems": 2, "jobSeries": 0 },
   "settings": { "...": "business settings row" },
   "preferences": { "languageTag": "en", "themeKey": "system", "onboardingComplete": true },
@@ -445,7 +467,7 @@ Top-level structure:
 See [TESTING.md](TESTING.md) for the full status matrix (tested / partial / not verified), how to run the test suites, and the manual device checklist that must pass before a release is promoted from pre-release.
 
 ```bash
-# 139 JVM/Robolectric tests
+# 146 JVM/Robolectric tests
 ./gradlew --no-daemon :app:testDebugUnitTest
 
 # 29 Firestore rules tests on the local Firestore emulator
@@ -464,9 +486,11 @@ adb shell am instrument -w -r com.worklog.app.debug.test/androidx.test.runner.An
 
 ## Documentation
 
+- [GOOGLE_PLAY.md](GOOGLE_PLAY.md) — Google Play build, Play Console forms, store text and release steps
 - [TESTING.md](TESTING.md) — automated coverage and manual device checklist
 - [CHANGELOG.md](CHANGELOG.md) — release history
 - [Releases](https://github.com/Litas-dev/work-log-android/releases) — signed APKs and SHA-256 checksums
+- [Privacy Policy](https://work-log-download-bb4b47.freebuff.site/privacy) and [Delete account](https://work-log-download-bb4b47.freebuff.site/delete-account) — public pages for Google Play
 
 ---
 

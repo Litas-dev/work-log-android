@@ -390,7 +390,8 @@ class UpdateManager(context: Context) {
         File(updateDir, "$APK_NAME.part").delete()
     }
 
-    fun canInstallPackages(): Boolean = appContext.packageManager.canRequestPackageInstalls()
+    fun canInstallPackages(): Boolean =
+        BuildConfig.SELF_UPDATE_SUPPORTED && appContext.packageManager.canRequestPackageInstalls()
 
     fun openInstallPermissionSettingsIntent(): Intent =
         Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:${appContext.packageName}"))

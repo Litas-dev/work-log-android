@@ -64,7 +64,7 @@
     <string name="settings_update_available">Galimas atnaujinimas %1$s</string>
     <string name="settings_about_title">Apie „Work Log“</string>
     <string name="settings_version">Versija %1$s (surinkimas %2$d)</string>
-    <string name="settings_about_text">Darbų ir mokėjimų apskaita neprisijungus. Jokių paskyrų, reklamų ar stebėjimo. Jūsų duomenys lieka šiame įrenginyje.</string>
+    <string name="settings_about_text">Darbų ir mokėjimų apskaita neprisijungus. Jokių reklamų ar stebėjimo. Jūsų duomenys lieka šiame įrenginyje, nebent naudojate komandos režimą – jis sinchronizuojamas per „Firebase“.</string>
     <string name="settings_about_credit">Sukurta ir prižiūrima „Byts2 Ltd“</string>
     <string name="settings_saved">Nustatymai išsaugoti.</string>
 
@@ -213,4 +213,21 @@
     <string name="team_error_team_full">Ši komanda pilna.</string>
     <string name="team_error_network">Nėra ryšio su komandos serveriu. Patikrinkite adresą ir internetą.</string>
     <string name="team_error_server">Komandos serveryje yra problema. Bandykite vėliau.</string>
+
+    <!-- Google Play preparation: account deletion and privacy policy -->
+    <string name="team_account_delete">Ištrinti paskyrą</string>
+    <string name="team_account_delete_owner">Ištrinti paskyrą ir komandą</string>
+    <string name="team_account_delete_title">Ištrinti „Work Log“ paskyrą?</string>
+    <string name="team_account_delete_owner_message">Tai ištrins jūsų paskyrą ir visą komandą serveryje: komandą, narius, kvietimo kodą, bendrus darbus, valandas, surinktus mokėjimus ir ne darbo dienas. Taip pat bus ištrintas jūsų prisijungimas. Privatūs darbai, mokėjimai, sąskaitos ir nustatymai šiame telefone lieka. To atšaukti negalima.</string>
+    <string name="team_account_delete_member_message">Tai ištrins jūsų paskyrą, narystę komandoje ir prisijungimą. Komanda lieka; jūsų pridėti darbo įrašai ir mokėjimai lieka komandoje. Privatūs duomenys šiame telefone lieka. To atšaukti negalima.</string>
+    <string name="team_account_delete_pending_message">Tai ištrins jūsų paskyrą ir prašymą prisijungti. Taip pat bus ištrintas jūsų prisijungimas. To atšaukti negalima.</string>
+    <string name="team_account_delete_hint">Ištrina jūsų paskyrą, narystę komandoje ir prisijungimą. Darbo įrašai ir mokėjimai lieka komandoje; jūsų ne darbo dienos pašalinamos iš komandos sąrašo. Privatūs duomenys šiame telefone lieka.</string>
+    <string name="team_account_delete_owner_hint">Ištrina jūsų paskyrą, visą komandą ir visus komandos duomenis kiekvienam nariui. Privatūs duomenys šiame telefone lieka.</string>
+    <string name="team_account_teamless_title">Prisijungta kaip %1$s</string>
+    <string name="team_account_delete_teamless_hint">Ši paskyra neturi komandos. Galite ištrinti paskyrą ir jos prisijungimą. Norėdami vėl naudoti komandą, prisijunkite ir sukurkite komandą arba prisijunkite prie jos.</string>
+    <string name="team_account_delete_teamless_message">Tai ištrins jūsų „Work Log“ paskyrą ir prisijungimą. Paskyra neturi komandos, todėl komandos duomenys nebus ištrinti. To atšaukti negalima.</string>
+    <string name="team_account_delete_password_hint">Įveskite %1$s slaptažodį, kad patvirtintumėte.</string>
+    <string name="team_account_delete_password">Slaptažodis</string>
+    <string name="team_account_delete_password_required">Įveskite slaptažodį.</string>
+    <string name="settings_privacy_policy">Privatumo politika</string>
 </resources>

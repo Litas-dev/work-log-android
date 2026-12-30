@@ -41,7 +41,7 @@
 
     <!-- Onboarding -->
     <string name="onboarding_title">Pasirinkite kalbą</string>
-    <string name="onboarding_subtitle">„Work Log“ veikia anglų, lietuvių ir rusų kalbomis. Visi duomenys lieka šiame įrenginyje.</string>
+    <string name="onboarding_subtitle">„Work Log“ veikia anglų, lietuvių ir rusų kalbomis. Be komandos visi duomenys lieka šiame įrenginyje.</string>
     <string name="onboarding_choose">Programėlės kalba</string>
     <string name="language_english">Anglų</string>
     <string name="language_lithuanian">Lietuvių</string>

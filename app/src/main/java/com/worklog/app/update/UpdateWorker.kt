@@ -12,6 +12,7 @@ import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.WorkManager
 import androidx.work.WorkerParameters
+import com.worklog.app.BuildConfig
 import com.worklog.app.WorkLogApplication
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -27,6 +28,8 @@ class UpdateCheckWorker(
 ) : CoroutineWorker(appContext, params) {
 
     override suspend fun doWork(): Result = withContext(Dispatchers.IO) {
+        // Google Play builds update through Google Play and never call GitHub.
+        if (!BuildConfig.SELF_UPDATE_SUPPORTED) return@withContext Result.success()
         val app = applicationContext as? WorkLogApplication ?: return@withContext Result.success()
         try {
             val container = app.container
@@ -55,7 +58,7 @@ object UpdateScheduler {
     /** Enables or cancels the unique 24-hour periodic check, depending on the setting. */
     fun apply(context: Context, autoCheckEnabled: Boolean) {
         val workManager = WorkManager.getInstance(context.applicationContext)
-        if (!autoCheckEnabled) {
+        if (!BuildConfig.SELF_UPDATE_SUPPORTED || !autoCheckEnabled) {
             workManager.cancelUniqueWork(PERIODIC_WORK_NAME)
             return
         }
@@ -72,6 +75,7 @@ object UpdateScheduler {
      * reused instead of stacking duplicate requests (for example on every app start).
      */
     fun runOneTimeCheck(context: Context) {
+        if (!BuildConfig.SELF_UPDATE_SUPPORTED) return
         val request = OneTimeWorkRequestBuilder<UpdateCheckWorker>()
             .setConstraints(networkConstraints())
             .setBackoffCriteria(BackoffPolicy.EXPONENTIAL, 30, TimeUnit.SECONDS)

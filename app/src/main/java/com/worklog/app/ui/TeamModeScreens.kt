@@ -733,6 +733,7 @@ private fun WorkerTeamSettingsScreen(vm: WorkLogViewModel, session: TeamSession,
     var reminderMinutes by remember { mutableStateOf(vm.teamReminderMinutes()) }
     var confirmLeave by remember { mutableStateOf(false) }
     var leaveWarnings by remember { mutableStateOf<List<String>>(emptyList()) }
+    var showDeleteAccount by remember { mutableStateOf(false) }
     val languageTag = prefs?.languageTag ?: AppLanguage.ENGLISH.tag
     val themeKey = prefs?.themeKey ?: AppTheme.SYSTEM.key
 
@@ -839,6 +840,21 @@ private fun WorkerTeamSettingsScreen(vm: WorkLogViewModel, session: TeamSession,
                     Text(stringResource(R.string.team_leave_confirm_message), style = MaterialTheme.typography.bodySmall, color = extra.secondaryText)
                 }
             }
+            item {
+                SectionCard {
+                    DangerButton(
+                        text = stringResource(R.string.team_account_delete),
+                        onClick = { showDeleteAccount = true },
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                    Spacer(Modifier.height(6.dp))
+                    Text(
+                        text = stringResource(R.string.team_account_delete_hint),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = extra.secondaryText,
+                    )
+                }
+            }
         }
     }
 
@@ -882,6 +898,10 @@ private fun WorkerTeamSettingsScreen(vm: WorkLogViewModel, session: TeamSession,
                 TextButton(onClick = { confirmLeave = false }) { Text(stringResource(R.string.team_cancel)) }
             },
         )
+    }
+
+    if (showDeleteAccount) {
+        DeleteTeamAccountDialog(vm = vm, session = session, onDismiss = { showDeleteAccount = false })
     }
 }
 

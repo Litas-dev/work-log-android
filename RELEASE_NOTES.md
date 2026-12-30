@@ -7,6 +7,9 @@ Offline-first job, payment and invoice manager for self-employed workers and sma
 ## What is in this release
 
 - Signed release APK for Android 8.0+ (API 26 or newer).
+- Google Play build: the release workflow also builds a signed Android App Bundle and uploads it as the Actions artifact `work-log-${VERSION}-play-aab`. The Play build has no installer permission and does not update itself; Google Play updates it. It is not attached to this release and is not yet published on Google Play (see GOOGLE_PLAY.md).
+- Delete account: the owner can delete the account and the whole team (Team → Delete account and team); a worker deletes the account and leaves the team (Settings → Team → Delete account); a pending requester deletes the request and the account; a signed-in email account without a team (after deleting a team, leaving a team, or a sign-in that finds no team) deletes the account from the Team start screen. Email accounts confirm their password first; a wrong password changes nothing. Private data stays on the phone; a worker's entries and payments stay with the team, and the worker's days off are removed from the team list at the next sync.
+- Privacy policy: a "Privacy policy" button in Settings → About and in the Team privacy notice opens https://work-log-download-bb4b47.freebuff.site/privacy. The public page /delete-account explains the deletion steps.
 - Complete English, Lithuanian and Russian interface. Choose the app language from a dropdown during setup or in Settings; app screens, earnings reports and CSV follow it.
 - Jobs, clients, colleagues, earnings splits, partial payments and outstanding balances.
 - Invoices are always in English: the preview, PDF and email use English labels, dates, numbers and text, whatever the app language. The invoice language picker is gone. Invoices made by older versions with another language also show and export in English.
@@ -35,6 +38,8 @@ Offline-first job, payment and invoice manager for self-employed workers and sma
 The Firestore rules for this version are already live in the production project (published 2026-12-28). Update the owner phone first: with the new rules live, an owner still on 1.4.4 cannot accept a join request. The new app clears the invite code on join and on accept.
 
 ## Download and installation
+
+GitHub APK users: the build below updates itself from GitHub Releases. Google Play users get updates from Google Play; the Play build and the GitHub APK use different signing keys and cannot update each other (back up, uninstall, install from the other source, restore). See GOOGLE_PLAY.md.
 
 1. Download `${APK_NAME}` from the assets below.
 2. Compare its SHA-256 with the checksum shown here or in `${APK_NAME}.sha256`.

@@ -64,7 +64,7 @@
     <string name="settings_update_available">Update %1$s is available</string>
     <string name="settings_about_title">About Work Log</string>
     <string name="settings_version">Version %1$s (build %2$d)</string>
-    <string name="settings_about_text">Offline work and payment tracking. No account, no ads, no tracking. Your data stays on this device.</string>
+    <string name="settings_about_text">Offline work and payment tracking. No ads, no tracking. Your data stays on this device unless you use team work, which syncs through Firebase.</string>
     <string name="settings_about_credit">Built and maintained by Byts2 Ltd</string>
     <string name="settings_saved">Settings saved.</string>
 
@@ -213,4 +213,21 @@
     <string name="team_error_team_full">This team is full.</string>
     <string name="team_error_network">No connection to the team server. Check the address and internet.</string>
     <string name="team_error_server">The team server has a problem. Try again later.</string>
+
+    <!-- Google Play preparation: account deletion and privacy policy -->
+    <string name="team_account_delete">Delete account</string>
+    <string name="team_account_delete_owner">Delete account and team</string>
+    <string name="team_account_delete_title">Delete your Work Log account?</string>
+    <string name="team_account_delete_owner_message">This deletes your account and the whole team on the server: the team, members, invite code, shared jobs, hours, collected payments and days off. It also deletes your sign-in. Private jobs, payments, invoices and settings on this phone stay. This cannot be undone.</string>
+    <string name="team_account_delete_member_message">This deletes your account, your team membership and your sign-in. The team stays; work entries and payments you added stay with the team. Private data on this phone stays. This cannot be undone.</string>
+    <string name="team_account_delete_pending_message">This deletes your account and your join request. It also deletes your sign-in. This cannot be undone.</string>
+    <string name="team_account_delete_hint">Deletes your account, your team membership and your sign-in. Work entries and payments stay with the team; your days off are removed from the team list. Private data on this phone stays.</string>
+    <string name="team_account_delete_owner_hint">Deletes your account, the whole team and all team data for every member. Private data on this phone stays.</string>
+    <string name="team_account_teamless_title">Signed in as %1$s</string>
+    <string name="team_account_delete_teamless_hint">This account has no team. You can delete the account and its sign-in. To use a team again, sign in and create or join a team.</string>
+    <string name="team_account_delete_teamless_message">This deletes your Work Log account and your sign-in. The account has no team, so no team data is deleted. This cannot be undone.</string>
+    <string name="team_account_delete_password_hint">Enter the password for %1$s to confirm.</string>
+    <string name="team_account_delete_password">Password</string>
+    <string name="team_account_delete_password_required">Enter your password.</string>
+    <string name="settings_privacy_policy">Privacy policy</string>
 </resources>

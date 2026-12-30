@@ -38,6 +38,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
@@ -114,6 +115,7 @@ fun TeamScreen(
 ) {
     val ownJobs by vm.jobs.collectAsStateWithLifecycle()
     val session by vm.teamSession.collectAsStateWithLifecycle()
+    val teamlessEmail by vm.teamlessAccountEmail.collectAsStateWithLifecycle()
     val jobs by vm.teamJobs.collectAsStateWithLifecycle()
     val teamPayments by vm.teamPayments.collectAsStateWithLifecycle()
     val daysOff by vm.teamDaysOff.collectAsStateWithLifecycle()
@@ -195,6 +197,7 @@ fun TeamScreen(
             TeamJoinContent(
                 vm = vm,
                 syncError = syncError,
+                teamlessEmail = teamlessEmail,
                 snackbar = snackbar,
                 modifier = Modifier.fillMaxSize().padding(padding),
             )
@@ -235,6 +238,7 @@ fun TeamScreen(
 private fun TeamJoinContent(
     vm: WorkLogViewModel,
     syncError: TeamError?,
+    teamlessEmail: String?,
     snackbar: SnackbarHostState,
     modifier: Modifier = Modifier,
 ) {
@@ -246,6 +250,7 @@ private fun TeamJoinContent(
     var inviteCode by rememberSaveable { mutableStateOf("") }
     var memberName by rememberSaveable { mutableStateOf("") }
     var busy by remember { mutableStateOf(false) }
+    var showDeleteAccount by remember { mutableStateOf(false) }
 
     fun showError(error: Throwable) {
         val text = context.getString(teamErrorRes((error as? TeamException)?.error ?: TeamError.NETWORK))
@@ -350,6 +355,32 @@ private fun TeamJoinContent(
             }
         }
         item { TeamSignInCard(vm = vm, session = null, snackbar = snackbar) }
+        // A signed-in email account without a team can still delete the account and sign-in.
+        if (teamlessEmail != null) {
+            item {
+                SectionCard {
+                    Text(
+                        text = stringResource(R.string.team_account_teamless_title, teamlessEmail),
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.SemiBold,
+                    )
+                    Spacer(Modifier.height(4.dp))
+                    Text(
+                        text = stringResource(R.string.team_account_delete_teamless_hint),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = extra.secondaryText,
+                    )
+                    Spacer(Modifier.height(8.dp))
+                    TextButton(onClick = { showDeleteAccount = true }) {
+                        Text(stringResource(R.string.team_account_delete), color = MaterialTheme.colorScheme.error)
+                    }
+                }
+            }
+        }
+    }
+
+    if (showDeleteAccount && teamlessEmail != null) {
+        DeleteTeamlessAccountDialog(vm = vm, email = teamlessEmail, onDismiss = { showDeleteAccount = false })
     }
 }
 
@@ -367,6 +398,7 @@ private fun TeamPendingContent(
     val scope = rememberCoroutineScope()
     val extra = LocalWorkLogColors.current
     var confirmCancel by remember { mutableStateOf(false) }
+    var showDeleteAccount by remember { mutableStateOf(false) }
 
     LazyColumn(
         modifier = modifier,
@@ -405,6 +437,12 @@ private fun TeamPendingContent(
                     enabled = !syncing,
                     modifier = Modifier.fillMaxWidth(),
                 )
+                Spacer(Modifier.height(6.dp))
+                TextButton(
+                    onClick = { showDeleteAccount = true },
+                    enabled = !syncing,
+                    modifier = Modifier.fillMaxWidth(),
+                ) { Text(stringResource(R.string.team_account_delete), color = MaterialTheme.colorScheme.error) }
                 if (syncError != null) {
                     Spacer(Modifier.height(8.dp))
                     Text(
@@ -445,6 +483,10 @@ private fun TeamPendingContent(
             },
         )
     }
+
+    if (showDeleteAccount) {
+        DeleteTeamAccountDialog(vm = vm, session = session, onDismiss = { showDeleteAccount = false })
+    }
 }
 
 @Composable
@@ -480,6 +522,7 @@ private fun TeamHomeContent(
     var confirmRotate by remember { mutableStateOf(false) }
     var confirmLeave by remember { mutableStateOf(false) }
     var confirmDeleteTeam by remember { mutableStateOf(false) }
+    var showDeleteAccount by remember { mutableStateOf(false) }
 
     fun showError(error: Throwable) {
         val text = context.getString(teamErrorRes((error as? TeamException)?.error ?: TeamError.NETWORK))
@@ -802,6 +845,26 @@ private fun TeamHomeContent(
                 }
             }
         }
+        item {
+            SectionCard {
+                DangerButton(
+                    text = stringResource(
+                        if (session.isOwner) R.string.team_account_delete_owner else R.string.team_account_delete,
+                    ),
+                    onClick = { showDeleteAccount = true },
+                    enabled = !syncing,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                Spacer(Modifier.height(6.dp))
+                Text(
+                    text = stringResource(
+                        if (session.isOwner) R.string.team_account_delete_owner_hint else R.string.team_account_delete_hint,
+                    ),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = extra.secondaryText,
+                )
+            }
+        }
     }
 
     if (confirmDeleteTeam) {
@@ -978,6 +1041,10 @@ private fun TeamHomeContent(
                 TextButton(onClick = { confirmLeave = false }) { Text(stringResource(R.string.team_cancel)) }
             },
         )
+    }
+
+    if (showDeleteAccount) {
+        DeleteTeamAccountDialog(vm = vm, session = session, onDismiss = { showDeleteAccount = false })
     }
 }
 
@@ -1312,10 +1379,127 @@ internal fun TeamEntryDialog(
     )
 }
 
+/**
+ * Deletes the team account after a confirmation. A linked email account must enter its password
+ * (checked by the server before any data changes). A worker keeps the team; an owner deletes it.
+ */
+@Composable
+internal fun DeleteTeamAccountDialog(
+    vm: WorkLogViewModel,
+    session: TeamSession,
+    onDismiss: () -> Unit,
+) {
+    val messageRes = when {
+        session.pending -> R.string.team_account_delete_pending_message
+        session.isOwner -> R.string.team_account_delete_owner_message
+        else -> R.string.team_account_delete_member_message
+    }
+    val confirmRes = if (session.isOwner) R.string.team_account_delete_owner else R.string.team_account_delete
+    DeleteAccountDialog(vm, session.email, messageRes, confirmRes, onDismiss)
+}
+
+/** Deletes a signed-in email account that has no team (after leaving or deleting a team). */
+@Composable
+internal fun DeleteTeamlessAccountDialog(
+    vm: WorkLogViewModel,
+    email: String,
+    onDismiss: () -> Unit,
+) {
+    DeleteAccountDialog(
+        vm = vm,
+        email = email,
+        messageRes = R.string.team_account_delete_teamless_message,
+        confirmRes = R.string.team_account_delete,
+        onDismiss = onDismiss,
+    )
+}
+
+@Composable
+private fun DeleteAccountDialog(
+    vm: WorkLogViewModel,
+    email: String,
+    messageRes: Int,
+    confirmRes: Int,
+    onDismiss: () -> Unit,
+) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val extra = LocalWorkLogColors.current
+    var password by remember { mutableStateOf("") }
+    var busy by remember { mutableStateOf(false) }
+    var error by remember { mutableStateOf<String?>(null) }
+    val needsPassword = email.isNotBlank()
+
+    AlertDialog(
+        onDismissRequest = { if (!busy) onDismiss() },
+        title = { Text(stringResource(R.string.team_account_delete_title)) },
+        text = {
+            Column(Modifier.verticalScroll(rememberScrollState())) {
+                Text(stringResource(messageRes), style = MaterialTheme.typography.bodyMedium)
+                if (needsPassword) {
+                    Spacer(Modifier.height(10.dp))
+                    Text(
+                        text = stringResource(R.string.team_account_delete_password_hint, email),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = extra.secondaryText,
+                    )
+                    Spacer(Modifier.height(6.dp))
+                    AppTextField(
+                        label = stringResource(R.string.team_account_delete_password),
+                        value = password,
+                        onValueChange = { password = it; error = null },
+                        keyboardType = KeyboardType.Password,
+                        enabled = !busy,
+                        isError = error != null,
+                    )
+                }
+                error?.let { text ->
+                    Spacer(Modifier.height(6.dp))
+                    Text(text, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(
+                enabled = !busy,
+                onClick = {
+                    if (busy) return@TextButton
+                    if (needsPassword && password.isEmpty()) {
+                        error = context.getString(R.string.team_account_delete_password_required)
+                        return@TextButton
+                    }
+                    busy = true
+                    error = null
+                    scope.launch {
+                        val result = vm.deleteTeamAccount(if (needsPassword) password else null)
+                        busy = false
+                        if (result.isFailure) {
+                            error = context.getString(
+                                teamErrorRes((result.exceptionOrNull() as? TeamException)?.error ?: TeamError.NETWORK),
+                            )
+                        } else {
+                            onDismiss()
+                        }
+                    }
+                },
+            ) {
+                Text(
+                    text = stringResource(if (busy) R.string.team_working else confirmRes),
+                    color = MaterialTheme.colorScheme.error,
+                )
+            }
+        },
+        dismissButton = {
+            TextButton(enabled = !busy, onClick = onDismiss) { Text(stringResource(R.string.team_cancel)) }
+        },
+    )
+}
+
 /** Short notice about team data in Firebase. Shown before joining or creating and in Team. */
 @Composable
 internal fun TeamPrivacyNoticeCard(modifier: Modifier = Modifier) {
     val extra = LocalWorkLogColors.current
+    val uriHandler = LocalUriHandler.current
     SectionCard(modifier = modifier) {
         Text(
             text = stringResource(R.string.team_privacy_title),
@@ -1328,6 +1512,11 @@ internal fun TeamPrivacyNoticeCard(modifier: Modifier = Modifier) {
             style = MaterialTheme.typography.bodySmall,
             color = extra.secondaryText,
         )
+        Spacer(Modifier.height(4.dp))
+        TextButton(
+            onClick = { runCatching { uriHandler.openUri(PRIVACY_POLICY_URL) } },
+            contentPadding = PaddingValues(0.dp),
+        ) { Text(stringResource(R.string.settings_privacy_policy)) }
     }
 }
 
