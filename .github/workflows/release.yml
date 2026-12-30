@@ -134,13 +134,13 @@ jobs:
           printf '%s' "$KEYSTORE_BASE64" | base64 --decode > "$RUNNER_TEMP/release.keystore"
           chmod 600 "$RUNNER_TEMP/release.keystore"
 
-      - name: Build signed release APK
+      - name: Build signed release APK and Play AAB
         env:
           RELEASE_STORE_FILE: ${{ runner.temp }}/release.keystore
           RELEASE_STORE_PASSWORD: ${{ secrets.RELEASE_STORE_PASSWORD }}
           RELEASE_KEY_ALIAS: ${{ secrets.RELEASE_KEY_ALIAS }}
           RELEASE_KEY_PASSWORD: ${{ secrets.RELEASE_KEY_PASSWORD }}
-        run: ./gradlew --no-daemon :app:assembleRelease
+        run: ./gradlew --no-daemon :app:assembleRelease :app:bundlePlay
 
       - name: Verify signature and prepare release files
         id: prepare
@@ -153,9 +153,31 @@ jobs:
           cp "$APK" "$APK_NAME"
           sha256sum "$APK_NAME" > "${APK_NAME}.sha256"
           SHA="$(awk '{print $1}' "${APK_NAME}.sha256")"
+          # Google Play build: signed with the upload key, no in-app installer permission.
+          AAB_SOURCE="app/build/outputs/bundle/play/app-play.aab"
+          test -f "$AAB_SOURCE"
+          jarsigner -verify "$AAB_SOURCE" > "$RUNNER_TEMP/aab-verify.txt" 2>&1
+          grep -q "jar verified" "$RUNNER_TEMP/aab-verify.txt"
+          PLAY_MANIFEST="$(find app/build/intermediates/merged_manifests/play -name AndroidManifest.xml | head -n 1)"
+          test -n "$PLAY_MANIFEST"
+          if grep -q "REQUEST_INSTALL_PACKAGES" "$PLAY_MANIFEST"; then
+            echo "::error::The Google Play build must not request REQUEST_INSTALL_PACKAGES"
+            exit 1
+          fi
+          AAB_NAME="work-log-${VERSION}-play.aab"
+          cp "$AAB_SOURCE" "$AAB_NAME"
           echo "apk_name=$APK_NAME" >> "$GITHUB_OUTPUT"
+          echo "aab_name=$AAB_NAME" >> "$GITHUB_OUTPUT"
           echo "sha=$SHA" >> "$GITHUB_OUTPUT"
           echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+
+      - name: Upload Google Play AAB
+        uses: actions/upload-artifact@v4
+        with:
+          name: work-log-${{ steps.prepare.outputs.version }}-play-aab
+          path: ${{ steps.prepare.outputs.aab_name }}
+          if-no-files-found: error
+          retention-days: 30
 
       - name: Write release notes
         env:

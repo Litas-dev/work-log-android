@@ -80,6 +80,22 @@ jobs:
           PY
           exit $status
 
+      - name: Check the Google Play build
+        env:
+          FIREBASE_API_KEY: ci-build-check
+        run: |
+          ./gradlew --no-daemon :app:assemblePlay
+          MANIFEST="$(find app/build/intermediates/merged_manifests/play -name AndroidManifest.xml | head -n 1)"
+          test -n "$MANIFEST"
+          if grep -q "REQUEST_INSTALL_PACKAGES" "$MANIFEST"; then
+            echo "::error::The Google Play build must not request REQUEST_INSTALL_PACKAGES"
+            exit 1
+          fi
+          BUILD_CONFIG="$(find app/build/generated/source/buildConfig/play -name BuildConfig.java | head -n 1)"
+          test -n "$BUILD_CONFIG"
+          grep -q "SELF_UPDATE_SUPPORTED = false" "$BUILD_CONFIG"
+          echo "Play build: no REQUEST_INSTALL_PACKAGES, self-update off."
+
       - name: Upload unit test reports
         if: always()
         uses: actions/upload-artifact@v4
@@ -156,7 +172,7 @@ jobs:
           chmod +x ./gradlew
           cd firebase
           npx --yes firebase-tools@14 emulators:exec --only auth,firestore --project demo-worklog "cd .. && ./gradlew --no-daemon --console=plain :app:testDebugUnitTest --tests '*FirebaseEmulatorTest*'"
-          grep -q 'tests="10" skipped="0" failures="0" errors="0"' ../app/build/test-results/testDebugUnitTest/TEST-com.worklog.app.team.FirebaseEmulatorTest.xml
+          grep -q 'tests="12" skipped="0" failures="0" errors="0"' ../app/build/test-results/testDebugUnitTest/TEST-com.worklog.app.team.FirebaseEmulatorTest.xml
 
   instrumented:
     name: Instrumented tests on Android 14 emulator
